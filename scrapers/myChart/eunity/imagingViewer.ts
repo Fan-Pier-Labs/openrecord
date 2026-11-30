@@ -291,3 +291,30 @@ export async function followSamlChain(
     return null;
   }
 }
+
+/**
+ * The image URLs an eUnity viewer page draws, one per series, in page order.
+ *
+ * The viewer's theme page renders each series as
+ * `<img src="wado/?requestType=XERO&studyUID=…&seriesUID=…&objectUID=…">`, and
+ * that URL answers a JPEG at the viewer's own resolution to the viewer's
+ * cookies. Markup as reported by one downstream consumer on one health system;
+ * not yet captured here. Duplicate `objectUID`s are one picture.
+ */
+export function parseWadoUrls(viewerHtml: string, viewerUrl: string): string[] {
+  const urls: string[] = [];
+  const seen = new Set<string>();
+  for (const match of viewerHtml.matchAll(/<img\b[^>]*\bsrc="(wado\/\?[^"]+)"/g)) {
+    let url: URL;
+    try {
+      url = new URL(match[1]!.replace(/&amp;/g, '&'), viewerUrl);
+    } catch {
+      continue;
+    }
+    const objectUID = url.searchParams.get('objectUID');
+    if (!objectUID || !url.searchParams.get('seriesUID') || seen.has(objectUID)) continue;
+    seen.add(objectUID);
+    urls.push(url.href);
+  }
+  return urls;
+}

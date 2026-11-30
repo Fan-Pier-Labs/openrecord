@@ -91,6 +91,7 @@ export const RESULT_CAPABILITIES: readonly CapabilityImpl[] = [
           // reporting it as present-and-undefined.
           ...(img.pixelData !== undefined ? { pixelData: img.pixelData } : {}),
           ...(img.wrapperData !== undefined ? { wrapperData: img.wrapperData } : {}),
+          ...(img.jpegData !== undefined ? { jpegData: img.jpegData } : {}),
         })),
         errors: result.errors,
       };

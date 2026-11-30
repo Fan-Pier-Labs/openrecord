@@ -27,7 +27,8 @@ import {
   type FilePayload,
 } from "../../../../shared/capabilities";
 import { Image } from "react-native";
-import { convertCloToJpgPureJs } from "../../../../../scrapers/myChart/clo-image-parser/exporters/to_jpg_purejs";
+import { convertBitmapToJpgPureJs } from "../../../../../scrapers/myChart/clo-image-parser/exporters/to_jpg_purejs";
+import { hasStudyImage, studyImageToBitmap } from "../../../../../scrapers/myChart/clo-image-parser/studyImageToBitmap";
 import { CAN_SHARE_FILES, deleteAllFiles, putFile } from "@/lib/files/file-store";
 import { putImageAttachment } from "@/lib/imaging/attachment-store";
 
@@ -509,8 +510,8 @@ async function downloadImagingStudyAsAttachment(
     return { error: `Could not download the image: ${(err as Error).message}` };
   }
 
-  const img = payload.images.find((i) => i.pixelData);
-  if (!img?.pixelData) {
+  const img = payload.images.find(hasStudyImage);
+  if (!img) {
     const why = payload.errors.length ? payload.errors.join("; ") : "No pixel data returned.";
     return { error: `Could not download the image: ${why}` };
   }
@@ -518,10 +519,7 @@ async function downloadImagingStudyAsAttachment(
   let base64: string, width: number, height: number;
   try {
     let buffer: Uint8Array;
-    ({ buffer, width, height } = convertCloToJpgPureJs(
-      Buffer.from(img.pixelData),
-      img.wrapperData ? Buffer.from(img.wrapperData) : undefined,
-    ));
+    ({ buffer, width, height } = convertBitmapToJpgPureJs(studyImageToBitmap(img)));
     base64 = Buffer.from(buffer).toString("base64");
   } catch (err) {
     return { error: `Failed to decode the image: ${(err as Error).message}` };

@@ -19,7 +19,7 @@ import type * as tough from 'tough-cookie';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { MyChartRequest } from '../core/myChartRequest';
-import { type FdiContext, followSamlChain, getImageViewerSamlUrl } from './imagingViewer';
+import { type FdiContext, followSamlChain, getImageViewerSamlUrl, parseWadoUrls } from './imagingViewer';
 import { scraperFetch } from '../../http';
 import { sortImagesByPatientPosition } from '../clo-image-parser/sortByPatientPosition';
 import { logger } from '../../../shared/logger';
@@ -957,6 +957,8 @@ export interface DirectDownloadedImage {
   format: string;
   pixelData?: Buffer;
   wrapperData?: Buffer;
+  /** A JPEG the viewer page rendered, when the CLO path failed. */
+  jpegData?: Buffer;
 }
 
 export interface DirectDownloadOptions {
@@ -1111,6 +1113,67 @@ function isCloFormat(buf: Buffer): boolean {
  *
  * Returns the download results including file paths, sizes, and any errors.
  */
+/** A viewer JPEG bigger than this is not a rendered slice. */
+export const VIEWER_PICTURE_MAX_BYTES = 4 * 1024 * 1024;
+
+/**
+ * The fallback when the CLO path fails: the JPEGs the viewer page itself
+ * draws (`parseWadoUrls`), fetched with the viewer session's cookies. They are
+ * at the viewer's resolution, not full resolution, so this runs only after the
+ * CLO path has failed. Returns how many pictures it added.
+ */
+export async function downloadViewerPictures(
+  session: { viewerUrl: string; viewerBody: string; cookieJar: tough.CookieJar },
+  result: DirectDownloadResult,
+  output: { outputDir: string; skipFileWrite: boolean },
+): Promise<number> {
+  const urls = parseWadoUrls(session.viewerBody, session.viewerUrl);
+  if (urls.length === 0) return 0;
+  if (!output.skipFileWrite) await fs.promises.mkdir(output.outputDir, { recursive: true });
+  const safeName = result.studyName.replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 80);
+  let added = 0;
+  for (const [index, url] of urls.entries()) {
+    const params = new URL(url).searchParams;
+    let bytes: Buffer;
+    try {
+      const response = await scraperFetch(
+        url,
+        { headers: { Referer: session.viewerUrl, Accept: 'image/*,*/*', 'Sec-Fetch-Dest': 'image', 'Sec-Fetch-Mode': 'no-cors' } },
+        { cookieJar: session.cookieJar },
+      );
+      if (!response.ok) {
+        result.errors.push(`Viewer picture ${index + 1} answered HTTP ${response.status}`);
+        continue;
+      }
+      bytes = Buffer.from(await response.arrayBuffer());
+    } catch (err) {
+      result.errors.push(`Viewer picture ${index + 1} failed: ${detailedMessage(err)}`);
+      continue;
+    }
+    if (bytes.length === 0 || bytes.length > VIEWER_PICTURE_MAX_BYTES || bytes[0] !== 0xff || bytes[1] !== 0xd8) {
+      result.errors.push(`Viewer picture ${index + 1} was not a JPEG (${bytes.length} bytes)`);
+      continue;
+    }
+    let filePath = '';
+    if (!output.skipFileWrite) {
+      filePath = path.join(output.outputDir, `${safeName}_viewer_${String(index + 1).padStart(3, '0')}.jpg`);
+      await fs.promises.writeFile(filePath, bytes);
+    }
+    result.images.push({
+      filePath,
+      sizeBytes: bytes.length,
+      seriesUID: params.get('seriesUID') ?? '',
+      instanceUID: params.get('objectUID') ?? '',
+      seriesDescription: '',
+      accessionNumber: '',
+      format: 'JPEG',
+      jpegData: bytes,
+    });
+    added++;
+  }
+  return added;
+}
+
 export async function downloadImagingStudyDirect(
   mychartRequest: MyChartRequest,
   fdiContext: FdiContext,
@@ -1143,15 +1206,21 @@ export async function downloadImagingStudyDirect(
     logger.debug(`      Got eUnity session (JSESSIONID: ${session.jsessionId?.substring(0, 12)}...)`);
 
     // Step 3: Extract study params from viewer URL
+    const skipFileWrite = options?.skipFileWrite ?? false;
+    const fallBack = async (reason: string): Promise<DirectDownloadResult> => {
+      result.errors.push(reason);
+      const added = await downloadViewerPictures(session, result, { outputDir, skipFileWrite });
+      if (added > 0) logger.debug(`      Fell back to ${added} viewer JPEG(s)`);
+      return result;
+    };
+
     const studyParams = parseEunityStudyParams(session.viewerUrl, session.viewerBody);
     if (!studyParams) {
-      result.errors.push(`Could not extract study params from viewer URL: ${session.viewerUrl}`);
-      return result;
+      return await fallBack(`Could not extract study params from viewer URL: ${session.viewerUrl}`);
     }
     logger.debug(`      Study params: accession=${studyParams.accession}, serviceInstance=${studyParams.serviceInstance}`);
 
     const baseUrl = new URL(session.viewerUrl).origin;
-    const skipFileWrite = options?.skipFileWrite ?? false;
     if (!skipFileWrite) {
       await fs.promises.mkdir(outputDir, { recursive: true });
     }
@@ -1167,8 +1236,7 @@ export async function downloadImagingStudyDirect(
     );
 
     if (!amfResult) {
-      result.errors.push('AMF session initialization failed');
-      return result;
+      return await fallBack('AMF session initialization failed');
     }
 
     const { amfBuf: amfResponse, effectiveServiceInstance } = amfResult;
@@ -1181,8 +1249,7 @@ export async function downloadImagingStudyDirect(
     // first, positional heuristic as loud fallback
     const studyInfo = parseStudySeries(amfResponse, studyParams.accession);
     if (!studyInfo || studyInfo.series.length === 0) {
-      result.errors.push('Could not parse series info from AMF response');
-      return result;
+      return await fallBack('Could not parse series info from AMF response');
     }
     logger.debug(`      Found ${studyInfo.series.length} series, studyUID: ${studyInfo.studyUID.substring(0, 30)}...`);
 

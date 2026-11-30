@@ -5,6 +5,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import sharp from 'sharp';
+import jpegJs from 'jpeg-js';
 import { writeStudyImages } from '../capabilityActions';
 import {
   encodePixelFile,
@@ -89,5 +90,21 @@ describe('writeStudyImages', () => {
     const written = await writeStudyImages(payload, path.join(tmpDir, 'sparse'));
     expect(written.length).toBe(1);
     expect(written[0]!.seriesDescription).toBe('REAL');
+  });
+
+  it('writes a viewer JPEG that came without CLO pixels', async () => {
+    const data = Buffer.alloc(40 * 30 * 4, 90);
+    const viewerJpeg = new Uint8Array(jpegJs.encode({ data, width: 40, height: 30 }, 90).data);
+    const payload: StudyImagePayload = {
+      studyName: 'Viewer',
+      totalImages: 1,
+      images: [{ index: 0, seriesUID: 'S1', seriesDescription: '', jpegData: viewerJpeg }],
+      errors: [],
+    };
+    const written = await writeStudyImages(payload, path.join(tmpDir, 'viewer'), { saveClo: true });
+    expect(written.map((w) => [w.width, w.height])).toEqual([[40, 30]]);
+    expect((await sharp(fs.readFileSync(written[0]!.filePath)).metadata()).format).toBe('jpeg');
+    // No CLO to save alongside it.
+    expect(fs.readdirSync(path.join(tmpDir, 'viewer'))).toEqual(['Viewer_000_.jpg']);
   });
 });
