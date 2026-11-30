@@ -342,6 +342,7 @@ export {
   providerDetailsProcessor,
   type ProviderDetailsStandard,
 } from '../../../scrapers/myChart/chart/providerDetails/providerDetails';
+export { fetchProviderPhoto, PHOTO_MAX_BYTES } from '../../../scrapers/myChart/chart/providerDetails/providerPhoto';
 export {
   getReferrals,
   fetchReferralsRaw,

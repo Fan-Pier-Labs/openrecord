@@ -6,8 +6,8 @@ fields back for: a clinic address and a license describe a provider, not a care 
 
 | | |
 | --- | --- |
-| **Capabilities** | `get_provider_details` (read) |
-| **Source** | [`providerDetails.ts`](providerDetails.ts) · [`providerDetails.processor.ts`](providerDetails.processor.ts) |
+| **Capabilities** | `get_provider_details` (read) · `get_provider_photo` (read, returns a file) |
+| **Source** | [`providerDetails.ts`](providerDetails.ts) · [`providerDetails.processor.ts`](providerDetails.processor.ts) · [`providerPhoto.ts`](providerPhoto.ts) |
 | **Activity** | React `/app/providers/details` |
 
 ## Endpoints
@@ -29,6 +29,19 @@ instance (57/57), so other ids may work too, but only the care team's is promise
 **An unknown id is an error, not an empty provider.** MyChart answers it with HTTP 500
 `{"Message":"An error has occurred."}`; the bio is this capability's payload, so the scraper
 does not tolerate that failure and the caller gets a `MyChartResponseError`.
+
+## `get_provider_photo`
+
+`GET <photoUrl>` through `makeAuthenticatedRequest`, the bytes returned as a file like
+`download_document`'s. The URL comes from the caller, so it must resolve to the MyChart
+instance's own origin (scheme, host and port); anything else is refused before a request is
+made, since it would carry the session's cookies elsewhere. The answer must be 2xx, `image/*`,
+and between 1 byte and 512 KB, or it is an error: a sign-in page or a 404 is not a photo.
+
+**Unverified on real instances.** Every bio captured live had `photoUrl: ""`, so where a real
+instance serves headshots, and whether it uses another host, has not been seen. fake-mychart
+serves a placeholder at its own `photoUrl` (`/MyChart/Content/Photos/<slug>.jpg`) and 404s
+any other slug.
 
 ## Notes and research
 

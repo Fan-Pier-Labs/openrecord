@@ -334,7 +334,7 @@ describe('rendersMedia', () => {
 describe('returnsFile', () => {
   it('is what the clients branch on, so a second file capability needs no edits', async () => {
     const files = CAPABILITIES.filter((c) => c.returnsFile);
-    expect(files.map((c) => c.id).sort()).toEqual(['download_billing_statement', 'download_document', 'get_message_attachment']);
+    expect(files.map((c) => c.id).sort()).toEqual(['download_billing_statement', 'download_document', 'get_message_attachment', 'get_provider_photo']);
     // A file payload is not JSON, so it has no output modes to offer.
     for (const c of files) expect(acceptsModeParam(c)).toBe(false);
     // No capability is both: a study is decoded per client, a file is saved as-is.
@@ -602,6 +602,7 @@ describe('npm library', () => {
       get_insurance_payers: 'getInsurancePayers',
       get_care_team: 'getCareTeam',
       get_provider_details: 'getProviderDetails',
+      get_provider_photo: 'getProviderPhoto',
       get_referrals: 'getReferrals',
       get_letters: 'getLetters',
       get_letter_details: 'getLetterDetails',

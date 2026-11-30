@@ -4,6 +4,7 @@
 
 import { fetchCareTeamRaw, careTeamProcessor } from '../../../../scrapers/myChart/chart/careTeam/careTeam';
 import { fetchProviderDetailsRaw, providerDetailsProcessor } from '../../../../scrapers/myChart/chart/providerDetails/providerDetails';
+import { fetchProviderPhoto } from '../../../../scrapers/myChart/chart/providerDetails/providerPhoto';
 import { fetchReferralsRaw, referralsProcessor } from '../../../../scrapers/myChart/chart/referrals/referrals';
 import {
   fetchLettersRaw,
@@ -52,6 +53,24 @@ export const CARE_CAPABILITIES: readonly CapabilityImpl[] = [
     ],
     run: (request, args) => fetchProviderDetailsRaw(request, requireStr(args, 'provider_id')),
     processor: providerDetailsProcessor,
+  },
+  {
+    id: 'get_provider_photo',
+    title: 'Provider photo',
+    description: "A provider's headshot, by the `photoUrl` from get_provider_details.",
+    kind: 'read',
+    group: 'Care',
+    lessFrequentlyUsed: true,
+    returnsFile: true,
+    params: [
+      {
+        name: 'photo_url',
+        type: 'string',
+        description: 'The `photoUrl` from get_provider_details, copied verbatim. Only paths on this MyChart instance are fetched.',
+        required: true,
+      },
+    ],
+    run: (request, args) => fetchProviderPhoto(request, requireStr(args, 'photo_url')),
   },
   {
     id: 'get_referrals',

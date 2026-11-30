@@ -154,6 +154,21 @@ describe('capability registry against fake-mychart', () => {
     expect(details.licenses.length).toBeGreaterThan(0)
   }, 30_000)
 
+  it('downloads the headshot get_provider_details points at', async () => {
+    const { photoUrl } = (await executeCapability(session, 'get_provider_details', {
+      provider_id: await linkedProviderId(session),
+      mode: 'json',
+    })) as { photoUrl: string }
+    const file = (await executeCapability(session, 'get_provider_photo', { photo_url: photoUrl })) as {
+      fileName: string
+      mimeType: string
+      bytes: Uint8Array
+    }
+    expect(file.mimeType).toBe('image/jpeg')
+    expect([file.bytes[0], file.bytes[1]]).toEqual([0xff, 0xd8])
+    expect(file.fileName).toMatch(/\.jpg$/)
+  }, 30_000)
+
   it('refuses an id the server cannot resolve rather than returning an empty provider', async () => {
     await expect(executeCapability(session, 'get_provider_details', { provider_id: 'PROV-NOPE' })).rejects.toThrow()
   }, 30_000)
@@ -676,6 +691,7 @@ describe('capability registry against fake-mychart', () => {
       'download_imaging_study',
       'download_billing_statement',
       'download_document',
+      'get_provider_photo',
       'send_message',
       'send_reply',
       'delete_message',

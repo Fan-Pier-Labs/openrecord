@@ -29,7 +29,7 @@ import { allergiesGet, allergiesPost } from './allergies';
 import { authGet, authGetPatterns, authPost, authPostPatterns } from './auth';
 import { billsGet, billsGetPatterns, billsPost, billsPostPatterns } from './bills';
 import { careJourneysGet, careJourneysPost } from './careJourneys';
-import { careTeamGet, careTeamPost } from './careTeam';
+import { careTeamGet, careTeamGetPatterns, careTeamPost } from './careTeam';
 import { documentsGet, documentsPost } from './documents';
 import { educationMaterialsGet, educationMaterialsPost } from './educationMaterials';
 import { ehiExportPost } from './ehiExport';
@@ -99,6 +99,7 @@ export const GET_PRIVATE: ExactRoutes = mergeExact(
 export const GET_PRIVATE_PATTERNS: readonly PatternRoute[] = [
   ...sessionGetPatterns,
   ...billsGetPatterns,
+  ...careTeamGetPatterns,
   ...genericGetPatterns,
 ];
 
