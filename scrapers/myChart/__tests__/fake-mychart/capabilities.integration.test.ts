@@ -129,6 +129,10 @@ describe('capability registry against fake-mychart', () => {
         return { hno_id: letters[0]!.hnoId, csn: letters[0]!.csn }
       },
     },
+    {
+      id: 'get_provider_details',
+      args: async (s) => ({ provider_id: await linkedProviderId(s) }),
+    },
   ]
 
   for (const { id, args } of dependentReads) {
@@ -137,6 +141,22 @@ describe('capability registry against fake-mychart', () => {
       expect(result).toBeDefined()
     }, 30_000)
   }
+
+  it('returns the bio of a care team provider by the ID get_care_team listed', async () => {
+    const details = (await executeCapability(session, 'get_provider_details', {
+      provider_id: await linkedProviderId(session),
+      mode: 'json',
+    })) as { name: string; credentials: string; npi: string; locations: Array<{ phoneNumber: string }>; licenses: unknown[] }
+    expect(details.name).toBeTruthy()
+    expect(details.credentials).toBe('MD')
+    expect(details.npi).toMatch(/^\d{10}$/)
+    expect(details.locations[0]?.phoneNumber).toBeTruthy()
+    expect(details.licenses.length).toBeGreaterThan(0)
+  }, 30_000)
+
+  it('refuses an id the server cannot resolve rather than returning an empty provider', async () => {
+    await expect(executeCapability(session, 'get_provider_details', { provider_id: 'PROV-NOPE' })).rejects.toThrow()
+  }, 30_000)
 
   // A thread whose every field came back empty still satisfies `toBeDefined()`
   // above, which is exactly how a field-mapping regression once shipped. Check
@@ -738,6 +758,16 @@ async function firstVisitCsn(session: MyChartRequest): Promise<string> {
   const csn = past.visits.find((visit) => visit.Csn)?.Csn
   expect(csn).toBeTruthy()
   return csn!
+}
+
+/** The ID of a care team row whose bio the care team itself could read. */
+async function linkedProviderId(session: MyChartRequest): Promise<string> {
+  const team = (await executeCapability(session, 'get_care_team', { mode: 'json' })) as {
+    ProvidersList: Array<{ ID: string | null; npi: string | null }>
+  }
+  const id = team.ProvidersList.find((p) => p.ID && p.npi)?.ID
+  expect(id).toBeTruthy()
+  return id!
 }
 
 /** The id of the first conversation in the inbox. */

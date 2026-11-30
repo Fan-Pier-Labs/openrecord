@@ -601,6 +601,7 @@ describe('npm library', () => {
       get_insurance_benefits: 'getInsuranceBenefits',
       get_insurance_payers: 'getInsurancePayers',
       get_care_team: 'getCareTeam',
+      get_provider_details: 'getProviderDetails',
       get_referrals: 'getReferrals',
       get_letters: 'getLetters',
       get_letter_details: 'getLetterDetails',

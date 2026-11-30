@@ -337,6 +337,12 @@ export {
   type CareTeamProviderStandard,
 } from '../../../scrapers/myChart/chart/careTeam/careTeam';
 export {
+  getProviderDetails,
+  fetchProviderDetailsRaw,
+  providerDetailsProcessor,
+  type ProviderDetailsStandard,
+} from '../../../scrapers/myChart/chart/providerDetails/providerDetails';
+export {
   getReferrals,
   fetchReferralsRaw,
   referralsProcessor,
