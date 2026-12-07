@@ -151,8 +151,23 @@ export async function listPasskeys(mychartRequest: MyChartRequest): Promise<unkn
   }
 
   const result = await resp.json();
-  // Some instances wrap the list: { success, data: { passkeys, lastAuthentication } }.
-  return result.passkeys || result.Passkeys || result.data?.passkeys || [];
+  // Some instances wrap the list: { success, data: { passkeys, lastAuthentication } },
+  // and either level can be Pascal-cased — GenerateCreateRequest already
+  // answers with both `data` and `Data` across instances.
+  const envelope = result.data ?? result.Data ?? {};
+  return result.passkeys || result.Passkeys || envelope.passkeys || envelope.Passkeys || [];
+}
+
+/**
+ * The id `deletePasskey` wants, read off one entry of a `listPasskeys` list.
+ * A caller that reads only `rawId` finds nothing to delete on an instance
+ * that Pascal-cases the entry, and reports an empty account instead of a
+ * passkey it failed to remove.
+ */
+export function passkeyRawId(passkey: unknown): string | undefined {
+  const entry = passkey as { rawId?: unknown; RawId?: unknown } | null | undefined;
+  const id = entry?.rawId ?? entry?.RawId;
+  return typeof id === 'string' && id.length > 0 ? id : undefined;
 }
 
 /**

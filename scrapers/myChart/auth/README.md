@@ -66,8 +66,8 @@ Portal calls go to `https://myhealth.stanfordhealthcare.org/Private/Ajax/V1/MyHe
 | --- | --- |
 | `POST /api/passkey-management/GenerateCreateRequest` | WebAuthn creation options |
 | `POST /api/passkey-management/CreatePasskey` | submit the new credential |
-| `POST /api/passkey-management/LoadPasskeyInfo` | list registered passkeys: `passkeys` (or `Passkeys`) at the top, or under `data` (`{ success, data: { passkeys, lastAuthentication } }`, seen on 1 live instance) |
-| `POST /api/passkey-management/DeletePasskey` | remove one |
+| `POST /api/passkey-management/LoadPasskeyInfo` | list registered passkeys: `passkeys` (or `Passkeys`) at the top, or under the `data`/`Data` envelope (`{ success, data: { passkeys, lastAuthentication } }`, seen on 1 live instance). `listPasskeys` reads all of them; `passkeyRawId` reads one entry's id, which is `rawId` on every instance observed so far and `RawId` if one Pascal-cases the entry too |
+| `POST /api/passkey-management/DeletePasskey` | remove one, by the id `passkeyRawId` returns |
 | `POST /api/secondary-validation/GetTwoFactorInfo` | current 2FA settings |
 | `POST /api/secondary-validation/VerifyPasswordAndUpdateContact` | re-verify the password before changing 2FA |
 | `POST /api/secondary-validation/TotpQrCode` | the QR payload, carrying the TOTP secret |

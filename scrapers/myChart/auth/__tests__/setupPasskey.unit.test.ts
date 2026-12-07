@@ -11,7 +11,7 @@
  */
 
 import { describe, it, expect, afterAll, beforeAll } from 'bun:test'
-import { setupPasskey, listPasskeys, deletePasskey } from '../setupPasskey'
+import { setupPasskey, listPasskeys, deletePasskey, passkeyRawId } from '../setupPasskey'
 import { createAssertion, type MyChartCreationOptions } from '../softwareAuthenticator'
 import { silenceLogger, resetLogSink } from '../../../../shared/logger'
 import {
@@ -334,6 +334,11 @@ describe('listPasskeys', () => {
     expect(await listPasskeys(req)).toEqual(passkeys)
   })
 
+  it('returns the passkeys from a Pascal-cased list inside a Pascal-cased envelope', async () => {
+    const { req } = createMockRequest(listRoutes(() => jsonResponse({ Success: true, Data: { Passkeys: passkeys } })), { hostname: HOSTNAME })
+    expect(await listPasskeys(req)).toEqual(passkeys)
+  })
+
   it('returns an empty list — not null — when the account has no passkeys', async () => {
     // Callers distinguish "none registered" from "could not ask"; collapsing
     // the two would make an error look like an empty account.
@@ -353,6 +358,31 @@ describe('listPasskeys', () => {
     )
     expect(await listPasskeys(req)).toBeNull()
     expect(calls.some(c => c.path.includes('LoadPasskeyInfo'))).toBe(false)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// passkeyRawId
+// ---------------------------------------------------------------------------
+
+describe('passkeyRawId', () => {
+  it('reads a camel-cased id', () => {
+    expect(passkeyRawId({ rawId: 'a', name: 'Passkey 1' })).toBe('a')
+  })
+
+  it('reads a Pascal-cased id', () => {
+    expect(passkeyRawId({ RawId: 'a', Name: 'Passkey 1' })).toBe('a')
+  })
+
+  it('returns undefined for an entry with no id, rather than a value deletePasskey would post', () => {
+    // An empty string would reach DeletePasskey and delete nothing, or
+    // something else; the caller has to be able to skip the entry.
+    expect(passkeyRawId({ name: 'Passkey 1' })).toBeUndefined()
+    expect(passkeyRawId({ rawId: '' })).toBeUndefined()
+    expect(passkeyRawId({ rawId: 42 })).toBeUndefined()
+    expect(passkeyRawId(null)).toBeUndefined()
+    expect(passkeyRawId(undefined)).toBeUndefined()
+    expect(passkeyRawId('a')).toBeUndefined()
   })
 })
 

@@ -344,6 +344,7 @@ they return (the passkey, the TOTP secret) is up to you.
 | `setupPasskey()` | `PasskeyCredential \| null`. Save it with `serializeCredential` |
 | `listPasskeys()` | `unknown[] \| null`, the passkeys MyChart reports |
 | `deletePasskey(rawId)` | `boolean` |
+| `passkeyRawId(passkey)` | `string \| undefined`, the id `deletePasskey` wants from one `listPasskeys` entry, whichever casing the instance used |
 | `setupTotp(password)` | `{ secret: string \| null, error? }` |
 | `disableTotp(password, totpSecret)` | `boolean` |
 | `MyChartClient.totpCode(secret)` | `Promise<string>`, the current 6-digit code |
@@ -478,7 +479,7 @@ const meds = await getMedications(req);
 | --- | --- |
 | Sign-in | `myChartUserPassLogin`, `myChartPasskeyLogin`, `complete2faFlow`, `areCookiesValid`, `parse2faDeliveryMethods` |
 | Sessions | `MyChartRequest` (`serialize()`, `MyChartRequest.unserialize(json)`), `makeAuthenticatedRequest`, `machineLogin`, `humanLogin`, `wireSilentReauthentication`, `renewMyChartSession` |
-| Passkeys | `setupPasskey`, `listPasskeys`, `deletePasskey`, `serializeCredential`, `deserializeCredential` |
+| Passkeys | `setupPasskey`, `listPasskeys`, `deletePasskey`, `passkeyRawId`, `serializeCredential`, `deserializeCredential` |
 | TOTP | `setupTotp`, `disableTotp`, `generateTotpCode(secret, timestamp?)`, `parseTotpUri(uri)` |
 | Profile and proxy | `getMyChartProfile`, `getProfile`, `getEmail`, `discoverProxyTargets`, `switchProxyTarget`, `verifyActiveProxyTarget`, `compareProfileNames` |
 | Chart reads | `getHealthSummary`, `getVitals`, `getMedications`, `getAllergies`, `getHealthIssues`, `getMedicalHistory`, `getImmunizations`, `listLabResults`, `getImagingResults`, `upcomingVisits`, `pastVisits`, `getVisitNotes`, `getNoteContent`, `getVisitAVS`, `getBillingHistory`, `getCareTeam`, `getReferrals`, `getInsurance`, `getInsuranceBenefits`, `getInsurancePayers`, `getDocuments`, `getGoals`, `getCareJourneys`, `getUpcomingOrders`, `getPreventiveCare`, `getEducationMaterials`, `getQuestionnaires`, `getActivityFeed`, `getLetters`, `getLetterDetails`, `getEmergencyContacts`, `getNotificationPreferences`, `getAccountSettings`, `getLinkedMyChartAccounts`, `getEhiExportTemplates` |
@@ -582,6 +583,7 @@ Beyond the static helpers on `MyChartClient`:
 | Function | Purpose |
 | --- | --- |
 | `searchMyChartDirectory(query, opts?)` | What `MyChartClient.searchMyCharts` calls. Searches the last refresh's list (or the checked-in one), with no request |
+| `getMyChartSite(hostname)` | The directory entry for one host, or `null` when it isn't listed. Exact: no ranking, no limit, no request. Takes a bare host or a login URL. Also `MyChartClient.getMyChartSite` |
 | `refreshMyChartDirectory()` | Rerun the refresh behind the checked-in list (Epic's directory, every login URL checked; minutes of requests) and search its result from now on. Returns it to save |
 | `useRefreshedMyCharts(list)` | Search a list an earlier refresh saved. `clearDirectoryCache()` goes back to the checked-in one. `DIRECTORY_REFRESH_INTERVAL_MS` is how often the extension and app rerun it |
 | `listMyCharts()` | The checked-in list: Epic's directory as checked at release. No request |

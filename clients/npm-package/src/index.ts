@@ -68,6 +68,7 @@ export {
   setupPasskey,
   listPasskeys,
   deletePasskey,
+  passkeyRawId,
 } from '../../../scrapers/myChart/auth/setupPasskey';
 export {
   serializeCredential,
@@ -646,6 +647,7 @@ export {
 } from '../../../scrapers/list-all-mycharts/directory';
 export {
   searchMyChartDirectory,
+  getMyChartSite,
   rankDirectoryMatches,
   refreshMyChartDirectory,
   useRefreshedMyCharts,
