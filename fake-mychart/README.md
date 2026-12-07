@@ -442,7 +442,8 @@ All fake data is shaped to exactly match the JSON/HTML structures that the scrap
 | **Care Journeys** | `careJourneys.ts` | Weight Management Program |
 | **Activity Feed** | `activityFeed.ts` | New lab results, appointment reminders |
 | **Education Materials** | `educationMaterials.ts` | Heart Health, Managing Cholesterol |
-| **EHI Export** | `ehiExport.ts` | Full Health Record template |
+| **EHI Export** | `ehiExport.ts` | Full Health Record template (organization-level, in `data/organization.ts`) |
+| **Requested Records** | `requestedRecords.ts` | One available EHI export with a real ZIP behind it, one expired ROI release |
 | **Upcoming Orders** | `upcomingOrders.ts` | Lipid Panel, HbA1c |
 | **Linked Accounts** | `linkedAccounts.ts` | Shelbyville Medical Center |
 
@@ -714,6 +715,27 @@ Both shapes come from the same live capture as
 exactly like `realShapes.ts` — they live beside the fake data rather than in that file because it is
 generated from captures of real *MyChart* instances, and regenerating it must not have to know about
 CMS.
+
+## `src/data/releaseShapes.ts` — shapes with no capture behind them
+
+The Requested Records endpoints (`GetReleaseRecords`, `GetEHIELegalText`) have their skeletons in
+their own module for the opposite reason to the NPI ones: they are not captures at all. No account
+this project can reach has a record release on file, so nothing has ever answered them. What that
+file records instead is the field set Epic's own client bundle reads, taken from
+`epic.px.client.requested-records.js` and `epic.px.client.release-of-information.js` on **9 live
+instances** that agreed field for field — better than invented, and still not a capture, so it must
+not sit in `realShapes.ts` and inherit that file's authority.
+
+Two things it is deliberately honest about, both of which bite a caller that assumes otherwise:
+
+- **No status timeline.** The nine status codes are Epic's; how long a real export sits at each and
+  in what order it moves has never been watched. A request submitted here lands in
+  `pendingReleases` as `Submitted` and **stays there** — nothing promotes it. A test that needs a
+  downloadable release uses the seeded one.
+- **`CreateROIRelease`'s response body is unknown**, so the route answers the minimum and the
+  scraper reads none of it. It confirms the request by re-reading `GetReleaseRecords` instead, which
+  is what lets a write nobody has watched land ship at all
+  (`scrapers/myChart/chart/ehiExport/README.md`).
 
 ## The forms Lambda
 

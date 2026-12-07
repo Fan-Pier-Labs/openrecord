@@ -25,6 +25,7 @@ import type {
   MessageRecipient,
   MessageTopic,
   PatientRecord,
+  RequestedRecordRelease,
   SeedChat,
   Visit,
 } from './types';
@@ -851,6 +852,27 @@ const ehiExport = {
 };
 
 /**
+ * Requested Records: where an EHI export is collected once Epic has built it.
+ *
+ * Homer already has one, available and unexpired — so `get_requested_records`
+ * has something to report and `request_ehi_export` refuses a second, which is
+ * MyChart's own rule (one outstanding request per record). Bart's record has
+ * none, so the request path is exercisable there.
+ */
+const requestedRecords: RequestedRecordRelease[] = [
+  {
+    releaseId: 'REL-2025-11-0417',
+    type: 'EHI',
+    title: 'Electronic health information export',
+    status: 'Available',
+    requestDate: '2025-11-01',
+    expireDate: '2026-12-31',
+    canDownload: true,
+    password: 'demo-package-password',
+  },
+];
+
+/**
  * Imaging. The chest X-ray has pictures and therefore an `image_id`; the
  * ultrasound is a report only and carries `null`, which is exactly how the real
  * registry marks the difference — `download_imaging_study` refuses the second.
@@ -1158,6 +1180,7 @@ export const homerRecord: PatientRecord = {
   educationMaterials,
   activityFeed,
   ehiExport,
+  requestedRecords,
   linkedAccounts,
   messageRecipients,
   messageTopics,

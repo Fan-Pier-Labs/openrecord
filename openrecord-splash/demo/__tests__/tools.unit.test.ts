@@ -607,6 +607,67 @@ describe('get_letter_details', () => {
   });
 });
 
+describe('EHI export', () => {
+  test('get_requested_records sorts the seeded releases into the three real lists', () => {
+    const result = run(createSession(), 'get_requested_records');
+    expect(result.currentReleases).toHaveLength(1);
+    expect(result.currentReleases[0].type).toBe('EHI');
+    expect(result.currentReleases[0].canDownload).toBe(true);
+    expect(result.pendingReleases).toEqual([]);
+    expect(result.pastReleases).toEqual([]);
+  });
+
+  test('request_ehi_export refuses a second one, which is MyChart\u2019s own rule', () => {
+    const session = createSession();
+    const refused = run(session, 'request_ehi_export');
+    expect(refused.error).toContain('already has an EHI export');
+    // Refused means nothing was added — a demo that recorded a request anyway
+    // would be showing a product that submits duplicates.
+    expect(run(session, 'get_requested_records').pendingReleases).toEqual([]);
+  });
+
+  test('request_ehi_export genuinely adds a pending release to a record with none', () => {
+    const session = createSession();
+    run(session, 'switch_proxy_target', { patient: 'Bart' });
+    expect(run(session, 'get_requested_records', { patient: 'Bart Simpson' }).currentReleases).toEqual([]);
+
+    const submitted = run(session, 'request_ehi_export', { patient: 'Bart Simpson' });
+    expect(submitted.success).toBe(true);
+    expect(submitted.release.status).toBe('Submitted');
+    // Nothing promotes it: Epic's timeline is unobserved, so the demo must not
+    // invent one either.
+    expect(submitted.release.canDownload).toBe(false);
+    expect(submitted.release.expireDate).toBeNull();
+
+    const after = run(session, 'get_requested_records', { patient: 'Bart Simpson' });
+    expect(after.pendingReleases.map((r: Result) => r.releaseId)).toEqual([submitted.release.releaseId]);
+
+    // And it landed on Bart's record only.
+    run(session, 'switch_proxy_target', { patient: 'me' });
+    expect(run(session, 'get_requested_records').pendingReleases).toEqual([]);
+  });
+
+  test('download_requested_record says why, per release, rather than failing blankly', () => {
+    const session = createSession();
+    const available = run(session, 'get_requested_records').currentReleases[0];
+
+    // The demo has no package bytes, and says so rather than pretending.
+    const ready = run(session, 'download_requested_record', { release_id: available.releaseId });
+    expect(ready.error).toContain('no export packages');
+    expect(ready.error).toContain('password');
+
+    expect(run(session, 'download_requested_record', { release_id: 'nope' }).error).toContain('No record release');
+
+    run(session, 'switch_proxy_target', { patient: 'Bart' });
+    const pending = run(session, 'request_ehi_export', { patient: 'Bart Simpson' }).release;
+    const tooEarly = run(session, 'download_requested_record', {
+      patient: 'Bart Simpson',
+      release_id: pending.releaseId,
+    });
+    expect(tooEarly.error).toContain('Submitted');
+  });
+});
+
 describe('proxy access', () => {
   test('list_proxy_targets reports both records and which one is active', () => {
     const result = run(createSession(), 'list_proxy_targets');

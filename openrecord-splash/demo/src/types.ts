@@ -174,6 +174,23 @@ type ActivityFeedEntry = { date: string; type: string; description: string };
 
 type EhiExport = { availableFormats: string[]; lastExport: string; note: string };
 
+/**
+ * One row of the Requested Records activity: a release of the record the
+ * patient asked for. `canDownload` is the real gate — Epic offers the link
+ * only on an available, unexpired release.
+ */
+export type RequestedRecordRelease = {
+  releaseId: string;
+  type: 'EHI' | 'ROI';
+  title: string;
+  status: string;
+  requestDate: string;
+  expireDate: string | null;
+  canDownload: boolean;
+  /** The password the package is encrypted with, when there is a package. */
+  password: string | null;
+};
+
 type LinkedAccount = { organization: string; hostname: string; status: string };
 
 export type MessageRecipient = { displayName: string; specialty: string; department: string };
@@ -321,6 +338,7 @@ export type PatientRecord = {
   educationMaterials: EducationMaterial[];
   activityFeed: ActivityFeedEntry[];
   ehiExport: EhiExport;
+  requestedRecords: RequestedRecordRelease[];
   linkedAccounts: LinkedAccount[];
   messageRecipients: MessageRecipient[];
   messageTopics: MessageTopic[];
@@ -350,6 +368,8 @@ export type PatientState = {
   emergencyContacts: EmergencyContact[];
   upcomingVisits: Visit[];
   availableAppointments: AppointmentOffer[];
+  /** Mutable: request_ehi_export adds a row here. */
+  requestedRecords: RequestedRecordRelease[];
 };
 
 /* ── Session ────────────────────────────────────────────────────────── */

@@ -203,6 +203,16 @@ type State = {
    * chart from listing the account holder's contacts.
    */
   emergencyContactsByRecord: Record<string, typeof homer.emergencyContacts>;
+  /**
+   * Requested record releases, keyed by patient record id.
+   *
+   * Per-patient in real MyChart and mutable — `CreateROIRelease` appends to
+   * them — so they live here rather than in the immutable per-record dataset,
+   * for the same reason emergency contacts do. A child's chart must not list
+   * the account holder's EHI export.
+   */
+  releasesByRecord: Record<string, typeof homer.requestedRecords>;
+  releaseIdCounter: number;
   ecIdCounter: number;
   composeIdCounter: number;
   /**
@@ -241,6 +251,16 @@ function freshState(): State {
       [HOMER_SELF_PROXY_ID]: JSON.parse(JSON.stringify(homer.emergencyContacts)),
       ...Object.fromEntries(HOMER_PROXY_RECORDS.map(kid => [kid.id, { relationships: [] }])),
     },
+    // Only the account holder is seeded with releases; each child starts with
+    // none, which is what their chart must report.
+    releasesByRecord: {
+      [HOMER_SELF_PROXY_ID]: JSON.parse(JSON.stringify(homer.requestedRecords)),
+      ...Object.fromEntries(HOMER_PROXY_RECORDS.map(kid => [
+        kid.id,
+        { pendingReleases: [], currentReleases: [], pastReleases: [], isNotify: false, hideDownloadWarning: false },
+      ])),
+    },
+    releaseIdCounter: 500,
     ecIdCounter: 100,
     composeIdCounter: 1000,
     uploadedFiles: {},
@@ -257,6 +277,8 @@ export function resetState(): void {
   state.users = next.users;
   state.conversationsByRecord = next.conversationsByRecord;
   state.emergencyContactsByRecord = next.emergencyContactsByRecord;
+  state.releasesByRecord = next.releasesByRecord;
+  state.releaseIdCounter = next.releaseIdCounter;
   state.ecIdCounter = next.ecIdCounter;
   state.composeIdCounter = next.composeIdCounter;
   state.uploadedFiles = next.uploadedFiles;

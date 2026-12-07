@@ -647,6 +647,130 @@ describe('capability registry against fake-mychart', () => {
     )
   })
 
+  // ── EHI export: request, poll, download ───────────────────────────────────
+  //
+  // The three capabilities only mean anything together, and this is the only
+  // place the whole arc is exercised. It runs as one `it` on purpose: MyChart
+  // allows one outstanding EHI export per record, so the order of these calls
+  // decides their answers, and Bun's file ordering must not be what picks it.
+  //
+  // The account holder's record is seeded with a finished export, which is what
+  // makes the download reachable — and which is exactly why the *request* is
+  // made on a child's record instead: the seeded one blocks a second.
+  type Release = {
+    releaseId: string
+    type: string
+    statusDescription: string | null
+    canDownload: boolean
+    password: string | null
+  }
+  type Records = { pendingReleases: Release[]; currentReleases: Release[]; pastReleases: Release[] }
+
+  it('downloads a finished EHI export, with the password its package needs', async () => {
+    const templates = (await executeCapability(session, 'get_ehi_export')) as {
+      existingEHIE: boolean | null
+      ehieTemplates: Array<{ id: string | null; name: string | null }>
+    }
+    expect(templates.ehieTemplates.length).toBeGreaterThan(0)
+    // Seeded with a finished export, so Epic's one-at-a-time flag is set.
+    expect(templates.existingEHIE).toBe(true)
+
+    const records = (await executeCapability(session, 'get_requested_records')) as Records
+    const available = records.currentReleases.find((r) => r.type === 'EHI')
+    expect(available).toBeDefined()
+    expect(available!.statusDescription).toBe('Available')
+    expect(available!.canDownload).toBe(true)
+    expect(available!.password).toBeTruthy()
+
+    // A real EHI package is an encrypted ZIP, and the password rides along —
+    // a caller handed the bytes without it cannot open the record.
+    const file = (await executeCapability(session, 'download_requested_record', {
+      release_id: available!.releaseId,
+    })) as FilePayload & { password: string | null; status: string | null }
+    expect(file.mimeType).toBe('application/zip')
+    expect(file.fileName.endsWith('.zip')).toBe(true)
+    expect(Array.from(file.bytes.subarray(0, 4))).toEqual([0x50, 0x4b, 0x03, 0x04])
+    expect(file.password).toBe(available!.password)
+    expect(file.status).toBe('Available')
+
+    // An expired release answers this route with a 200 and no bytes, so the
+    // refusal has to come from the release's own status, not a status code.
+    const expired = records.pastReleases[0]
+    expect(expired).toBeDefined()
+    await expect(
+      executeCapability(session, 'download_requested_record', { release_id: expired!.releaseId }),
+    ).rejects.toThrow(/Expired/)
+
+    await expect(
+      executeCapability(session, 'download_requested_record', { release_id: 'REL-NOPE' }),
+    ).rejects.toThrow(/lists no record release REL-NOPE/)
+
+    // One outstanding export per record: MyChart reports it as `existingEHIE`,
+    // and the write must refuse before sending anything.
+    await expect(executeCapability(session, 'request_ehi_export')).rejects.toThrow(
+      /already has an EHI export request/,
+    )
+  }, 60_000)
+
+  it('requests an EHI export and reports the release it became', async () => {
+    // On a child's record, which has none — the account holder's is taken.
+    const listed = (await executeCapability(session, 'list_proxy_targets')) as {
+      patients: Array<{ name: string; is_self: boolean }>
+    }
+    const child = listed.patients.find((p) => !p.is_self)
+    expect(child).toBeDefined()
+    await executeCapability(session, 'switch_proxy_target', { patient: child!.name })
+
+    try {
+      const templates = (await executeCapability(session, 'get_ehi_export', {
+        patient: child!.name,
+      })) as { existingEHIE: boolean | null; ehieTemplates: Array<{ id: string | null }> }
+      expect(templates.existingEHIE).toBe(false)
+      const templateId = templates.ehieTemplates[0]!.id!
+
+      const before = (await executeCapability(session, 'get_requested_records', {
+        patient: child!.name,
+      })) as Records
+      // A child's record must not be showing the account holder's export.
+      expect([...before.pendingReleases, ...before.currentReleases, ...before.pastReleases]).toEqual([])
+
+      // The write. It reports the row it became, and that row — not
+      // `CreateROIRelease`'s own 200 — is the evidence MyChart took it.
+      const submitted = (await executeCapability(session, 'request_ehi_export', {
+        patient: child!.name,
+        template_id: templateId,
+        comment: 'please include imaging',
+      })) as { submitted: boolean; release: Release; templateId: string | null; legalText: string }
+      expect(submitted.submitted).toBe(true)
+      expect(submitted.templateId).toBe(templateId)
+      expect(submitted.release.statusDescription).toBe('Submitted')
+      expect(submitted.release.canDownload).toBe(false)
+      expect(submitted.legalText).toContain('authorize')
+
+      const after = (await executeCapability(session, 'get_requested_records', {
+        patient: child!.name,
+      })) as Records
+      expect(after.pendingReleases.map((r) => r.releaseId)).toContain(submitted.release.releaseId)
+
+      // Nothing to download yet, and the refusal says why rather than failing
+      // blankly or saving a zero-byte file.
+      await expect(
+        executeCapability(session, 'download_requested_record', {
+          patient: child!.name,
+          release_id: submitted.release.releaseId,
+        }),
+      ).rejects.toThrow(/still being prepared/)
+
+      const reread = (await executeCapability(session, 'get_ehi_export', {
+        patient: child!.name,
+      })) as { existingEHIE: boolean | null }
+      expect(reread.existingEHIE).toBe(true)
+    } finally {
+      // The switch is server-side session state. Put it back whatever happened.
+      await executeCapability(session, 'switch_proxy_target', { patient: 'me' })
+    }
+  }, 60_000)
+
   // ── Nothing left untested ─────────────────────────────────────────────────
 
   it('exercised every capability in the registry', () => {
@@ -656,6 +780,8 @@ describe('capability registry against fake-mychart', () => {
       'download_imaging_study',
       'download_billing_statement',
       'download_document',
+      'download_requested_record',
+      'request_ehi_export',
       'send_message',
       'send_reply',
       'delete_message',

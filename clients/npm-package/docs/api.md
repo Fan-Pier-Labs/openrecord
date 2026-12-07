@@ -285,6 +285,9 @@ and count limits are checked before anything is sent.
 | `getEducationMaterials()` | `EducationMaterialsStandard` | `get_education_materials` |
 | `getLinkedMyChartAccounts()` | `LinkedAccountsStandard` | `get_linked_accounts` |
 | `getEhiExportTemplates()` | `EhiExportStandard` | `get_ehi_export` |
+| `requestEhiExport({ templateId?, comment? })` | `EhiExportRequestResult` | `request_ehi_export` |
+| `getRequestedRecords()` | `RequestedRecordsStandard` | `get_requested_records` |
+| `downloadRequestedRecord(releaseId)` | `ReleaseFile` | `download_requested_record` |
 
 **Emergency contacts**
 
@@ -482,7 +485,7 @@ const meds = await getMedications(req);
 | Passkeys | `setupPasskey`, `listPasskeys`, `deletePasskey`, `passkeyRawId`, `serializeCredential`, `deserializeCredential` |
 | TOTP | `setupTotp`, `disableTotp`, `generateTotpCode(secret, timestamp?)`, `parseTotpUri(uri)` |
 | Profile and proxy | `getMyChartProfile`, `getProfile`, `getEmail`, `discoverProxyTargets`, `switchProxyTarget`, `verifyActiveProxyTarget`, `compareProfileNames` |
-| Chart reads | `getHealthSummary`, `getVitals`, `getMedications`, `getAllergies`, `getHealthIssues`, `getMedicalHistory`, `getImmunizations`, `listLabResults`, `getImagingResults`, `upcomingVisits`, `pastVisits`, `getVisitNotes`, `getNoteContent`, `getVisitAVS`, `getBillingHistory`, `getCareTeam`, `getReferrals`, `getInsurance`, `getInsuranceBenefits`, `getInsurancePayers`, `getDocuments`, `getGoals`, `getCareJourneys`, `getUpcomingOrders`, `getPreventiveCare`, `getEducationMaterials`, `getQuestionnaires`, `getActivityFeed`, `getLetters`, `getLetterDetails`, `getEmergencyContacts`, `getNotificationPreferences`, `getAccountSettings`, `getLinkedMyChartAccounts`, `getEhiExportTemplates` |
+| Chart reads | `getHealthSummary`, `getVitals`, `getMedications`, `getAllergies`, `getHealthIssues`, `getMedicalHistory`, `getImmunizations`, `listLabResults`, `getImagingResults`, `upcomingVisits`, `pastVisits`, `getVisitNotes`, `getNoteContent`, `getVisitAVS`, `getBillingHistory`, `getCareTeam`, `getReferrals`, `getInsurance`, `getInsuranceBenefits`, `getInsurancePayers`, `getDocuments`, `getGoals`, `getCareJourneys`, `getUpcomingOrders`, `getPreventiveCare`, `getEducationMaterials`, `getQuestionnaires`, `getActivityFeed`, `getLetters`, `getLetterDetails`, `getEmergencyContacts`, `getNotificationPreferences`, `getAccountSettings`, `getLinkedMyChartAccounts`, `getEhiExportTemplates`, `getRequestedRecords` |
 | Messages | `listConversations`, `getConversationMessages`, `downloadMessageAttachment`, `getVerificationToken`, `getMessageRecipients`, `getMessageTopics`, `listMessageRecipients`, `listMessageTopics`, `sendNewMessage`, `sendReply`, `deleteMessage` |
 | Files | `downloadBillingStatement`, `downloadImagingStudyDirect` |
 | Writes | `addEmergencyContact`, `updateEmergencyContact`, `removeEmergencyContact` |

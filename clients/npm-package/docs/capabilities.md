@@ -192,6 +192,9 @@ description.
 | `get_activity_feed`<br>_less used_ | Recent account activity feed items. | — | `getActivityFeed()` |
 | `get_education_materials`<br>_less used_ | Patient education materials assigned by the care team. | — | `getEducationMaterials()` |
 | `get_ehi_export`<br>_less used_ | Electronic Health Information export templates this instance offers. | — | `getEhiExportTemplates()` |
+| `request_ehi_export`<br>_write, less used_ | Ask MyChart to build an EHI export — the Cures Act "give me my whole record" request. One outstanding request per record; it cannot be withdrawn here. | `template_id`<br>`comment` | `requestEhiExport({ templateId?, comment? })` |
+| `get_requested_records`<br>_less used_ | Record releases this chart has asked for and where each one is — status, expiry, package password, whether it can be downloaded yet. | — | `getRequestedRecords()` |
+| `download_requested_record`<br>_less used_ | Download a finished record release as the file MyChart serves for it — for an EHI export, the whole chart in one package. | `release_id` | `downloadRequestedRecord(releaseId)` |
 | `get_linked_accounts`<br>_less used_ | MyChart accounts at other organizations that are linked to this one. | — | `getLinkedMyChartAccounts()` |
 
 ### Emergency contacts

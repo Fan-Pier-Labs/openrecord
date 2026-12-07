@@ -68,6 +68,22 @@ export function activeEmergencyContacts(request: NextRequest): typeof homer.emer
 }
 
 /**
+ * Requested record releases for the record this session is in. Mutable like
+ * emergency contacts (`CreateROIRelease` appends), so keyed by record id for
+ * the same reason — a child's chart must not list the account holder's EHI
+ * export.
+ */
+export function activeReleases(request: NextRequest): typeof homer.requestedRecords {
+  const recordId = activeRecordId(request);
+  if (!state.releasesByRecord[recordId]) {
+    state.releasesByRecord[recordId] = {
+      pendingReleases: [], currentReleases: [], pastReleases: [], isNotify: false, hideDownloadWarning: false,
+    };
+  }
+  return state.releasesByRecord[recordId]!;
+}
+
+/**
  * Message threads for the record this session is in. Mutable like emergency
  * contacts, so keyed by record id for the same reason — a child's chart must
  * not list the account holder's messages.

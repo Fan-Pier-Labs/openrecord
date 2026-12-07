@@ -50,7 +50,8 @@ so this script has nothing to run them against — see [`scrapers/npi/README.md`
 | `get_care_journeys` | 228 | 228 | 264 | 264 |
 | `get_activity_feed` | 3220 | 1119 | 1429 | 549 |
 | `get_education_materials` | 862 | 463 | 391 | 151 |
-| `get_ehi_export` | 524 | 165 | 195 | 122 |
+| `get_ehi_export` | 523 | 164 | 194 | 122 |
+| `get_requested_records` | 847 | 987 | 1224 | 565 |
 | `get_linked_accounts` | 1828 | 571 | 721 | 278 |
 | `get_emergency_contacts` | 2177 | 679 | 833 | 456 |
 | `get_notification_preferences` | 7107 | 4433 | 4879 | 839 |
@@ -19550,12 +19551,12 @@ Patient education materials assigned by the care team.
 Electronic Health Information export templates this instance offers.
 
 <details>
-<summary><code>mode: raw</code> (524 chars)</summary>
+<summary><code>mode: raw</code> (523 chars)</summary>
 
 ```json
 {
   "isNoBuildEhie": false,
-  "existingEHIE": false,
+  "existingEHIE": true,
   "ehieTemplates": [
     {
       "description": "Complete export of all health information",
@@ -19585,9 +19586,9 @@ Electronic Health Information export templates this instance offers.
 </details>
 
 <details>
-<summary><code>mode: standard</code> (195 chars)</summary>
+<summary><code>mode: standard</code> (194 chars)</summary>
 
-- **existingEHIE**: false
+- **existingEHIE**: true
 - **isNoBuildEhie**: false
 
 ## ehieTemplates (1)
@@ -19610,11 +19611,11 @@ Electronic Health Information export templates this instance offers.
 </details>
 
 <details>
-<summary><code>mode: json</code> (165 chars)</summary>
+<summary><code>mode: json</code> (164 chars)</summary>
 
 ```json
 {
-  "existingEHIE": false,
+  "existingEHIE": true,
   "isNoBuildEhie": false,
   "ehieTemplates": [
     {
@@ -19623,6 +19624,156 @@ Electronic Health Information export templates this instance offers.
       "id": "EHI-001"
     }
   ]
+}
+```
+
+</details>
+
+---
+
+### `get_requested_records`
+
+Record releases this chart has asked for and where each one is: EHI exports, releases of information, and downloaded visit records. Carries each release’s status, when it expires, the password its package is encrypted with, and whether it can be downloaded yet. This is how to tell whether a request_ehi_export has finished.
+
+<details>
+<summary><code>mode: raw</code> (847 chars)</summary>
+
+```json
+{
+  "pendingReleases": [],
+  "currentReleases": [
+    {
+      "releaseId": "REL-EHI-0001",
+      "documentId": "REL-DOC-0001",
+      "packageName": "Simpson_Homer_EHI_Export.zip",
+      "title": "",
+      "description": "Complete export of all health information",
+      "type": "EHI",
+      "status": "2",
+      "requestDate": "11/01/2025",
+      "expireDateAndTime": "12/31/2026 11:59 PM",
+      "isDownloadable": true,
+      "isEncrypted": true,
+      "password": "Homer-EHI-9471",
+      "recipient": "",
+      "requester": ""
+    }
+  ],
+  "pastReleases": [
+    {
+      "releaseId": "REL-ROI-0002",
+      "documentId": "REL-DOC-0002",
+      "packageName": "Simpson_Homer_Records.zip",
+      "title": "",
+      "description": "Records released to Shelbyville Medical Center",
+      "type": "",
+      "status": "4",
+      "requestDate": "03/14/2025",
+      "expireDateAndTime": "04/13/2025 11:59 PM",
+      "isDownloadable": false,
+      "isEncrypted": false,
+      "password": "",
+      "recipient": "Shelbyville Medical Center",
+      "requester": ""
+    }
+  ],
+  "isNotify": false,
+  "hideDownloadWarning": false
+}
+```
+
+</details>
+
+<details>
+<summary><code>mode: standard</code> (1224 chars)</summary>
+
+- **pendingReleases**: (none)
+
+## currentReleases (1)
+
+| releaseId | documentId | packageName | title | description | type | status | requestDate | expireDateAndTime | isDownloadable | isEncrypted | password | recipient | requester | statusDescription | isEhiExport | canDownload |
+| - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - |
+| REL-EHI-0001 | REL-DOC-0001 | Simpson_Homer_EHI_Export.zip | (empty) | Complete export of all health information | EHI | 2 | 11/01/2025 | 12/31/2026 11:59 PM | true | true | Homer-EHI-9471 | (empty) | (empty) | Available | true | true |
+
+## pastReleases (1)
+
+| releaseId | documentId | packageName | title | description | type | status | requestDate | expireDateAndTime | isDownloadable | isEncrypted | password | recipient | requester | statusDescription | isEhiExport | canDownload |
+| - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - |
+| REL-ROI-0002 | REL-DOC-0002 | Simpson_Homer_Records.zip | (empty) | Records released to Shelbyville Medical Center | (empty) | 4 | 03/14/2025 | 04/13/2025 11:59 PM | false | false | (empty) | Shelbyville Medical Center | (empty) | Expired | false | false |
+- **isNotify**: false
+- **hideDownloadWarning**: false
+
+</details>
+
+<details>
+<summary><code>mode: concise</code> (565 chars)</summary>
+
+- **pendingReleases**: (none)
+
+## currentReleases (1)
+
+| releaseId | title | type | statusDescription | requestDate | expireDateAndTime | canDownload | password |
+| - | - | - | - | - | - | - | - |
+| REL-EHI-0001 | (empty) | EHI | Available | 11/01/2025 | 12/31/2026 11:59 PM | true | Homer-EHI-9471 |
+
+## pastReleases (1)
+
+| releaseId | title | type | statusDescription | requestDate | expireDateAndTime | canDownload | password |
+| - | - | - | - | - | - | - | - |
+| REL-ROI-0002 | (empty) | (empty) | Expired | 03/14/2025 | 04/13/2025 11:59 PM | false | (empty) |
+
+</details>
+
+<details>
+<summary><code>mode: json</code> (987 chars)</summary>
+
+```json
+{
+  "pendingReleases": [],
+  "currentReleases": [
+    {
+      "releaseId": "REL-EHI-0001",
+      "documentId": "REL-DOC-0001",
+      "packageName": "Simpson_Homer_EHI_Export.zip",
+      "title": "",
+      "description": "Complete export of all health information",
+      "type": "EHI",
+      "status": "2",
+      "requestDate": "11/01/2025",
+      "expireDateAndTime": "12/31/2026 11:59 PM",
+      "isDownloadable": true,
+      "isEncrypted": true,
+      "password": "Homer-EHI-9471",
+      "recipient": "",
+      "requester": "",
+      "statusDescription": "Available",
+      "isEhiExport": true,
+      "canDownload": true
+    }
+  ],
+  "pastReleases": [
+    {
+      "releaseId": "REL-ROI-0002",
+      "documentId": "REL-DOC-0002",
+      "packageName": "Simpson_Homer_Records.zip",
+      "title": "",
+      "description": "Records released to Shelbyville Medical Center",
+      "type": "",
+      "status": "4",
+      "requestDate": "03/14/2025",
+      "expireDateAndTime": "04/13/2025 11:59 PM",
+      "isDownloadable": false,
+      "isEncrypted": false,
+      "password": "",
+      "recipient": "Shelbyville Medical Center",
+      "requester": "",
+      "statusDescription": "Expired",
+      "isEhiExport": false,
+      "canDownload": false
+    }
+  ],
+  "isNotify": false,
+  "hideDownloadWarning": false
 }
 ```
 

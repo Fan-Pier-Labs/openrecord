@@ -114,6 +114,9 @@ import { getLinkedMyChartAccounts } from '../../../scrapers/myChart/chart/otherM
 import { getNotificationPreferences } from '../../../scrapers/myChart/chart/notificationPreferences/notificationPreferences';
 import { getAccountSettings } from '../../../scrapers/myChart/chart/accountSettings/accountSettings';
 import { getEhiExportTemplates } from '../../../scrapers/myChart/chart/ehiExport/ehiExport';
+import { requestEhiExport } from '../../../scrapers/myChart/chart/ehiExport/ehiExportRequest';
+import { getRequestedRecords } from '../../../scrapers/myChart/chart/requestedRecords/requestedRecords';
+import { downloadRequestedRecord } from '../../../scrapers/myChart/chart/requestedRecords/releaseDownload';
 
 import { getVisitNotes, getNoteContent, getVisitAVS } from '../../../scrapers/myChart/chart/notes/notes';
 import { setupPasskey, listPasskeys, deletePasskey } from '../../../scrapers/myChart/auth/setupPasskey';
@@ -564,6 +567,11 @@ export class MyChartClient {
   // ── Linked accounts / EHI export ───────────────────────────────────────
   getLinkedMyChartAccounts() { return getLinkedMyChartAccounts(this.req()); }
   getEhiExportTemplates()    { return getEhiExportTemplates(this.req()); }
+  getRequestedRecords()      { return getRequestedRecords(this.req()); }
+  requestEhiExport(options: { templateId?: string; comment?: string } = {}) {
+    return requestEhiExport(this.req(), options);
+  }
+  downloadRequestedRecord(releaseId: string) { return downloadRequestedRecord(this.req(), releaseId); }
 
   // ── Account security ───────────────────────────────────────────────────
   // These change how the patient signs in. Persisting whatever they hand back

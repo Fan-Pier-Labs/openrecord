@@ -24,6 +24,7 @@ import type {
   MessageTopic,
   PatientRecord,
   PatientState,
+  RequestedRecordRelease,
   Session,
   ToolArgs,
   ToolError,
@@ -50,6 +51,7 @@ function seedPatient(seed: PatientSeed): PatientState {
     emergencyContacts: clone(seed.record.emergencyContacts),
     upcomingVisits: clone(seed.record.upcomingVisits),
     availableAppointments: clone(seed.record.availableAppointments),
+    requestedRecords: clone(seed.record.requestedRecords),
   };
 }
 
@@ -274,6 +276,20 @@ export const TOOL_SPECS: ToolSpec[] = [
   { name: 'get_education_materials', group: 'Documents', description: 'Patient education materials assigned by the care team', args: { instance: 'optional' } },
   { name: 'get_activity_feed', group: 'Documents', description: 'Recent portal activity feed', args: { instance: 'optional' } },
   { name: 'get_ehi_export', group: 'Documents', description: 'Electronic Health Information export formats (Cures Act)', args: { instance: 'optional' } },
+  {
+    name: 'get_requested_records',
+    group: 'Documents',
+    description:
+      'Record releases this chart has asked for and where each one is \u2014 EHI exports and releases of information, ' +
+      'with each one\u2019s status, expiry, package password and whether it can be downloaded yet',
+    args: { instance: 'optional' },
+  },
+  {
+    name: 'download_requested_record',
+    group: 'Documents',
+    description: 'Download a finished record release \u2014 for an EHI export, the whole chart in one package \u2014 by the releaseId of a release from get_requested_records',
+    args: { release_id: 'releaseId from get_requested_records', instance: 'optional' },
+  },
   { name: 'get_linked_accounts', group: 'Documents', description: 'Linked MyChart accounts at other health systems', args: { instance: 'optional' } },
   {
     name: 'get_notification_preferences',
@@ -381,6 +397,19 @@ export const TOOL_SPECS: ToolSpec[] = [
     },
     description: 'Request a medication refill. Confirm with the user before submitting.',
     args: { medication_name: 'medication name (fuzzy match)', instance: 'optional' },
+  },
+  {
+    name: 'request_ehi_export',
+    group: 'Actions',
+    write: {
+      title: 'Request EHI Export',
+      description: 'Asks the health system to build a full export of this record. It cannot be withdrawn, and MyChart allows one at a time.',
+      verb: 'Request',
+    },
+    description:
+      'Request an EHI export \u2014 the Cures Act "give me my whole record" request, which produces one package ' +
+      'holding far more than the portal\u2019s own activities show. Confirm with the user before submitting.',
+    args: { template_id: 'optional template id from get_ehi_export', comment: 'optional note to medical records', instance: 'optional' },
   },
   { name: 'get_available_appointments', group: 'Actions', description: 'Open appointment slots by provider and visit type', args: { provider_name: 'optional filter', visit_type: 'optional filter', instance: 'optional' } },
   {
@@ -1017,6 +1046,28 @@ const HANDLERS: Record<string, Handler> = {
   get_education_materials: (s) => clone(record(s).educationMaterials),
   get_activity_feed: (s) => clone(record(s).activityFeed),
   get_ehi_export: (s) => clone(record(s).ehiExport),
+  get_requested_records: (s) => {
+    const releases = activePatient(s).requestedRecords;
+    return {
+      pendingReleases: clone(releases.filter((r) => !r.canDownload && r.expireDate === null)),
+      currentReleases: clone(releases.filter((r) => r.canDownload)),
+      pastReleases: clone(releases.filter((r) => !r.canDownload && r.expireDate !== null)),
+    };
+  },
+  // The real product streams the package to disk. The demo's releases have no
+  // bytes behind them, so this says so rather than inventing a file.
+  download_requested_record: (s, args) => {
+    const id = str(args, 'release_id');
+    const release = activePatient(s).requestedRecords.find((r) => r.releaseId === id);
+    if (!release) return fail(`No record release "${id}" on this chart. Use get_requested_records to list them.`);
+    if (!release.canDownload) {
+      return fail(`Record release ${id} is "${release.status}", so MyChart serves no package for it yet.`);
+    }
+    return fail(
+      'The demo record has no export packages. On a real MyChart account this saves the package to the Downloads folder' +
+        (release.password ? ', and get_requested_records carries the password it is encrypted with.' : '.'),
+    );
+  },
   get_linked_accounts: (s) => clone(record(s).linkedAccounts),
   get_notification_preferences: () => clone(data.notificationPreferences),
   get_account_settings: () => clone(data.accountSettings),
@@ -1179,6 +1230,39 @@ const HANDLERS: Record<string, Handler> = {
   },
 
   // ── Actions ──
+  request_ehi_export: (s) => {
+    const patient = activePatient(s);
+    // MyChart's own rule: one outstanding EHI export per record.
+    const existing = patient.requestedRecords.find((r) => r.type === 'EHI' && r.canDownload);
+    if (existing) {
+      return fail(
+        `This record already has an EHI export on file (${existing.releaseId}, "${existing.status}"), and ` +
+          'MyChart allows one at a time. Use get_requested_records to see it.',
+      );
+    }
+    const release: RequestedRecordRelease = {
+      releaseId: `REL-DEMO-${String(patient.requestedRecords.length + 1).padStart(4, '0')}`,
+      type: 'EHI',
+      title: 'Electronic health information export',
+      status: 'Submitted',
+      requestDate: new Date().toISOString().slice(0, 10),
+      // Epic sets this only once the package exists, and it is half of what
+      // gates the download link.
+      expireDate: null,
+      canDownload: false,
+      password: null,
+    };
+    patient.requestedRecords.push(release);
+    logActivity(s, 'records', `Requested an EHI export of ${patient.name}'s record`);
+    return {
+      success: true,
+      release: clone(release),
+      message:
+        `MyChart has the EHI export request for ${patient.name} and lists it as "Submitted". Epic assembles the ` +
+        'package server-side and gives no estimate; get_requested_records reports when it is available.',
+    };
+  },
+
   request_refill: (s, args) => {
     const query = str(args, 'medication_name');
     const matched = fuzzyFind<Medication>(s.medications, query, (m) => m.name);
