@@ -1,8 +1,9 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
 /**
- * Integration tests for auto-accepting Terms & Conditions against an instance
- * that demands them.
+ * Integration tests for MyChart's Terms & Conditions wall against an instance
+ * that demands it: accepting it by default, and refusing it with
+ * `acceptTerms: false`.
  *
  * Requires the same fake-mychart on localhost:4000 every other suite uses; the
  * T&C behaviour is switched on here rather than baked into the server at boot.
@@ -25,7 +26,7 @@ import { setRequireTerms, resetFakeMyChart } from './mountMode'
 
 const HOST = process.env.FAKE_MYCHART_HOST ?? 'localhost:4000'
 
-describe('terms-and-conditions auto-accept', () => {
+describe('terms-and-conditions', () => {
 
   // The last test here enables TOTP on homer and the T&C knob is global, so
   // reset on both sides: in, so this suite doesn't inherit a neighbour's state;
@@ -122,6 +123,75 @@ describe('terms-and-conditions auto-accept', () => {
       } else {
         // Server doesn't require 2FA, T&C was auto-accepted
         expect(loginResult.state).toBe('logged_in')
+      }
+    }, 30_000)
+  })
+
+  describe('refusing the terms', () => {
+    it('acceptTerms: false ends the login as terms_not_accepted', async () => {
+      const result = await myChartUserPassLogin({
+        hostname: HOST,
+        user: 'homer',
+        pass: 'donuts123',
+        protocol: 'http',
+        acceptTerms: false,
+      })
+      expect(result.state).toBe('terms_not_accepted')
+      expect(result.termsPresented).toBe(true)
+    }, 30_000)
+
+    it('a refused login hands back no usable session', async () => {
+      const result = await myChartUserPassLogin({
+        hostname: HOST,
+        user: 'homer',
+        pass: 'donuts123',
+        protocol: 'http',
+        acceptTerms: false,
+      })
+      expect(result.state).toBe('terms_not_accepted')
+
+      // The gate is still up, so the chart is still out of reach. This is the
+      // point of refusing: no record is read until a person has agreed.
+      const profile = await getMyChartProfile(result.mychartRequest)
+      expect(profile).toBeNull()
+    }, 30_000)
+
+    it('a refusal does not stop the next login from accepting', async () => {
+      const refused = await myChartUserPassLogin({
+        hostname: HOST, user: 'homer', pass: 'donuts123', protocol: 'http', acceptTerms: false,
+      })
+      expect(refused.state).toBe('terms_not_accepted')
+
+      // Refusing is per-login, not a latch: the attended sign-in that follows
+      // still gets through, and still says the wall was there.
+      const accepted = await myChartUserPassLogin({
+        hostname: HOST, user: 'homer', pass: 'donuts123', protocol: 'http',
+      })
+      expect(accepted.state).toBe('logged_in')
+      expect(accepted.termsPresented).toBe(true)
+    }, 30_000)
+
+    it('2FA completion refuses too', async () => {
+      const loginResult = await myChartUserPassLogin({
+        hostname: HOST,
+        user: 'homer',
+        pass: 'donuts123',
+        protocol: 'http',
+        skipSendCode: true,
+        acceptTerms: false,
+      })
+
+      // Whichever side of 2FA this instance puts the wall on, the wall stops us.
+      if (loginResult.state === 'need_2fa') {
+        const twofaResult = await complete2faFlow({
+          mychartRequest: loginResult.mychartRequest,
+          code: '123456',
+          acceptTerms: false,
+        })
+        expect(twofaResult.state).toBe('terms_not_accepted')
+        expect(twofaResult.termsPresented).toBe(true)
+      } else {
+        expect(loginResult.state).toBe('terms_not_accepted')
       }
     }, 30_000)
   })

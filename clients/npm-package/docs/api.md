@@ -68,6 +68,7 @@ interface MyChartClientOptions {
   protocol?: 'http' | 'https';    // default 'https'; 'http' is picked automatically for localhost / dotless hosts
   keepalive?: boolean;            // default true
   autoRenew?: boolean;            // default true — silent re-login on expiry
+  acceptTerms?: boolean;          // default true — false refuses MyChart's Terms & Conditions wall
 }
 
 interface ConnectArgs extends MyChartClientOptions {
@@ -82,6 +83,7 @@ type ConnectResult =
   | { state: 'connected'; client: MyChartClient }
   | PendingTwoFa
   | { state: 'invalid_login'; error?: string }
+  | { state: 'terms_not_accepted'; error?: string }   // acceptTerms: false only
   | { state: 'error'; error?: string };
 
 interface PendingTwoFa {
@@ -92,7 +94,7 @@ interface PendingTwoFa {
 }
 ```
 
-**Username and password.** Handle all four `state`s:
+**Username and password.** Handle all four `state`s (five, with `acceptTerms: false`):
 
 ```ts
 const result = await MyChartClient.connect({ hostname, user, pass });
@@ -139,6 +141,23 @@ const client = result.client;
 
 A silent re-login during the session advances the counter again, in place on the same
 `credential` object, so save it once more when you're done.
+
+**Terms and Conditions.** Some instances hold the account behind a Terms & Conditions page until
+the patient accepts. By default every login accepts it — fine when the person is sitting there
+signing in, but it is a legal act on their account, so an unattended run should not do it unseen.
+`acceptTerms: false` refuses instead: it makes no request at all, and the connect comes back
+`terms_not_accepted` with no client.
+
+```ts
+// Scheduled sync, nobody present.
+const result = await MyChartClient.connectWithPasskey({ hostname, credential, acceptTerms: false });
+if (result.state === 'terms_not_accepted') return askThePersonToSignIn();
+```
+
+The choice carries into `complete()` and into silent re-logins, so a session that starts refusing
+keeps refusing. Either way `machineLogin` / `humanLogin` report `termsPresented: true` when the wall
+appeared, so a caller that accepted still knows it happened. More:
+[login modes](../../../docs/login-modes.md#terms-and-conditions-acceptterms).
 
 **Restoring a saved session.** `fromSerialized` revives a session saved with `serialize()`
 without logging in. It has no credentials to renew with, so an expired session throws
@@ -470,9 +489,9 @@ import { myChartUserPassLogin, complete2faFlow, getMedications, listLabResults }
 let login = await myChartUserPassLogin({ hostname, user, pass });
 if (login.state === 'need_2fa') {
   const done = await complete2faFlow({ mychartRequest: login.mychartRequest, code });
-  if (done.state !== 'logged_in') throw new Error(done.state);   // 'invalid_2fa' | 'error'
+  if (done.state !== 'logged_in') throw new Error(done.state);   // 'invalid_2fa' | 'terms_not_accepted' | 'error'
 }
-if (login.state === 'invalid_login' || login.state === 'error') throw new Error(login.error);
+if (login.state !== 'logged_in' && login.state !== 'need_2fa') throw new Error(login.error);
 
 const req = login.mychartRequest;
 const meds = await getMedications(req);

@@ -34,6 +34,7 @@ import { looksLikeSignedOutPage, SIGNED_OUT_URL_RE } from './signedOutPage';
 import { sessionStore } from './sessionStore';
 import { renewMyChartSession } from './sessionRenewal';
 import { sendTelemetryEvent } from '../../../shared/telemetry';
+import type { MyChartErrorCode } from '../../../shared/errorCodes';
 
 // Re-exported for callers that treat this module as the session-expiry
 // surface (the npm package's index, tests). The implementation lives in
@@ -48,6 +49,8 @@ export { renewMyChartSession } from './sessionRenewal';
  * Clients catch this at their boundary and tell the user to sign in again.
  */
 export class SessionExpiredError extends Error {
+  readonly code: MyChartErrorCode = 'MYCHART_SESSION_EXPIRED';
+
   constructor(message?: string) {
     super(message ?? 'The MyChart session has expired and could not be renewed automatically. Sign in again to continue.');
     this.name = 'SessionExpiredError';
