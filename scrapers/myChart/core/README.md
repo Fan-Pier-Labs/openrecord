@@ -55,14 +55,11 @@ everything pre-login — mount discovery, `DoLogin`, 2FA, terms, the keepalive p
 themselves — so the renewal path is built entirely from raw calls (plus `autoRenew: false`
 wrapped ones) and a renewal can never end up awaiting its own single-flight promise.
 
-`sessionRenewal.ts` is a **leaf module** for the same reason: both callers
-(`makeAuthenticatedRequest` on a bounce, `sessionStore` when a heartbeat finds the session
-dead) import it statically without a cycle.
+`sessionRenewal.ts` is a **leaf module** for the same reason, so its one caller imports it
+statically without a cycle.
 
 ```
-makeAuthenticatedRequest ─┐
-                          ├─→ sessionRenewal ─→ (nothing)
-sessionStore ─────────────┘
+makeAuthenticatedRequest ─→ sessionRenewal ─→ (nothing)
 proxyContext ─→ makeAuthenticatedRequest
 ```
 
@@ -80,6 +77,19 @@ proxyContext ─→ makeAuthenticatedRequest
   (`refreshTimeout = 1140000`) and force-logs-out at 20 (`sessionTimeout = 1200000`). It is
   reset only by real user interaction or by clicking "stay logged in". **The keepalive pings
   do not reset it.** It is browser JavaScript and irrelevant to a scraper.
+
+### Only a real request logs back in
+
+Every renewal is a real sign-in on the patient's account, and a loop of them can get the
+account locked.
+
+So **a dead heartbeat only marks the session expired.** It stops the pings and never signs
+in. The next real request renews on demand, and its success puts the session back in the
+ping rotation.
+
+Every such re-login sends a `scraper_relogin` telemetry event: the hostname, the path that
+bounced, and whether the re-login worked. If a host's re-logins track its request count,
+sessions there aren't sticking, and that host is worth investigating.
 
 ## The antiforgery token
 
@@ -135,6 +145,16 @@ What counts as a failed answer:
   redirects are followed the status is fine and only the response URL tells;
 - an F5 Volterra block page (200, `text/html`, "Request Rejected");
 - an unfollowed redirect whose `Location` is the error page.
+
+The error's `message` names the method, path and reason and quotes nothing from the answer.
+Its `detailedMessage` adds what the answer said: an HTML page's `<title>`, or the first 160
+characters of a body that is not markup. **It never quotes a page's body text.** A signed-in
+page, error pages included, opens with the print header, so the start of the body is the
+patient's name, date of birth and MRN rather than the error — reported from 1 real account,
+whose feature-disabled page was quoted that way
+([#601 review](https://github.com/Fan-Pier-Labs/openrecord/pull/601#pullrequestreview-5944042251)).
+The title is the page's own name: the public `/Home/Error?code=14` is titled `MyChart - Oops!`
+on the 2 real instances probed.
 
 A genuinely best-effort request opts out per call with `tolerateFailure`, and its processor
 then reports the gap by name — `externalProvidersUnavailable`, `contactInformationUnavailable`,
