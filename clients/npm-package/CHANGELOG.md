@@ -8,8 +8,9 @@ as the first — `targets.some(t => t.isSelected && !t.isSelf)` is false for an 
 on reading.
 
 Now `[]` means only the first. When no discovery surface answers, `discoverProxyTargets` throws
-`ProxyDiscoveryFailedError` (exported; `.reasons` lists what each surface did, statuses only, never
-page text). `SessionExpiredError` still comes through untouched.
+`ProxyDiscoveryFailedError` (exported; `code: 'MYCHART_PROXY_DISCOVERY_FAILED'`, and `.reasons`
+lists what each surface did, statuses only, never page text). `SessionExpiredError` still comes
+through untouched.
 
 | Was | Now |
 | --- | --- |

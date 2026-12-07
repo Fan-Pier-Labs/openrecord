@@ -94,6 +94,16 @@ rest, keeps working across minors.
 count in a dashboard and grep for when a host needs new work, instead of a plausible-looking cause
 we made up.
 
+### Patient records (proxy access)
+
+| Code | Means | Retry? |
+| --- | --- | --- |
+| `MYCHART_PROXY_DISCOVERY_FAILED` | Which records this account can reach could not be determined | Yes |
+
+Not the same as reaching none, which is an empty list and no error. Whether the session is on the
+account holder's own chart is unknown, so nothing may be read on the assumption that it is — see
+[`scrapers/myChart/proxy/`](../scrapers/myChart/proxy/README.md).
+
 ### Documents and files
 
 | Code | Means | Retry? |

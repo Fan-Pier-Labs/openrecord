@@ -14,6 +14,7 @@ import {
   type ProxyTarget,
 } from '../proxyContext'
 import { SessionExpiredError } from '../../core/makeAuthenticatedRequest'
+import { myChartErrorCode } from '../../../../shared/errorCodes'
 import type { RequestConfig } from '../../core/types'
 import { resetLogSink, silenceLogger } from '../../../../shared/logger'
 
@@ -339,6 +340,8 @@ describe('proxyContext', () => {
     expect((err as ProxyDiscoveryFailedError).message).toContain('HTTP 500')
     // The whole point: it must not read as "this account has no other records".
     expect((err as ProxyDiscoveryFailedError).message).toContain('not the same as having no family-member records')
+    // Branching on the cause must not mean matching on that prose.
+    expect(myChartErrorCode(err)).toBe('MYCHART_PROXY_DISCOVERY_FAILED')
   })
 
   it('throws when the Home selector is present but no record can be read from it', async () => {

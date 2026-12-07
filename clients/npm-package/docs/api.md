@@ -334,7 +334,7 @@ server**, and every read returns that record.
 | `listProxyTargets()` | `{ count, patients[], active_patient, profile_name, message }`. `count: 0` means no proxy access |
 | `switchToPatient(name)` | `{ switched_to, is_self, verified_profile_name, verified_dob, message }`. Pass `'me'` to go back |
 | `assertProxyReadContext(patient?)` | Resolves if the active record is `patient` (default: the account holder). Throws with the fix if not |
-| `discoverProxyTargets()` | `ProxyTarget[]`, the lower-level list: `{ id, displayName, isSelf, isSelected, selectionKnown, … }`. `[]` means no other record is reachable; a discovery that could not tell throws `ProxyDiscoveryFailedError` |
+| `discoverProxyTargets()` | `ProxyTarget[]`, the lower-level list: `{ id, displayName, isSelf, isSelected, selectionKnown, … }`. `[]` means no other record is reachable; a discovery that could not tell throws `ProxyDiscoveryFailedError` (`MYCHART_PROXY_DISCOVERY_FAILED`) |
 | `checkProxyContext(patient?)` | `{ targets, wanted, current, active, determinedBy }` — which record the portal is on, reported rather than thrown. `determinedBy: 'unknown'` means `active` is not evidence |
 | `switchProxyTarget({ id } \| { displayName })` | Lower-level switch, verified against the profile page |
 | `verifyActiveProxyTarget()` | What the profile page says is active |

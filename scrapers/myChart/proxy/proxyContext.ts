@@ -9,7 +9,7 @@ import { getMyChartProfile } from '../chart/profile/profile';
 import { logger } from '../../../shared/logger';
 import { bool, list, rec, text } from '../processors/read';
 import type { ProxySwitch } from './mychart.types';
-import { DetailedError } from '../../../shared/detailedError';
+import { CodedError, DetailedError } from '../../../shared/detailedError';
 
 export type ProxyTarget = {
   /**
@@ -366,14 +366,16 @@ export function compareProfileNames(expected: string, actual: string): 'match' |
  *
  * `reasons` carries statuses, surface names and MyChart's own URLs only —
  * never page text, which on a signed-in MyChart page starts with the patient's
- * name.
+ * name. That is also why this is a `CodedError`: the whole message is already
+ * safe to log, and `code` is what a consumer branches on.
  */
-export class ProxyDiscoveryFailedError extends Error {
+export class ProxyDiscoveryFailedError extends CodedError {
   /** One entry per discovery surface that did not answer. */
   readonly reasons: string[];
 
   constructor(reasons: string[]) {
     super(
+      'MYCHART_PROXY_DISCOVERY_FAILED',
       'Could not determine which patient records this MyChart account can access: '
       + reasons.join(' ')
       + ' This is not the same as having no family-member records: whether MyChart is currently on '
@@ -426,7 +428,7 @@ async function discoverFromProxySwitchJson(
   }
 
   const failure = describeResponseFailure(resp, body, {});
-  if (failure) return { answered: false, why: `GET /ProxySwitch answered ${failure}.` };
+  if (failure) return { answered: false, why: `GET /ProxySwitch answered ${failure.reason}.` };
 
   let json: ProxySwitch;
   try {
@@ -463,7 +465,7 @@ async function discoverFromHomeHtml(
   const html = await resp.text();
 
   const failure = describeResponseFailure(resp, html, {});
-  if (failure) return { answered: false, why: `GET /Home answered ${failure}.` };
+  if (failure) return { answered: false, why: `GET /Home answered ${failure.reason}.` };
 
   const targets = parseProxyTargetsFromHomeHtml(mychartRequest, html);
   if (targets.length > 0) return { answered: true, targets };
