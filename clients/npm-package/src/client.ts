@@ -30,7 +30,9 @@ import {
   type NpiSearchStandard,
 } from '../../../scrapers/npi/npiRegistry';
 import {
+  getMyChartSite,
   searchMyChartDirectory,
+  type MyChartDirectoryMatch,
   type MyChartDirectorySearchOptions,
   type MyChartDirectorySearchResult,
 } from '../../../scrapers/list-all-mycharts/searchDirectory';
@@ -423,6 +425,14 @@ export class MyChartClient {
     options?: MyChartDirectorySearchOptions,
   ): Promise<MyChartDirectorySearchResult> {
     return searchMyChartDirectory(query, options);
+  }
+
+  /**
+   * The directory entry for one hostname, or `null` when it isn't listed.
+   * Exact: no ranking, no limit. Takes a bare host or a login URL.
+   */
+  static getMyChartSite(hostname: string): Promise<MyChartDirectoryMatch | null> {
+    return getMyChartSite(hostname);
   }
 
   /** What a MyChart instance publishes to anyone about its health system. */

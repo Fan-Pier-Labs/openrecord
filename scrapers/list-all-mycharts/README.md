@@ -7,7 +7,7 @@ against all ~750 hosts at once.
 | | |
 | --- | --- |
 | **Capabilities** | `search_mycharts` (`kind: 'public'` — no account, no session) |
-| **Source** | [`directory.ts`](directory.ts) (Epic fetch, `listMyCharts`, logos) · [`searchDirectory.ts`](searchDirectory.ts) (ranking + the refreshed list) · [`fetch-mychart-instances.ts`](fetch-mychart-instances.ts) (regenerates the generated list) |
+| **Source** | [`directory.ts`](directory.ts) (Epic fetch, `listMyCharts`, logos) · [`searchDirectory.ts`](searchDirectory.ts) (ranking, `getMyChartSite`, the refreshed list) · [`fetch-mychart-instances.ts`](fetch-mychart-instances.ts) (regenerates the generated list) |
 | **Probes** | [`probes/`](probes/) — [`probe-mount-discovery.ts`](probes/probe-mount-discovery.ts) · [`probe-open-scheduling.ts`](probes/probe-open-scheduling.ts) · [`probe-open-slots.ts`](probes/probe-open-slots.ts) · [`probe-epic-version.ts`](probes/probe-epic-version.ts) · [`probeRunner.ts`](probes/probeRunner.ts) |
 | **Data** | `mychart-instances.json` — generated from Epic on each MCPB release |
 
@@ -60,6 +60,15 @@ record, and `phone` / `email` / `faq` (present on 958 / 390 / 1,271 of 1,414 org
   monthly (new health systems come online between releases) and search its result, saying
   `source: 'refreshed'` with its `refreshedAt`. Search itself never makes a request. The CLI is one-shot, so it searches
   the checked-in list. See [`HOW-IT-WORKS.md`](HOW-IT-WORKS.md).
+- **`getMyChartSite(hostname)` is the exact lookup**, next to the ranked one: the entry for a
+  host, or `null` when the directory doesn't list it — no ranking, no limit, no request. It takes
+  a bare host or a login URL, ignores case, port, trailing dot and userinfo, and for a host
+  serving several tenants returns the shallowest mount, the host's own portal; 83 hosts carry
+  more than one entry and OCHIN alone has 245 on one host, so the first match is otherwise
+  arbitrary. `directoryPrefixesFor` enumerates the mounts when all of them are wanted. A search
+  cannot stand in for it: ranking by name and truncating to a limit makes
+  search-then-find-the-exact-host come back empty — indistinguishable from *not listed* — once
+  more entries than the limit outrank the host under its own name.
 - `SANDBOX_INSTANCE` is the deployed fake-mychart, so anyone can walk the whole connect flow
   against a fictional record without a real Epic account. It is never a default suggestion —
   it appears only when the query matches it — and its "(test)" suffix is there so nobody
