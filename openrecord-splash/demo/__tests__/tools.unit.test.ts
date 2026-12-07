@@ -607,6 +607,39 @@ describe('get_letter_details', () => {
   });
 });
 
+describe('the EHI export request', () => {
+  test('a request files a pending release the poll can see', () => {
+    const session = createSession();
+    expect(run(session, 'get_requested_records')).toEqual({ pendingReleases: [], currentReleases: [], pastReleases: [] });
+
+    const submitted = run(session, 'request_ehi_export', { comment: 'everything you hold' });
+    expect(submitted.submitted).toBe(true);
+    expect(submitted.message).toContain('get_requested_records');
+
+    // The poll is the receipt: the real thing answers the submission with a
+    // bare boolean, so the demo has to show the release the same way.
+    const polled = run(session, 'get_requested_records');
+    expect(polled.pendingReleases).toHaveLength(1);
+    expect(polled.currentReleases).toEqual([]);
+    expect(polled.pendingReleases[0].statusName).toBe('Submitted');
+    expect(polled.pendingReleases[0].isDownloadable).toBe(false);
+    expect(polled.pendingReleases[0].description).toBe('everything you hold');
+  });
+
+  test('a second request is refused while one is pending, the way most instances do', () => {
+    const session = createSession();
+    run(session, 'request_ehi_export');
+    expect(run(session, 'request_ehi_export').error).toContain('already pending');
+    expect(run(session, 'get_requested_records').pendingReleases).toHaveLength(1);
+  });
+
+  test('downloading says nothing has been released rather than inventing a package', () => {
+    const session = createSession();
+    run(session, 'request_ehi_export');
+    expect(run(session, 'download_requested_record', { release_id: 'rel-001' }).error).toContain('released');
+  });
+});
+
 describe('proxy access', () => {
   test('list_proxy_targets reports both records and which one is active', () => {
     const result = run(createSession(), 'list_proxy_targets');

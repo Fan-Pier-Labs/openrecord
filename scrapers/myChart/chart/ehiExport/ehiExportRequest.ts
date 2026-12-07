@@ -24,6 +24,7 @@
 import type { MyChartRequest } from '../../core/myChartRequest';
 import { RawCollector, type RawResponse } from '../../core/rawResponse';
 import { bool, list, rec, text } from '../../processors/read';
+import { CodedError } from '../../../../shared/detailedError';
 import type { GetEhiETemplates } from './mychart.types';
 
 export interface EhiExportRequestParams {
@@ -72,7 +73,8 @@ export async function requestEhiExport(
 
   const isNoBuildEhie = bool(templates.isNoBuildEhie);
   if (bool(templates.existingEHIE)) {
-    throw new Error(
+    throw new CodedError(
+      'MYCHART_EHI_EXPORT_EXISTS',
       'MyChart already holds an EHI export request for the active patient record, and Epic offers the ' +
         'request form only when there is none. Nothing was submitted. ' +
         'get_requested_records shows the existing one and whether it is ready to download.',
@@ -84,7 +86,8 @@ export async function requestEhiExport(
     return { id: text(t.id), name: text(t.name) };
   });
   if (!isNoBuildEhie && offered.length === 0) {
-    throw new Error(
+    throw new CodedError(
+      'MYCHART_EHI_EXPORT_UNAVAILABLE',
       'This MyChart instance offers no EHI export template, so there is nothing to request. ' +
         'Nothing was submitted. Coverage is per-organization: get_ehi_export reports what this one offers.',
     );
@@ -97,7 +100,8 @@ export async function requestEhiExport(
     ? offered.find((t) => t.id === params.templateId)
     : offered[0];
   if (!isNoBuildEhie && !chosen) {
-    throw new Error(
+    throw new CodedError(
+      'MYCHART_EHI_EXPORT_UNAVAILABLE',
       `This MyChart instance offers no EHI export template with id ${params.templateId}. Nothing was submitted. ` +
         `It offers ${offered.length === 0 ? 'none' : offered.map((t) => t.id).join(', ')} — take the id from get_ehi_export.`,
     );
