@@ -11,7 +11,7 @@
  */
 
 import { describe, it, expect, afterAll, beforeAll } from 'bun:test'
-import { setupPasskey, listPasskeys, deletePasskey, passkeyRawId } from '../setupPasskey'
+import { setupPasskey, listPasskeys, deletePasskey, renamePasskey, passkeyRawId } from '../setupPasskey'
 import { createAssertion, type MyChartCreationOptions } from '../softwareAuthenticator'
 import { silenceLogger, resetLogSink } from '../../../../shared/logger'
 import { myChartErrorCode } from '../../../../shared/errorCodes'
@@ -63,6 +63,7 @@ function happyRoutes(overrides: Record<string, RouteHandler> = {}): Record<strin
       jsonResponse({ success: true, data: creationOptions() }),
     '/api/passkey-management/CreatePasskey': () =>
       jsonResponse({ success: true, data: { rawId: 'server-side-raw-id', name: 'Passkey 1' } }),
+    '/api/passkey-management/RenamePasskey': () => jsonResponse({ success: true }),
     ...overrides,
   }
 }
@@ -231,6 +232,109 @@ describe('setupPasskey — successful registration', () => {
       { hostname: HOSTNAME },
     )
     expect(await setupPasskey(req)).not.toBeNull()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// setupPasskey — naming the credential
+// ---------------------------------------------------------------------------
+
+describe('setupPasskey — naming the credential', () => {
+  it('names it with a second request, because registration takes no name', async () => {
+    const { req, calls, callTo } = createMockRequest(happyRoutes(), { hostname: HOSTNAME })
+
+    await setupPasskey(req, 'OpenRecord')
+
+    expect(calls.map(c => c.path)).toEqual([
+      '/MyChart/Home/CSRFToken',
+      '/MyChart/api/passkey-management/GenerateCreateRequest',
+      '/MyChart/api/passkey-management/CreatePasskey',
+      '/MyChart/api/passkey-management/RenamePasskey',
+    ])
+    // `newName`, not `name`: the field MyChart's own settings page sends.
+    expect(callTo('/api/passkey-management/RenamePasskey').json<{ rawId: string; newName: string }>())
+      .toEqual({ rawId: 'server-side-raw-id', newName: 'OpenRecord' })
+    // The rename reuses the CSRF token registration already fetched.
+    expect(calls.filter(c => c.path.includes('CSRFToken')).length).toBe(1)
+  })
+
+  it('renames by the id it sent when CreatePasskey echoes none back', async () => {
+    const { req, callTo } = createMockRequest(
+      happyRoutes({ '/api/passkey-management/CreatePasskey': () => jsonResponse({ success: true }) }),
+      { hostname: HOSTNAME },
+    )
+
+    const credential = await setupPasskey(req, 'OpenRecord')
+
+    expect(callTo('/api/passkey-management/RenamePasskey').json<{ rawId: string }>().rawId)
+      .toBe(credential.credentialId)
+  })
+
+  it('reads a Pascal-cased RawId off the CreatePasskey envelope', async () => {
+    const { req, callTo } = createMockRequest(
+      happyRoutes({
+        '/api/passkey-management/CreatePasskey': () =>
+          jsonResponse({ Success: true, Data: { RawId: 'pascal-raw-id' } }),
+      }),
+      { hostname: HOSTNAME },
+    )
+
+    await setupPasskey(req, 'OpenRecord')
+
+    expect(callTo('/api/passkey-management/RenamePasskey').json<{ rawId: string }>().rawId)
+      .toBe('pascal-raw-id')
+  })
+
+  it('does not call RenamePasskey when no name is given', async () => {
+    const { req, calls } = createMockRequest(happyRoutes(), { hostname: HOSTNAME })
+
+    await setupPasskey(req)
+
+    expect(calls.some(c => c.path.includes('RenamePasskey'))).toBe(false)
+  })
+
+  it('still returns the credential when the rename fails', async () => {
+    // The passkey is registered and will log in; it just kept MyChart's
+    // default name. Withdrawing it from the caller would lose a live
+    // credential over a label.
+    const { req } = createMockRequest(
+      happyRoutes({
+        '/api/passkey-management/RenamePasskey': () => new Response('', { status: 500 }),
+      }),
+      { hostname: HOSTNAME },
+    )
+
+    expect(await setupPasskey(req, 'OpenRecord')).not.toBeNull()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// renamePasskey
+// ---------------------------------------------------------------------------
+
+describe('renamePasskey', () => {
+  it('posts the id and the new name, and reports success', async () => {
+    const { req, callTo } = createMockRequest(happyRoutes(), { hostname: HOSTNAME })
+
+    expect(await renamePasskey(req, 'raw-id', 'A new label')).toBe(true)
+
+    const call = callTo('/api/passkey-management/RenamePasskey')
+    expect(call.json()).toEqual({ rawId: 'raw-id', newName: 'A new label' })
+    expect(call.headers['__RequestVerificationToken']).toBe(CSRF)
+  })
+
+  it('reports failure on a non-200', async () => {
+    const { req } = createMockRequest(
+      happyRoutes({ '/api/passkey-management/RenamePasskey': () => new Response('', { status: 403 }) }),
+      { hostname: HOSTNAME },
+    )
+    expect(await renamePasskey(req, 'raw-id', 'A new label')).toBe(false)
+  })
+
+  it('reports failure when the CSRF token cannot be read', async () => {
+    const { req, calls } = createMockRequest(noCsrfRoutes, { hostname: HOSTNAME })
+    expect(await renamePasskey(req, 'raw-id', 'A new label')).toBe(false)
+    expect(calls.some(c => c.path.includes('RenamePasskey'))).toBe(false)
   })
 })
 

@@ -36,6 +36,28 @@ function noChallenge(because: string): CredentialSetupError {
   );
 }
 
+function passkeyApiHeaders(csrfToken: string, origin: string): Record<string, string> {
+  return {
+    'Content-Type': 'application/json',
+    'Accept': 'application/json',
+    '__RequestVerificationToken': csrfToken,
+    'X-Requested-With': 'XMLHttpRequest',
+    'origin': origin,
+    'Sec-Fetch-Dest': 'empty',
+    'Sec-Fetch-Mode': 'cors',
+    'Sec-Fetch-Site': 'same-origin',
+  };
+}
+
+/**
+ * The longest name MyChart keeps. Its own rename form stops at this many
+ * characters, and **the server silently truncates to it** — 96 characters sent
+ * to a real instance came back 200 with the first 50 stored. Nothing here
+ * enforces it, deliberately: a caller that ignores it gets what MyChart would
+ * have done anyway, and a label clipped mid-word is the caller's to avoid.
+ */
+export const PASSKEY_NAME_MAX_LENGTH = 50;
+
 /**
  * Register a new passkey on a MyChart account.
  *
@@ -43,8 +65,18 @@ function noChallenge(because: string): CredentialSetupError {
  * 1. POST /api/passkey-management/GenerateCreateRequest — get WebAuthn creation options
  * 2. Software authenticator creates credential (replaces navigator.credentials.create)
  * 3. POST /api/passkey-management/CreatePasskey — submit credential to server
+ * 4. POST /api/passkey-management/RenamePasskey — only when `name` is given
  *
  * Requires an active, authenticated session (logged in via password + 2FA first).
+ *
+ * `name` is what the patient sees in MyChart's security settings, so pass one:
+ * an unnamed credential is indistinguishable from the passkeys they added
+ * themselves, and they cannot tell which to revoke. **Registration does not
+ * accept a name** — `CreatePasskey` takes only the attestation and
+ * `indexForDefaultName`, from which MyChart derives a default ("Passkey 2"),
+ * so a name costs a second request and is applied after the credential exists.
+ * A rename that fails is logged and otherwise ignored: the passkey is already
+ * registered and works, it just keeps MyChart's default name.
  *
  * Returns the PasskeyCredential for local storage. Every failure throws a
  * {@link CredentialSetupError} whose `code` is the cause. It used to return a
@@ -52,7 +84,10 @@ function noChallenge(because: string): CredentialSetupError {
  * how a failed CSRF step came to be reported as an instance that disables
  * portal passkey registration.
  */
-export async function setupPasskey(mychartRequest: MyChartRequest): Promise<PasskeyCredential> {
+export async function setupPasskey(
+  mychartRequest: MyChartRequest,
+  name?: string,
+): Promise<PasskeyCredential> {
   if (!supportsPasskeyAndTotp(mychartRequest.hostname)) throw passkeyAndTotpUnsupported();
 
   // Get CSRF token for API requests. This is a session failure, not an
@@ -69,16 +104,7 @@ export async function setupPasskey(mychartRequest: MyChartRequest): Promise<Pass
   }
 
   const origin = `${mychartRequest.protocol}://${mychartRequest.hostname}`;
-  const apiHeaders: Record<string, string> = {
-    'Content-Type': 'application/json',
-    'Accept': 'application/json',
-    '__RequestVerificationToken': csrfToken,
-    'X-Requested-With': 'XMLHttpRequest',
-    'origin': origin,
-    'Sec-Fetch-Dest': 'empty',
-    'Sec-Fetch-Mode': 'cors',
-    'Sec-Fetch-Site': 'same-origin',
-  };
+  const apiHeaders = passkeyApiHeaders(csrfToken, origin);
 
   // Step 1: Get WebAuthn creation options
   logger.debug('  Requesting passkey creation options...');
@@ -137,17 +163,72 @@ export async function setupPasskey(mychartRequest: MyChartRequest): Promise<Pass
   // Check for success — the response should contain passkey metadata
   if (createPasskeyResult.rawId || createPasskeyResult.RawId || createPasskeyResult.success || createPasskeyResult.Success) {
     logger.debug('  Passkey registered successfully!');
-    return registrationResult.credential;
-  }
-
-  // Some instances might return just the passkey object directly
-  if (createPasskeyResult.name || createPasskeyResult.Name) {
+  } else if (createPasskeyResult.name || createPasskeyResult.Name) {
+    // Some instances might return just the passkey object directly
     logger.debug('  Passkey registered successfully! Name:', createPasskeyResult.name || createPasskeyResult.Name);
-    return registrationResult.credential;
+  } else {
+    logger.debug('  Passkey registration may have failed. Check the response above.');
   }
 
-  logger.debug('  Passkey registration may have failed. Check the response above.');
-  return registrationResult.credential; // Return anyway — the credential was created
+  // Step 4: name it. The credential was created whatever the envelope above
+  // said, so this runs on every path — and its own failure never withdraws a
+  // registered passkey from the caller.
+  if (name) {
+    // Rename by the id MyChart just reported, the way its own settings page
+    // does; the id we sent is the fallback for an instance that echoes nothing.
+    const registeredRawId =
+      passkeyRawId(createPasskeyResult.data ?? createPasskeyResult.Data) ??
+      passkeyRawId(createPasskeyResult) ??
+      registrationResult.serverResponse.rawId;
+    await postRenamePasskey(mychartRequest, apiHeaders, registeredRawId, name);
+  }
+
+  return registrationResult.credential;
+}
+
+/**
+ * Rename a passkey already registered on the account.
+ *
+ * MyChart names a new credential itself, from the `indexForDefaultName` that
+ * registration sends, and this endpoint is the only way to change it. The id
+ * is the `rawId` of a `listPasskeys` entry, as `passkeyRawId` reads it.
+ *
+ * **`true` does not mean anything was renamed.** A `rawId` the account does
+ * not have is answered 200 `{success:true}` by a real instance, changing
+ * nothing — so a caller that needs proof has to read `listPasskeys` back.
+ */
+export async function renamePasskey(
+  mychartRequest: MyChartRequest,
+  rawId: string,
+  newName: string,
+): Promise<boolean> {
+  const csrfToken = await fetchSessionCsrfToken(mychartRequest);
+  if (!csrfToken) return false;
+
+  const origin = `${mychartRequest.protocol}://${mychartRequest.hostname}`;
+  return postRenamePasskey(mychartRequest, passkeyApiHeaders(csrfToken, origin), rawId, newName);
+}
+
+async function postRenamePasskey(
+  mychartRequest: MyChartRequest,
+  apiHeaders: Record<string, string>,
+  rawId: string,
+  newName: string,
+): Promise<boolean> {
+  const resp = await makeAuthenticatedRequest(mychartRequest, {
+    path: '/api/passkey-management/RenamePasskey',
+    method: 'POST',
+    headers: apiHeaders,
+    body: JSON.stringify({ rawId, newName }),
+  });
+
+  if (resp.status !== 200) {
+    logUnexpectedResponse('RenamePasskey', resp);
+    return false;
+  }
+
+  logger.debug('  Passkey renamed.');
+  return true;
 }
 
 /**
@@ -158,16 +239,7 @@ export async function listPasskeys(mychartRequest: MyChartRequest): Promise<unkn
   if (!csrfToken) return null;
 
   const origin = `${mychartRequest.protocol}://${mychartRequest.hostname}`;
-  const apiHeaders: Record<string, string> = {
-    'Content-Type': 'application/json',
-    'Accept': 'application/json',
-    '__RequestVerificationToken': csrfToken,
-    'X-Requested-With': 'XMLHttpRequest',
-    'origin': origin,
-    'Sec-Fetch-Dest': 'empty',
-    'Sec-Fetch-Mode': 'cors',
-    'Sec-Fetch-Site': 'same-origin',
-  };
+  const apiHeaders = passkeyApiHeaders(csrfToken, origin);
 
   const resp = await makeAuthenticatedRequest(mychartRequest, {
     path: '/api/passkey-management/LoadPasskeyInfo',
@@ -209,16 +281,7 @@ export async function deletePasskey(mychartRequest: MyChartRequest, rawId: strin
   if (!csrfToken) return false;
 
   const origin = `${mychartRequest.protocol}://${mychartRequest.hostname}`;
-  const apiHeaders: Record<string, string> = {
-    'Content-Type': 'application/json',
-    'Accept': 'application/json',
-    '__RequestVerificationToken': csrfToken,
-    'X-Requested-With': 'XMLHttpRequest',
-    'origin': origin,
-    'Sec-Fetch-Dest': 'empty',
-    'Sec-Fetch-Mode': 'cors',
-    'Sec-Fetch-Site': 'same-origin',
-  };
+  const apiHeaders = passkeyApiHeaders(csrfToken, origin);
 
   const resp = await makeAuthenticatedRequest(mychartRequest, {
     path: '/api/passkey-management/DeletePasskey',

@@ -17,6 +17,7 @@ import { complete2faFlow, type TwoFaDeliveryInfo } from "../../../../../scrapers
 // Metro needs (no dynamic import with template literals), and it is the reason
 // this client can no longer fall behind the CLI or the desktop extension.
 import {
+  DEFAULT_PASSKEY_NAME,
   executeCapability,
   getCapability,
   isPublicCapability,
@@ -225,7 +226,7 @@ export async function complete2fa(
 export async function registerPasskey(accountId: string): Promise<boolean> {
   const entry = sessions.get(accountId);
   if (entry?.status !== "logged_in") return false;
-  const credential = await setupPasskey(entry.request);
+  const credential = await setupPasskey(entry.request, DEFAULT_PASSKEY_NAME);
   const serialized = serializeCredential(credential);
   await updateMyChartAccount(accountId, { passkeyCredential: serialized });
   entry.account = { ...entry.account, passkeyCredential: serialized };
