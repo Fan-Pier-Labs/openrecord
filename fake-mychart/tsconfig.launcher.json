@@ -1,0 +1,25 @@
+{
+  // Declaration build for the published launcher only (`bun run build:launcher`).
+  //
+  // Separate from tsconfig.json because that one is Next's: it is `noEmit`, it
+  // pulls in the DOM lib and the Next plugin, and it covers the whole app. The
+  // launcher is plain Node glue with no Next types in it, and the one thing
+  // needed here is the `.d.ts` beside the bundle bun emits.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "outDir": "dist",
+    "rootDir": "src"
+  },
+  "files": ["src/launcher.ts"]
+}
