@@ -136,6 +136,8 @@ switch (result.state) {
   case 'connected':     return result.client;                    // no 2FA on this account
   case 'need_2fa':      return result.complete(await prompt(`Code sent to ${result.delivery?.contact}`));
   case 'invalid_login': throw new Error('Wrong username or password');
+  // acceptTerms: false only — MyChart wants new terms accepted and we didn't.
+  case 'terms_not_accepted': throw new Error('A person has to sign in and accept the new terms');
   case 'error':         throw new Error(result.error);
 }
 ```
