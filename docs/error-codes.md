@@ -102,6 +102,19 @@ we made up.
 | `MYCHART_DOCUMENT_NOT_RELEASED` | Listed, but MyChart serves no file for it | Not usefully |
 | `MYCHART_DOWNLOAD_FAILED` | The download answered with an empty body or a web page | Yes |
 
+### Record releases and the EHI export
+
+| Code | Means | Retry? |
+| --- | --- | --- |
+| `MYCHART_EHI_EXPORT_UNAVAILABLE` | The activity is served but offers no EHI export: no template and no whole-record export | Never |
+| `MYCHART_EHI_EXPORT_ALREADY_REQUESTED` | One request is already on file; MyChart allows one at a time | No — read the one on file |
+| `MYCHART_NO_SUCH_EHI_TEMPLATE` | The template asked for is not offered, or several are and none was named | No — name one it offers |
+| `MYCHART_WRITE_NOT_CONFIRMED` | A write answered success and the read-back after it does not list what it created | Not usefully |
+
+`MYCHART_WRITE_NOT_CONFIRMED` is the code for the failure that makes an unwatched write dangerous:
+an endpoint that ignored the body still answers 200. `request_ehi_export` reads Requested Records
+before and after submitting and raises this rather than reporting an export that is not coming.
+
 ### Before login
 
 | Code | Means | Retry? |

@@ -91,6 +91,7 @@ export async function requestEhiExport(
       'This MyChart record already has an EHI export request on file, and MyChart allows only one at a time. ' +
         'Use get_requested_records to see where it is, and download_requested_record once it is available. ' +
         'Nothing was submitted.',
+      'MYCHART_EHI_EXPORT_ALREADY_REQUESTED',
     );
   }
 
@@ -104,6 +105,7 @@ export async function requestEhiExport(
         'This MyChart offers no EHI export templates to choose between (`isNoBuildEhie`), so no template_id ' +
           `can be sent; it exports the whole record. Call request_ehi_export again with no template_id. ` +
           'Nothing was submitted.',
+        'MYCHART_NO_SUCH_EHI_TEMPLATE',
       );
     }
   } else if (templates.length === 0) {
@@ -113,6 +115,7 @@ export async function requestEhiExport(
         'publishes no template and does not export the whole record either. Coverage is uneven per ' +
         'deployment — the health system\'s medical-records office is the only route to a full export here. ' +
         'Nothing was submitted.',
+      'MYCHART_EHI_EXPORT_UNAVAILABLE',
     );
   } else {
     const found = requested
@@ -130,6 +133,7 @@ export async function requestEhiExport(
           ? `This MyChart offers no EHI export template ${requested}.`
           : 'This MyChart offers more than one EHI export template, so template_id has to say which.') +
           ` It offers: ${offered}. get_ehi_export lists them with their descriptions. Nothing was submitted.`,
+        'MYCHART_NO_SUCH_EHI_TEMPLATE',
       );
     }
     template = found;
@@ -163,6 +167,7 @@ export async function requestEhiExport(
         'requested and do not report it as submitted. Requesting it in MyChart directly, or through the ' +
         'health system\'s medical-records office, is the way through. ' +
         'Please report this instance so the request can be fixed for it.',
+      'MYCHART_WRITE_NOT_CONFIRMED',
     );
   }
 

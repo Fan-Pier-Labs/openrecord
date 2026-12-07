@@ -4,6 +4,7 @@ import { describe, it, expect, mock } from 'bun:test'
 import { requestEhiExport } from '../ehiExportRequest'
 import { MyChartRequest } from '../../../core/myChartRequest'
 import { detailedMessage } from '../../../../../shared/detailedError'
+import { myChartErrorCode, type MyChartErrorCode } from '../../../../../shared/errorCodes'
 
 type Reply = { body: string; headers?: Record<string, string>; status?: number }
 
@@ -187,5 +188,28 @@ describe('requestEhiExport', () => {
     replies[3] = jsonReply({ isNoBuildEhie: true, existingEHIE: false, ehieTemplates: [] })
     const { req } = mockRequest(replies)
     await expect(requestEhiExport(req, { templateId: 'T1' })).rejects.toThrow(/no EHI export templates to choose between/)
+  })
+
+  it('gives each refusal its own code, so a caller branches on the cause not the wording', async () => {
+    const noBuild = happyPath()
+    noBuild[3] = jsonReply({ isNoBuildEhie: true, existingEHIE: false, ehieTemplates: [] })
+    const templates = (body: unknown): Reply[] => [
+      TOKEN_PAGE,
+      jsonReply({ pendingReleases: [], currentReleases: [], pastReleases: [] }),
+      TOKEN_PAGE,
+      jsonReply(body),
+    ]
+    const cases: [Reply[], { templateId?: string }, MyChartErrorCode][] = [
+      [templates({ ...TEMPLATES, existingEHIE: true }), {}, 'MYCHART_EHI_EXPORT_ALREADY_REQUESTED'],
+      [templates({ isNoBuildEhie: false, existingEHIE: false, ehieTemplates: [] }), {}, 'MYCHART_EHI_EXPORT_UNAVAILABLE'],
+      [templates(TEMPLATES), { templateId: 'T9' }, 'MYCHART_NO_SUCH_EHI_TEMPLATE'],
+      [noBuild, { templateId: 'T1' }, 'MYCHART_NO_SUCH_EHI_TEMPLATE'],
+      [happyPath([]), {}, 'MYCHART_WRITE_NOT_CONFIRMED'],
+    ]
+    for (const [replies, options, code] of cases) {
+      const { req } = mockRequest(replies)
+      const error = await requestEhiExport(req, options).then(() => null, (e: unknown) => e)
+      expect(myChartErrorCode(error)).toBe(code)
+    }
   })
 })

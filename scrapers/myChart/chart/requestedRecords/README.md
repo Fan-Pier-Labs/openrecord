@@ -78,6 +78,11 @@ moves. Nothing here models one, and `fake-mychart` deliberately does not either
   refusals are checked on the payload: an empty body, and an HTML page where the
   package should be. Unlike the Document Center, `text/html` is never a real
   package here, so it needs no exception.
+- **The three download refusals are told apart by code**, not by their wording:
+  `MYCHART_NO_SUCH_DOCUMENT` (no such release on this record),
+  `MYCHART_DOCUMENT_NOT_RELEASED` (listed, no file — still building, failed or
+  expired) and `MYCHART_DOWNLOAD_FAILED`
+  ([`docs/error-codes.md`](../../../../docs/error-codes.md)).
 
 ## Modes: what each mode carries
 

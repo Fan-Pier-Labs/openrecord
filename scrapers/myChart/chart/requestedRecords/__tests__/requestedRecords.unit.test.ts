@@ -7,6 +7,7 @@ import { downloadRequestedRecord } from '../releaseDownload'
 import { MyChartRequest } from '../../../core/myChartRequest'
 import { MissingVerificationTokenError } from '../../../core/util'
 import type { RawResponse } from '../../../core/rawResponse'
+import { myChartErrorCode, type MyChartErrorCode } from '../../../../../shared/errorCodes'
 
 type Reply = { body: string | Uint8Array; headers?: Record<string, string>; status?: number }
 
@@ -211,5 +212,18 @@ describe('downloadRequestedRecord', () => {
       { body: '<html><head><title>MyChart - Oops!</title></head></html>', headers: { 'content-type': 'text/html' } },
     ])
     await expect(downloadRequestedRecord(req, 'REL-1')).rejects.toThrow(/a web page instead of the package/)
+  })
+
+  it('tells the three refusals apart by code, so no caller has to read the wording', async () => {
+    const cases: [string, Reply[], MyChartErrorCode][] = [
+      ['REL-NOPE', [], 'MYCHART_NO_SUCH_DOCUMENT'],
+      ['REL-2', [], 'MYCHART_DOCUMENT_NOT_RELEASED'],
+      ['REL-1', [{ body: new Uint8Array(), headers: {} }], 'MYCHART_DOWNLOAD_FAILED'],
+    ]
+    for (const [releaseId, extra, code] of cases) {
+      const req = mockRequest([PAGE, { body: JSON.stringify(BODY) }, ...extra])
+      const error = await downloadRequestedRecord(req, releaseId).then(() => null, (e: unknown) => e)
+      expect(myChartErrorCode(error)).toBe(code)
+    }
   })
 })

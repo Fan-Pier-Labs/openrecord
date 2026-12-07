@@ -60,6 +60,10 @@ rather than returning a payload a caller would act on. The confirmation is not
 a one-off verification someone did once; it runs on every call, against the
 instance in front of it.
 
+The throw carries `MYCHART_WRITE_NOT_CONFIRMED`, and each of the four refusals
+before the submit has its own code, so a caller branches on the cause rather
+than on prose: [`docs/error-codes.md`](../../../../docs/error-codes.md).
+
 That is what makes this a write worth shipping rather than one to declare and
 withhold. It is **not** a substitute for watching one land on a real account,
 which is still owed: until then nobody has seen which status a real export

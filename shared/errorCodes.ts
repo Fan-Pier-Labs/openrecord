@@ -79,6 +79,19 @@ export const MYCHART_ERROR_CODES = [
   /** The download answered, but with an empty body or a web page where the file should be. */
   'MYCHART_DOWNLOAD_FAILED',
 
+  // --- Record releases and the EHI export ----------------------------------
+  /** The instance serves the release-of-information activity but offers no EHI export through it. */
+  'MYCHART_EHI_EXPORT_UNAVAILABLE',
+  /** This record already has an EHI export request on file, and MyChart allows one at a time. */
+  'MYCHART_EHI_EXPORT_ALREADY_REQUESTED',
+  /** The template asked for is not one this instance offers, or it offers several and none was named. */
+  'MYCHART_NO_SUCH_EHI_TEMPLATE',
+  /**
+   * MyChart answered a write with a success and then did not list what it
+   * created. The write is the thing that has to be treated as not done.
+   */
+  'MYCHART_WRITE_NOT_CONFIRMED',
+
   // --- Before login --------------------------------------------------------
   /** A pre-login endpoint (discovery, open scheduling) did not answer with its data. */
   'MYCHART_PRELOGIN_ENDPOINT_FAILED',

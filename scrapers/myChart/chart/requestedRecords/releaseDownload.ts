@@ -23,6 +23,7 @@ import { describeResponseFailure, RawCollector } from '../../core/rawResponse';
 import { safeFileName } from '../../core/safeFileName';
 import type { FilePayload } from '../../core/filePayload';
 import { DetailedError } from '../../../../shared/detailedError';
+import type { MyChartErrorCode } from '../../../../shared/errorCodes';
 import { collectRequestedRecords } from './requestedRecords';
 import { releasesFrom } from './requestedRecords.processor';
 import type { ReleaseRecordStandard } from './standardized.types';
@@ -96,6 +97,7 @@ export async function downloadRequestedRecord(
             'get_requested_records, copied verbatim, and check the right patient is active.'
           : 'It lists none at all — nothing has been requested on this record, or the request was made ' +
             'on a different one. request_ehi_export starts an export; check the right patient is active.'),
+      'MYCHART_NO_SUCH_DOCUMENT',
     );
   }
 
@@ -104,6 +106,7 @@ export async function downloadRequestedRecord(
     throw new DetailedError(
       `MyChart serves no file for record release ${releaseId}: ${reason}`,
       `MyChart serves no file for record release ${releaseId}: ${reason}`,
+      'MYCHART_DOCUMENT_NOT_RELEASED',
     );
   }
 
@@ -116,14 +119,15 @@ export async function downloadRequestedRecord(
   const bytes = new Uint8Array(await response.arrayBuffer());
   const contentType = response.headers.get('content-type') ?? '';
 
-  const fail = (detail: string): never => {
+  const fail = (detail: string, code: MyChartErrorCode = 'MYCHART_DOWNLOAD_FAILED'): never => {
     throw new DetailedError(
       `MyChart answered the download of record release ${releaseId} with ${detail}; nothing was downloaded.`,
       `MyChart answered the download of record release ${releaseId} with ${detail}; nothing was downloaded.`,
+      code,
     );
   };
   const failure = describeResponseFailure(response, new TextDecoder().decode(bytes.subarray(0, 4096)), config);
-  if (failure) fail(failure);
+  if (failure) fail(failure.reason, failure.code);
   // The DCS route answers an id it will not serve with a 200 and an empty
   // body rather than a 404; this route has never been watched refusing one,
   // so both of its plausible refusals are checked instead of assumed away.
