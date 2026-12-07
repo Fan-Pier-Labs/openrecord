@@ -158,6 +158,28 @@ export function looksLikeLoginPage(html: string): boolean {
 }
 
 /**
+ * Which signal says a post-credential response is MyChart's 2FA page, or null
+ * when neither does.
+ *
+ * Two signals, because an instance may only carry one. Older releases name the
+ * page's own controller in the markup — lowercased in the script URL
+ * (`secondaryvalidationcontroller.min.js`), capitalised in the script itself —
+ * which is why the match is case-insensitive; the check used to run against the
+ * raw body and so only ever matched the URL spelling. Newer React-rendered
+ * instances (`mychart.tgh.org`) name the controller nowhere at all, and only the
+ * landing URL says `/Authentication/SecondaryValidation`.
+ *
+ * Returned rather than a boolean so the login log says WHICH signal fired: on an
+ * instance we have no capture of, that is the difference between a report we can
+ * act on and three `false`s.
+ */
+export function secondaryValidationSignal(html: string, url: string): 'controller' | 'url' | null {
+  if (html.toLowerCase().includes('secondaryvalidationcontroller')) return 'controller';
+  if (url.toLowerCase().includes('secondaryvalidation')) return 'url';
+  return null;
+}
+
+/**
  * Where a root page's `window.location = "…"` points, or null if there isn't one.
  *
  * A handful of instances (mydovetale.ca) announce the mount from a script tag
@@ -472,6 +494,30 @@ export async function determineFirstPathPart(mychartRequest: MyChartRequest): Pr
   return mychartRequest;
 }
 
+/** One way of asking `SendCode` for a code, and the channel it asks for. */
+type SendCodeShape = { body: string; label: string; method: 'email' | 'sms' };
+
+/**
+ * The `SendCode` parameter shapes, per channel.
+ *
+ * Instances disagree about the parameter name, and an instance that doesn't take
+ * a shape answers `Success: false` rather than erroring (seen on bilh.org), so
+ * the only way to use a channel is to try its shapes until one is accepted.
+ * SMS has two: `deliveryMethodSMS=true` on newer instances, and the legacy
+ * `deliveryMethodEmail=false`. The newer one goes first — an instance that takes
+ * both would otherwise be sent the legacy shape and, if it merely ignores the
+ * unknown parameter, could text the person twice.
+ */
+const EMAIL_SEND_CODE_SHAPES: readonly SendCodeShape[] = [
+  { body: 'deliveryMethodEmail=true&resendCode=false&workflow=1', label: 'email', method: 'email' },
+];
+const SMS_SEND_CODE_SHAPES: readonly SendCodeShape[] = [
+  { body: 'deliveryMethodSMS=true&resendCode=false&workflow=1', label: 'sms-new', method: 'sms' },
+  { body: 'deliveryMethodEmail=false&resendCode=false&workflow=1', label: 'sms-legacy', method: 'sms' },
+];
+/** SMS first: a text-only instance is the common case for a page that names nothing. */
+const ALL_SEND_CODE_SHAPES: readonly SendCodeShape[] = [...SMS_SEND_CODE_SHAPES, ...EMAIL_SEND_CODE_SHAPES];
+
 export type TwoFaDeliveryInfo = {
   method: 'email' | 'sms';
   // Masked contact, e.g. "***-***-1234" or "ab***@example.com". Scraped, so it
@@ -509,9 +555,24 @@ export type LoginResult = {
 }
 
 /**
- * Parse the secondary validation (2FA) page to detect which delivery methods are available.
- * Real MyChart pages show buttons like "Email to me" or "Text to my phone".
- * Returns which methods are available and any masked contact info found near the buttons.
+ * Which delivery methods MyChart's 2FA page offers, and the masked contact it
+ * printed for each.
+ *
+ * Older instances render the choice as buttons ("Email to me", "Text to my
+ * phone"), which is what the two DOM passes below read. React-rendered ones
+ * (`mychart.tgh.org`) render an empty mount point instead: no buttons, no
+ * paragraphs, nothing for a selector to match, so a DOM-only read reports
+ * "neither" on an instance that texts — and the caller then has to guess, which
+ * is what the `SendCode` fallback in `myChartUserPassLogin` is for.
+ *
+ * The last pass is for those: it reads the document as text, where an embedded
+ * model's JSON lives too. The only thing it looks for is the masked contact the
+ * page has to show the person so they know where to look — a channel MyChart
+ * prints an address or number for is a channel it offers.
+ *
+ * Unverified on `mychart.tgh.org`: we have no capture of its 2FA page, so
+ * whether it prints a masked contact anywhere in the document is unknown. See
+ * [README](README.md#two-factor-delivery-detection).
  */
 export function parse2faDeliveryMethods(html: string): {
   hasEmail: boolean;
@@ -557,6 +618,24 @@ export function parse2faDeliveryMethods(html: string): {
       if (phoneMatch) smsContact = phoneMatch[0];
     }
   });
+
+  // Nothing in the DOM: read the whole document as text, which is where a
+  // React page's model JSON sits. Both patterns are specific enough to run over
+  // markup and script alike — a masked address needs a '*' and an '@', a masked
+  // number needs '**' and four trailing digits.
+  if (!emailContact) {
+    const emailMatch = MASKED_EMAIL_RE.exec(html);
+    if (emailMatch) emailContact = emailMatch[0];
+  }
+  if (!smsContact) {
+    const phoneMatch = MASKED_PHONE_RE.exec(html);
+    if (phoneMatch) smsContact = phoneMatch[0];
+  }
+
+  // A printed contact is MyChart naming the channel, so it counts as the method
+  // being on offer — the buttons are just the one place it used to be found.
+  if (emailContact) hasEmail = true;
+  if (smsContact) hasSms = true;
 
   return { hasEmail, hasSms, emailContact, smsContact };
 }
@@ -706,7 +785,8 @@ export async function myChartUserPassLogin ({hostname, user, pass, skipSendCode,
   const responseUrl = res.url || '';
 
   logger.debug(`[login] DoLogin response: status=${res.status} url=${responseUrl}`);
-  logger.debug(`[login] Page checks: has_secondaryvalidationcontroller=${secondaryAuthPage.includes('secondaryvalidationcontroller')} has_md_home_index=${secondaryAuthPage.toLowerCase().includes('md_home_index')} has_termsconditions=${responseUrl.toLowerCase().includes('termsconditions')}`);
+  const twoFaSignal = secondaryValidationSignal(secondaryAuthPage, responseUrl);
+  logger.debug(`[login] Page checks: secondary_validation=${twoFaSignal ?? 'no'} has_md_home_index=${secondaryAuthPage.toLowerCase().includes('md_home_index')} has_termsconditions=${responseUrl.toLowerCase().includes('termsconditions')}`);
 
   // If the user is required to set up 2fa but hasn't set up 2fa yet, there may be a message stating that they have to set up 2fa.
 
@@ -722,8 +802,8 @@ export async function myChartUserPassLogin ({hostname, user, pass, skipSendCode,
     }
   }
 
-  // If we need to do 2fa (check both body content and response URL):
-  if (secondaryAuthPage.includes('secondaryvalidationcontroller') || urlLower.includes('secondaryvalidation')) {
+  // 2FA, by whichever signal said so (see `secondaryValidationSignal`).
+  if (twoFaSignal) {
 
     requestVerificationToken = getRequestVerificationTokenFromBody(secondaryAuthPage)
     if (!requestVerificationToken) {
@@ -744,15 +824,6 @@ export async function myChartUserPassLogin ({hostname, user, pass, skipSendCode,
       // I don't think we need to do this, but just in case
       await mychartRequest.makeRequest({path: '/Authentication/SecondaryValidation/GetSMSConsentStrings?noCache=' + Math.random()})
 
-      // Determine delivery method:
-      // - Both detected → use email (deliveryMethodEmail=true)
-      // - Only one detected → use that one
-      // - Neither detected (JS-rendered page) → try all three param formats
-      //
-      // MyChart instances use different SendCode parameter names:
-      //   - deliveryMethodEmail=true  (send via email)
-      //   - deliveryMethodEmail=false (send via SMS on older instances)
-      //   - deliveryMethodSMS=true    (send via SMS on newer instances like bilh.org)
       let sentMethod: 'email' | 'sms' | null = null;
 
       const sendCodeHeaders = {
@@ -760,63 +831,65 @@ export async function myChartUserPassLogin ({hostname, user, pass, skipSendCode,
         '__RequestVerificationToken': requestVerificationToken,
       };
 
-      async function trySendCode(body: string, label: string): Promise<boolean> {
+      async function trySendCode(shape: SendCodeShape): Promise<boolean> {
         const resp = await mychartRequest.makeRequest({
           path: "/Authentication/SecondaryValidation/SendCode?noCache=" + Math.random(),
           headers: sendCodeHeaders,
-          body,
+          body: shape.body,
           method: "POST",
         });
         const respBody = await resp.text();
         const success = respBody.includes('"Success":true');
-        logger.debug(`[login] SendCode ${label}: status=${resp.status} success=${success}`);
+        logger.debug(`[login] SendCode ${shape.label}: status=${resp.status} success=${success}`);
         return success;
       }
 
-      if (deliveryMethods.hasEmail && deliveryMethods.hasSms) {
-        logger.debug('[login] Both email and SMS detected, using email');
-        if (await trySendCode('deliveryMethodEmail=true&resendCode=false&workflow=1', 'email')) {
-          sentMethod = 'email';
+      async function sendFirstThatWorks(shapes: readonly SendCodeShape[]): Promise<'email' | 'sms' | null> {
+        for (const shape of shapes) {
+          if (await trySendCode(shape)) return shape.method;
         }
-      } else if (deliveryMethods.hasEmail) {
-        logger.debug('[login] Only email detected, using email');
-        if (await trySendCode('deliveryMethodEmail=true&resendCode=false&workflow=1', 'email')) {
-          sentMethod = 'email';
-        }
-      } else if (deliveryMethods.hasSms) {
-        logger.debug('[login] Only SMS detected, using SMS');
-        if (await trySendCode('deliveryMethodEmail=false&resendCode=false&workflow=1', 'sms-legacy')) {
-          sentMethod = 'sms';
-        }
+        return null;
       }
 
-      // If nothing detected or detected method failed, try all formats
+      // What the page said, if it said anything. Email wins when both are on
+      // offer: it is the channel that doesn't cost the person a text.
+      const detected = deliveryMethods.hasEmail
+        ? EMAIL_SEND_CODE_SHAPES
+        : deliveryMethods.hasSms ? SMS_SEND_CODE_SHAPES : [];
+
+      if (detected.length) {
+        logger.debug(`[login] Page offers ${deliveryMethods.hasEmail ? 'email' : 'SMS'}, sending that`);
+        sentMethod = await sendFirstThatWorks(detected);
+      }
+
+      // Fallback, and only a fallback: the page named no channel, or the one it
+      // named refused every parameter shape. Trying all of them can make an
+      // instance send on a channel the caller never heard about, so it is worth
+      // knowing which hosts land here — that is the list of 2FA pages still
+      // needing a capture.
       if (!sentMethod) {
-        logger.debug('[login] Trying all SendCode formats...');
-        // Try SMS formats first (more common for text-only instances)
-        if (await trySendCode('deliveryMethodSMS=true&resendCode=false&workflow=1', 'sms-new')) {
-          sentMethod = 'sms';
-        } else if (await trySendCode('deliveryMethodEmail=false&resendCode=false&workflow=1', 'sms-legacy')) {
-          sentMethod = 'sms';
-        } else if (await trySendCode('deliveryMethodEmail=true&resendCode=false&workflow=1', 'email')) {
-          sentMethod = 'email';
-        }
+        logger.debug(detected.length
+          ? '[login] Detected delivery method refused every SendCode shape — trying the rest'
+          : '[login] 2FA page named no delivery method — falling back to trying every SendCode shape');
+        sendTelemetryEvent('scraper_2fa_delivery_undetected', { hostname, detected: detected.length > 0 }, 'scraper');
+        sentMethod = await sendFirstThatWorks(ALL_SEND_CODE_SHAPES.filter((shape) => !detected.includes(shape)));
       }
 
-      if (!sentMethod) {
-        logger.debug('[login] All SendCode attempts failed — could not send 2FA code');
-      }
-
-      // Try to extract masked contact info
-      let contact: string | undefined;
+      // The channel the instance accepted is the only thing we know for certain
+      // about where the code went, so it — not the markup read — is what the
+      // caller is told. Nothing accepted means nothing was sent: leaving
+      // `twoFaDelivery` unset says "we don't know", where the old `else` branch
+      // claimed SMS and sent a person looking at a phone that never buzzed.
       if (sentMethod === 'email') {
-        contact = deliveryMethods.emailContact;
+        const contact = deliveryMethods.emailContact;
         twoFaDelivery = { method: 'email', contact };
         logger.debug(`Asked for a 2FA code to be sent to email${contact ? ` (${contact})` : ''}, waiting for email to arrive`);
-      } else {
-        contact = deliveryMethods.smsContact;
+      } else if (sentMethod === 'sms') {
+        const contact = deliveryMethods.smsContact;
         twoFaDelivery = { method: 'sms', contact };
         logger.debug(`Asked for a 2FA code to be sent via SMS${contact ? ` (${contact})` : ''}`);
+      } else {
+        logger.debug('[login] All SendCode attempts failed — could not send 2FA code');
       }
     } else {
       logger.debug("Skipping SendCode (using TOTP)")
@@ -1153,7 +1226,7 @@ export async function myChartPasskeyLogin({hostname, credential, protocol, accep
   }
 
   // Unexpected page — might still need 2FA (shouldn't happen with passkey, but handle gracefully)
-  if (responseBody.includes('secondaryvalidationcontroller') || urlLower.includes('secondaryvalidation')) {
+  if (secondaryValidationSignal(responseBody, responseUrl)) {
     logger.debug('  Passkey login still requires 2FA — unexpected');
     return { state: 'need_2fa', mychartRequest };
   }

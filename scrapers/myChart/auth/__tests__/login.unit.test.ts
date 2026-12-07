@@ -1,7 +1,7 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
 import { describe, it, expect, mock } from 'bun:test'
-import { areCookiesValid, parse2faDeliveryMethods, parseFirstPathPartFromLocation, parseFirstPathPartFromHtml, parseMetaRefreshTarget, parseFirstPathPartFromInput, extractMountsFromLinks, parseScriptRedirectTarget, determineFirstPathPart, parseLoginPageFields, usernameFieldFromControllerJs, detectUsernameField, probeFirstPathPartByTryingCommonLoginPaths, landsOnMyChartRoute } from '../login'
+import { areCookiesValid, parse2faDeliveryMethods, secondaryValidationSignal, parseFirstPathPartFromLocation, parseFirstPathPartFromHtml, parseMetaRefreshTarget, parseFirstPathPartFromInput, extractMountsFromLinks, parseScriptRedirectTarget, determineFirstPathPart, parseLoginPageFields, usernameFieldFromControllerJs, detectUsernameField, probeFirstPathPartByTryingCommonLoginPaths, landsOnMyChartRoute } from '../login'
 import { MyChartRequest } from '../../core/myChartRequest'
 import { landedOnTermsAndConditions } from '../termsAndConditions'
 
@@ -89,6 +89,22 @@ describe('areCookiesValid', () => {
   })
 })
 
+describe('secondaryValidationSignal', () => {
+  it('matches the controller name in either casing', () => {
+    expect(secondaryValidationSignal('<div>secondaryvalidationcontroller</div>', '')).toBe('controller')
+    expect(secondaryValidationSignal('<script>new SecondaryValidationController();</script>', '')).toBe('controller')
+  })
+
+  it('matches the landing URL when the markup names nothing', () => {
+    const url = 'https://mychart.example.com/MyChart/Authentication/SecondaryValidation'
+    expect(secondaryValidationSignal('<div id="react-root"></div>', url)).toBe('url')
+  })
+
+  it('is null for a page that is neither', () => {
+    expect(secondaryValidationSignal('<body>MD_HOME_INDEX</body>', 'https://mychart.example.com/MyChart/Home')).toBeNull()
+  })
+})
+
 describe('parse2faDeliveryMethods', () => {
   it('detects SMS-only when page has only "Text to my phone" button', () => {
     const html = `<html><body>
@@ -167,6 +183,30 @@ describe('parse2faDeliveryMethods', () => {
     </body></html>`
     const result = parse2faDeliveryMethods(html)
     expect(result.hasSms).toBe(true)
+  })
+
+  // A React-rendered 2FA page renders an empty mount point: no buttons, no
+  // paragraphs, and the masked contact only in the model JSON a script carries.
+  // The DOM passes see nothing there, which is what left an instance that texts
+  // reported as offering neither channel.
+  it('finds the masked contact in an embedded model when the DOM has nothing', () => {
+    const html = `<html><body><div id="react-root"></div>
+      <script>window.model = {"twoFactor":{"maskedPhone":"***-***-1234"}};</script>
+    </body></html>`
+    const result = parse2faDeliveryMethods(html)
+    expect(result.hasSms).toBe(true)
+    expect(result.smsContact).toBe('***-***-1234')
+    expect(result.hasEmail).toBe(false)
+  })
+
+  it('finds a masked email in an embedded model too', () => {
+    const html = `<html><body><div id="react-root"></div>
+      <script>window.model = {"twoFactor":{"maskedEmail":"ab***@example.com"}};</script>
+    </body></html>`
+    const result = parse2faDeliveryMethods(html)
+    expect(result.hasEmail).toBe(true)
+    expect(result.emailContact).toBe('ab***@example.com')
+    expect(result.hasSms).toBe(false)
   })
 
   // A run of mask characters that never reaches an '@' or trailing digits used

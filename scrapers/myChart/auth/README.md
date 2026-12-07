@@ -165,9 +165,12 @@ no MRN or PCP (see [`../chart/profile/`](../chart/profile/)).
   or `Username`, and which one is read out of the page's own
   `loginpagecontroller.min.js`. `LoginIdentifier` is the default when the script cannot be
   found.
-- **`SendCode` parameter names differ per instance**, so the flow tries the known shapes in
-  order — `deliveryMethodEmail=true…`, `deliveryMethodSMS=true…`, the legacy
-  `deliveryMethodEmail=false…` for SMS — and stops at the first that reports success.
+- **`SendCode` parameter names differ per instance**, so a channel is asked for by trying
+  its shapes until one is accepted: `deliveryMethodEmail=true…` for email,
+  `deliveryMethodSMS=true…` then the legacy `deliveryMethodEmail=false…` for SMS. An
+  instance that doesn't take a shape answers `Success: false` rather than erroring.
+  Which channel is asked for comes from the page — see
+  [Two-factor delivery detection](#two-factor-delivery-detection).
 - **`Validate` accepts an email code, an SMS code and a TOTP code identically.** The
   6-digit format is the same whatever the delivery method.
 - **"Trust this device"** is sent as `RememberMe=checked`, and stores a cookie that skips
@@ -181,6 +184,51 @@ no MRN or PCP (see [`../chart/profile/`](../chart/profile/)).
   login entry points refuses instead: `resolveTermsAndConditions` returns without making a
   request and the login ends `terms_not_accepted`. Either way the result carries
   `termsPresented: true`. See [docs/login-modes.md](../../../docs/login-modes.md#terms-and-conditions-acceptterms).
+
+## Two-factor delivery detection
+
+Two separate reads, and both have an instance that defeats them.
+
+**Is this the 2FA page?** `secondaryValidationSignal` answers from either of two signals,
+because an instance may carry only one: the page naming its own controller
+(`secondaryvalidationcontroller.min.js` in a script URL, `SecondaryValidationController` in
+the script — hence the case-insensitive match), or the landing URL saying
+`/Authentication/SecondaryValidation`. It returns *which* one fired, and the login log
+prints it, so a report from an instance we have no capture of says something useful.
+
+**Which channel does it offer?** `parse2faDeliveryMethods` reads the buttons
+("Email to me", "Text to my phone") and the masked contact beside them, then falls back to
+scanning the whole document for a masked address or number — the one place a React-rendered
+page's model JSON can be found. Whatever channel the page prints a contact for is a channel
+it offers.
+
+**When neither read lands**, the flow tries every `SendCode` shape in turn and takes the
+first the instance accepts. That is a fallback and should stay one: trying all of them can
+make an instance send on a channel nobody asked for, so every use fires a
+`scraper_2fa_delivery_undetected` telemetry event with the hostname — that event is the list
+of 2FA pages still needing a capture.
+
+Either way, **the channel the instance accepted is what the caller is told**. If no shape was
+accepted, no code was sent and `twoFaDelivery` is left unset: saying nothing beats sending
+someone to watch a phone that will never buzz.
+
+### Known gap: `mychart.tgh.org` (#670)
+
+A password login there lands on `/Authentication/SecondaryValidation` with the controller
+named nowhere and no delivery method found, so the login only proceeds by brute-forcing the
+`SendCode` shapes — `deliveryMethodSMS=true` is the one that works. **We have no capture of
+that page**, and the changes above are written against the shapes we can reason about, not
+against its markup. One capture of the page settles all of it:
+
+- whether it prints a masked phone anywhere in the document, which is what the whole-document
+  scan needs to report SMS on it;
+- how a React-rendered 2FA page names the channel on offer, if not by a masked contact;
+- what `fake-mychart` should serve. Its 2FA pages carry a bare
+  `<div>secondaryvalidationcontroller</div>`, which is a marker for the detector rather than
+  anything real MyChart emits, and no faithful replacement can be written without seeing one.
+
+Getting it means a password login (not a passkey one) on a real account, stopping at the 2FA
+page: `skipSendCode` reaches that page without making MyChart text anybody.
 
 ## Custom login portals
 
