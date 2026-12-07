@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — `getMyChartSite(hostname)`: exact host lookup
+
+The directory entry for one host, or `null` when it isn't listed — exact, with no ranking, no
+limit and no request. Takes a bare host or a login URL, ignoring case, port, trailing dot and
+userinfo; for a host serving several tenants it returns the host's own portal. Reads the same
+list `searchMyChartDirectory` reads. Also `MyChartClient.getMyChartSite`.
+
+A search cannot answer this: it ranks by name and truncates, so search-then-find-the-exact-host
+comes back empty — indistinguishable from *not listed* — once more entries than the limit outrank
+the host under its own name.
+
 ## Unreleased — `mychart-cli mcp` telemetry, described correctly
 
 The README and `docs/mcp.md` published with 2.3.0 said `mychart-cli mcp` sends the CLI's anonymous
