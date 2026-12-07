@@ -66,8 +66,8 @@ Portal calls go to `https://myhealth.stanfordhealthcare.org/Private/Ajax/V1/MyHe
 | --- | --- |
 | `POST /api/passkey-management/GenerateCreateRequest` | WebAuthn creation options |
 | `POST /api/passkey-management/CreatePasskey` | submit the new credential |
-| `POST /api/passkey-management/LoadPasskeyInfo` | list registered passkeys: `passkeys` (or `Passkeys`) at the top, or under `data` (`{ success, data: { passkeys, lastAuthentication } }`, seen on 1 live instance) |
-| `POST /api/passkey-management/DeletePasskey` | remove one |
+| `POST /api/passkey-management/LoadPasskeyInfo` | list registered passkeys: `passkeys` (or `Passkeys`) at the top, or under the `data`/`Data` envelope (`{ success, data: { passkeys, lastAuthentication } }`, seen on 1 live instance). `listPasskeys` reads all of them; `passkeyRawId` reads one entry's id, which is `rawId` on every instance observed so far and `RawId` if one Pascal-cases the entry too |
+| `POST /api/passkey-management/DeletePasskey` | remove one, by the id `passkeyRawId` returns |
 | `POST /api/secondary-validation/GetTwoFactorInfo` | current 2FA settings |
 | `POST /api/secondary-validation/VerifyPasswordAndUpdateContact` | re-verify the password before changing 2FA |
 | `POST /api/secondary-validation/TotpQrCode` | the QR payload, carrying the TOTP secret |
@@ -174,8 +174,13 @@ no MRN or PCP (see [`../chart/profile/`](../chart/profile/)).
   2FA for 30–90 days depending on the instance.
 - **Some instances gate everything behind Terms & Conditions** after login: every request
   redirects to `/Authentication/TermsConditions` until it is accepted.
-  [`termsAndConditions.ts`](termsAndConditions.ts) detects the page during login and posts
-  the form back with every hidden field intact.
+  [`termsAndConditions.ts`](termsAndConditions.ts) detects the page during login
+  (`landedOnTermsAndConditions`, matched on the URL, or on the body outside `/home` — a Home
+  page's own asset URLs contain `termsconditions`) and posts the form back with every hidden
+  field intact. Accepting is a POST, not a read, so `acceptTerms: false` on any of the three
+  login entry points refuses instead: `resolveTermsAndConditions` returns without making a
+  request and the login ends `terms_not_accepted`. Either way the result carries
+  `termsPresented: true`. See [docs/login-modes.md](../../../docs/login-modes.md#terms-and-conditions-acceptterms).
 
 ## Custom login portals
 

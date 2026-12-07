@@ -95,7 +95,8 @@ place that can still see the cause, so it is the only place that names it; the p
 | `MYCHART_2FA_REQUIRED` | A code is wanted and nothing stored can answer it | No — a person must sign in |
 | `MYCHART_TOTP_REJECTED` | MyChart rejected the code from the stored TOTP secret | No |
 | `MYCHART_INVALID_2FA_CODE` | MyChart rejected the 2FA code it was given | No — ask for it again |
-| `MYCHART_TERMS_NOT_ACCEPTED` | Terms blocked the sign-in and accepting them failed | Yes |
+| `MYCHART_TERMS_NOT_ACCEPTED` | Terms & Conditions are up and this login was told not to accept them | No — a person must read them |
+| `MYCHART_TERMS_ACCEPT_FAILED` | Terms blocked the sign-in and the attempt to accept them failed | Yes |
 | `MYCHART_PASSKEY_UNAVAILABLE` | The instance does not offer passkey sign-in | Never for this host |
 | `MYCHART_PASSKEY_CHALLENGE_FAILED` | It offers passkeys but would not issue a challenge | Yes |
 | `MYCHART_PASSKEY_REJECTED` | The stored passkey itself was rejected, after the counter retries | No — register a new one |
