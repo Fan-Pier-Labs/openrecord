@@ -438,8 +438,7 @@ export class MyChartClient {
 
   /**
    * The directory entry for one hostname, or `null` when it isn't listed.
-   * Exact — use this, not {@link searchMyCharts}, to decide whether a host is
-   * a MyChart worth sending credentials to.
+   * Exact: no ranking, no limit. Takes a bare host or a login URL.
    */
   static getMyChartSite(hostname: string): Promise<MyChartDirectoryMatch | null> {
     return getMyChartSite(hostname);

@@ -7,8 +7,7 @@
  * The directory is ~1,400 instances; a person typing "uchealth" wants five.
  * It also holds {@link getMyChartSite}, the exact-hostname counterpart: not
  * "what might this person mean" but "does the directory list this host, and
- * what is its entry" — the question every credential-bearing operation asks
- * before it sends anything.
+ * what is its entry".
  *
  * This module is the ranking, and the list it ranks, in one place, because it used to exist twice: the Claude Desktop
  * extension shipped its own `instances.ts` searching only the bundled seed,
@@ -361,15 +360,12 @@ function mountDepth(loginUrl: string): number {
  * it. Exact: no ranking, no limit, no request (except the sandbox probe, when
  * the host *is* the sandbox).
  *
- * This is the lookup to use for "is this host one we know, and what is its
- * entry" — which is what every credential-bearing operation asks before it
- * sends anything, since the directory is the only answer to *is this a real
- * MyChart*. {@link searchMyChartDirectory} cannot answer it: it ranks by name
- * and truncates to a limit, so `searchMyChartDirectory(host, { limit: 10 })`
- * followed by a `find` on the exact hostname fails the moment eleven entries
- * outrank the host under its own name — silently, and as a *ranking* change,
- * not an API one. That failure then reads as "this host isn't listed", which
- * is the opposite of the truth.
+ * Separate from {@link searchMyChartDirectory} because a search cannot answer
+ * this: it ranks by name and truncates to a limit, so a search for a hostname
+ * followed by a `find` on the exact match comes back empty once more entries
+ * than the limit outrank the host under its own name — silently, and as a
+ * *ranking* change rather than an API one. Empty then reads as "not listed",
+ * which is the opposite of the truth.
  *
  * Reads the last refresh's list, or the checked-in one until there is one —
  * the same list a search reads, so the two never disagree about which hosts
