@@ -116,8 +116,8 @@ export async function machineLogin(params: StoredLoginParams): Promise<MachineLo
  * consumer pinned below 2.3.0 gets a deprecation warning instead of a build
  * break; it will be removed in 3.0.0.
  *
- * It *is* `machineLogin` — same function, so behaviour can't drift — but the
- * contract around it moved in two ways a caller has to handle:
+ * It forwards to `machineLogin` and adds nothing, but the contract around it
+ * moved in two ways a caller has to handle:
  *
  * 1. **The outcome union widened.** 2.2.x returned `logged_in | failed` only.
  *    A 2FA wall with no stored TOTP secret used to arrive as `failed` carrying
@@ -131,10 +131,17 @@ export async function machineLogin(params: StoredLoginParams): Promise<MachineLo
  *    renewal with nobody present to type it. `machineLogin` never sends one.
  *
  * Parameters are unchanged: {@link StoredLoginParams} only adds optional
- * fields to the old `SilentLoginParams`. See clients/npm-package/CHANGELOG.md
- * and docs/login-modes.md.
+ * fields to the old `SilentLoginParams`. Every failure state also carries a
+ * `code` now (docs/error-codes.md), which 2.2.x had no equivalent of. See
+ * clients/npm-package/CHANGELOG.md and docs/login-modes.md.
+ *
+ * (A forwarding function rather than `export const silentLogin = machineLogin`
+ * so the two names aren't one binding — knip reports that as a duplicate
+ * export, and the explicit signature reads better in the shipped .d.ts.)
  */
-export const silentLogin = machineLogin;
+export async function silentLogin(params: StoredLoginParams): Promise<MachineLoginOutcome> {
+  return machineLogin(params);
+}
 
 /** @deprecated Renamed to {@link StoredLoginParams} in 2.3.0, which only adds optional fields. */
 export type SilentLoginParams = StoredLoginParams;

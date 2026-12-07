@@ -1,7 +1,14 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
 import { describe, it, expect, beforeAll, afterEach } from 'bun:test';
-import { machineLogin, humanLogin, wireSilentReauthentication, silentLogin } from '../loginModes';
+import {
+  machineLogin,
+  humanLogin,
+  wireSilentReauthentication,
+  silentLogin,
+  type StoredLoginParams,
+  type MachineLoginOutcome,
+} from '../loginModes';
 import { MyChartRequest } from '../../core/myChartRequest';
 import { createCredential, type PasskeyCredential } from '../softwareAuthenticator';
 import { setTestTransport } from '../../../http';
@@ -108,6 +115,12 @@ function testCredential(): PasskeyCredential {
 }
 
 const sentCode = (calls: string[]) => calls.some((url) => url.includes('/SecondaryValidation/SendCode'));
+
+/** An outcome's classification, without the live request object a login builds. */
+const summarise = (outcome: MachineLoginOutcome) =>
+  outcome.state === 'logged_in'
+    ? { state: outcome.state }
+    : { state: outcome.state, reason: outcome.reason, code: outcome.code };
 
 beforeAll(() => {
   process.env.MYCHART_CLI_TELEMETRY_DISABLED = '1';
@@ -309,11 +322,31 @@ describe('wireSilentReauthentication', () => {
 // keep it honest, so the warning it exists to raise is suppressed here only.
 /* eslint-disable @typescript-eslint/no-deprecated */
 describe('silentLogin (deprecated 2.2.x alias)', () => {
-  // Two things are worth pinning: that the alias cannot drift from
+  // Two things are worth pinning: that the forward doesn't drift from
   // machineLogin, and the one outcome a migrating caller will get wrong.
 
-  it('is machineLogin itself, so the two cannot drift apart', () => {
-    expect(silentLogin).toBe(machineLogin);
+  it('answers identically to machineLogin for the same input', async () => {
+    // Equivalence by behaviour rather than `toBe`: silentLogin is a forwarding
+    // function, not the same binding, so that the two names aren't one export
+    // (knip reports that as a duplicate). Each case runs both and compares,
+    // which is what a consumer switching over actually relies on.
+    const cases: Array<[string, StoredLoginParams, FakeServer]> = [
+      ['no credentials', { hostname: HOST }, {}],
+      ['2FA wall', { hostname: HOST, username: 'homer', password: 'donuts123' }, { passwordLogin: 'need_2fa' }],
+      ['password works', { hostname: HOST, username: 'homer', password: 'donuts123' }, { passwordLogin: 'success' }],
+      ['password rejected', { hostname: HOST, username: 'homer', password: 'wrong' }, { passwordLogin: 'invalid' }],
+    ];
+    // Sequentially, not Promise.all: setTestTransport is process-wide, so
+    // concurrent cases would overwrite each other's fake server.
+    for (const [label, params, server] of cases) {
+      fakeMyChart(server);
+      const viaAlias = await silentLogin(params);
+      fakeMyChart(server);
+      const viaMachine = await machineLogin(params);
+      // mychartRequest holds live session state that differs per login, so
+      // compare the classification, which is the whole contract.
+      expect({ label, ...summarise(viaAlias) }).toEqual({ label, ...summarise(viaMachine) });
+    }
   });
 
   it('reports a 2FA wall as needs_human, not the failed that 2.2.x returned', async () => {
@@ -322,7 +355,10 @@ describe('silentLogin (deprecated 2.2.x alias)', () => {
     // `state === 'failed'` silently stops matching it.
     const { calls } = fakeMyChart({ passwordLogin: 'need_2fa' });
     const outcome = await silentLogin({ hostname: HOST, username: 'homer', password: 'donuts123' });
-    expect(outcome).toEqual({ state: 'needs_human', reason: '2FA required and no TOTP secret is stored' });
+    // Deliberately not toEqual: this union gains fields over time (`code`
+    // arrived in #655), and pinning the whole object would fail on each one
+    // while saying nothing about the state/reason pair this test is about.
+    expect(outcome).toMatchObject({ state: 'needs_human', reason: '2FA required and no TOTP secret is stored' });
     // 2.2.x silentLogin sent a code here that nobody could type in.
     expect(sentCode(calls)).toBe(false);
   });

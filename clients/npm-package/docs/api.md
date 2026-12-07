@@ -514,7 +514,8 @@ error: a 2FA wall with no stored TOTP secret now arrives as `needs_human` rather
 (same `reason` string, so a `failed` branch just stops matching), and `machineLogin` never asks
 MyChart to send a code, which 2.2.x did whenever no TOTP secret was stored. `SilentLoginParams`
 and `SilentLoginOutcome` are deprecated aliases of `StoredLoginParams` and `MachineLoginOutcome`.
-Full table in the [changelog](../CHANGELOG.md).
+Every failure state also carries a stable `code` now, which 2.2.x had no equivalent of. Full table
+in the [changelog](../CHANGELOG.md).
 
 Two rules carry over from the client:
 

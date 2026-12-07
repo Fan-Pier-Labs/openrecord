@@ -14,6 +14,7 @@ difference:
 | --- | --- |
 | `{ state: 'failed', reason: '2FA required and no TOTP secret is stored' }` | `{ state: 'needs_human', reason: <the same string> }` — **check your `failed` branch**, it silently stops matching |
 | union was `logged_in \| failed` | adds `needs_human` and `terms_not_accepted` (the latter only when you pass `acceptTerms: false`) |
+| failure states carried `{ state, reason }` | they also carry a stable `code` ([docs/error-codes.md](../../docs/error-codes.md)) — additive, so existing reads keep working |
 | asked MyChart to text or email a code whenever no TOTP secret was stored, including during a renewal with nobody present | never sends a code |
 
 Narrowing on `state !== 'logged_in'` and reading `.reason` still covers every failure state.
