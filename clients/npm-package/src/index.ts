@@ -63,6 +63,7 @@ export {
   setupPasskey,
   listPasskeys,
   deletePasskey,
+  passkeyRawId,
 } from '../../../scrapers/myChart/auth/setupPasskey';
 export {
   serializeCredential,
