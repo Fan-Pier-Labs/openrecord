@@ -642,6 +642,7 @@ export {
 } from '../../../scrapers/list-all-mycharts/directory';
 export {
   searchMyChartDirectory,
+  getMyChartSite,
   rankDirectoryMatches,
   refreshMyChartDirectory,
   useRefreshedMyCharts,

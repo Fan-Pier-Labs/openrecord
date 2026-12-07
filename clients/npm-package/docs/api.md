@@ -583,6 +583,7 @@ Beyond the static helpers on `MyChartClient`:
 | Function | Purpose |
 | --- | --- |
 | `searchMyChartDirectory(query, opts?)` | What `MyChartClient.searchMyCharts` calls. Searches the last refresh's list (or the checked-in one), with no request |
+| `getMyChartSite(hostname)` | The directory entry for one host, or `null` when it isn't listed. Exact: no ranking, no limit, no request. Takes a bare host or a login URL. Also `MyChartClient.getMyChartSite` |
 | `refreshMyChartDirectory()` | Rerun the refresh behind the checked-in list (Epic's directory, every login URL checked; minutes of requests) and search its result from now on. Returns it to save |
 | `useRefreshedMyCharts(list)` | Search a list an earlier refresh saved. `clearDirectoryCache()` goes back to the checked-in one. `DIRECTORY_REFRESH_INTERVAL_MS` is how often the extension and app rerun it |
 | `listMyCharts()` | The checked-in list: Epic's directory as checked at release. No request |
