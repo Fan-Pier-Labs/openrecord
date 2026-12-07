@@ -27,6 +27,14 @@ export const MYCHART_ERROR_CODES = [
   /** The web application firewall in front of MyChart rejected the request; MyChart never saw it. */
   'MYCHART_WAF_BLOCKED',
 
+  // --- Never reached MyChart at all ---------------------------------------
+  /** The host took the connection and did not answer inside the two-minute deadline. */
+  'MYCHART_TIMEOUT',
+  /** The request never got an answer: DNS, a refused or reset connection, an unreachable host. */
+  'MYCHART_NETWORK',
+  /** The TLS handshake failed — an expired, self-signed or wrong-host certificate, or no shared protocol. */
+  'MYCHART_TLS',
+
   // --- Session and tokens --------------------------------------------------
   /** The session expired and could not be renewed automatically. Sign in again. */
   'MYCHART_SESSION_EXPIRED',
