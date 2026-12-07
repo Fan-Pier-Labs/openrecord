@@ -29,6 +29,7 @@ import type { RequestConfig } from './types';
 import { makeAuthenticatedRequest, type AuthenticatedRequestOptions } from './makeAuthenticatedRequest';
 import { requireVerificationToken } from './util';
 import { DetailedError } from '../../../shared/detailedError';
+import type { MyChartErrorCode } from '../../../shared/errorCodes';
 
 export interface RawRequestRecord {
   /** The path as sent, minus the `noCache` cache-buster. */
@@ -70,11 +71,14 @@ export interface RawResponse {
  * detailed message as-is; nothing about it is an empty chart.
  */
 export class MyChartResponseError extends DetailedError {
+  /** Narrower than {@link DetailedError.code}: a thrown response failure is always classified. */
+  declare readonly code: MyChartErrorCode;
   readonly method: string;
   readonly path: string;
   readonly status: number;
 
-  constructor(record: RawRequestRecord, reason: string, excerpt: string, notServedActivity?: string) {
+  constructor(record: RawRequestRecord, failure: ResponseFailure, excerpt: string, notServedActivity?: string) {
+    const { code, reason } = failure;
     const lead = `MyChart answered ${record.method} ${record.path} with ${reason}`;
     const rest =
       '. The request failed; nothing was read, so this is not an empty result. ' +
@@ -88,7 +92,7 @@ export class MyChartResponseError extends DetailedError {
           'instance that does not serve it answers — if this keeps failing, this MyChart most likely has no such page.'
         : '');
     // What the page said only in the detailed message: a MyChart page can carry the patient's name.
-    super(lead + rest, lead + (excerpt ? `: "${excerpt}"` : '') + rest);
+    super(lead + rest, lead + (excerpt ? `: "${excerpt}"` : '') + rest, code);
     this.name = 'MyChartResponseError';
     this.method = record.method;
     this.path = record.path;
@@ -119,6 +123,9 @@ function isAspNetErrorPage(url: string | null | undefined): boolean {
   return ASPNET_ERROR_PAGE_RE.test(pathname);
 }
 
+/** Why a response is not the data: the stable code, and the prose for the error's message. */
+export type ResponseFailure = { code: MyChartErrorCode; reason: string };
+
 /**
  * Why a response is not the data it was asked for, or null when it might be.
  * Cheapest signal first. A redirect a caller asked to see for itself
@@ -137,25 +144,27 @@ export function describeResponseFailure(
   response: Response,
   text: string,
   config: Pick<RequestConfig, 'followRedirects'>,
-): string | null {
+): ResponseFailure | null {
   const contentType = response.headers.get('content-type') ?? '';
   if (response.status >= 300 && response.status < 400 && config.followRedirects === false) {
     const location = response.headers.get('Location') ?? '';
     return isAspNetErrorPage(location)
-      ? `HTTP ${response.status} to its error page ${location}`
+      ? { code: 'MYCHART_ERROR_PAGE', reason: `HTTP ${response.status} to its error page ${location}` }
       : null;
   }
   if (response.status < 200 || response.status >= 300) {
-    return `HTTP ${response.status}${contentType ? ` (${contentType})` : ''}`;
+    return { code: 'MYCHART_HTTP_ERROR', reason: `HTTP ${response.status}${contentType ? ` (${contentType})` : ''}` };
   }
   if (isAspNetErrorPage(response.url)) {
-    return `HTTP ${response.status} from its error page ${response.url}`;
+    return { code: 'MYCHART_ERROR_PAGE', reason: `HTTP ${response.status} from its error page ${response.url}` };
   }
   if (contentType.includes('text/html') && WAF_BLOCK_RE.test(text.slice(0, 2000))) {
-    return (
-      `HTTP ${response.status} and a WAF block page in place of the data — the request was rejected ` +
-      'by the web application firewall in front of MyChart, not answered by MyChart'
-    );
+    return {
+      code: 'MYCHART_WAF_BLOCKED',
+      reason:
+        `HTTP ${response.status} and a WAF block page in place of the data — the request was rejected ` +
+        'by the web application firewall in front of MyChart, not answered by MyChart',
+    };
   }
   return null;
 }
@@ -280,12 +289,12 @@ export class RawCollector {
     };
     this.requests.push(record);
 
-    const reason = describeResponseFailure(response, text, config);
-    if (reason) record.failure = reason;
+    const notTheData = describeResponseFailure(response, text, config);
+    if (notTheData) record.failure = notTheData.reason;
     const notServed = record.method === 'POST' && this.tokenPageLandedOnHome ? this.tokenPageLandedOnHome : undefined;
     // An API that answered proves the activity is served, whatever its page did.
-    if (!reason && record.method === 'POST') this.tokenPageLandedOnHome = null;
-    const failure = reason ? new MyChartResponseError(record, reason, excerptOf(text), notServed) : null;
+    if (!notTheData && record.method === 'POST') this.tokenPageLandedOnHome = null;
+    const failure = notTheData ? new MyChartResponseError(record, notTheData, excerptOf(text), notServed) : null;
     if (failure && !options.tolerateFailure) throw failure;
     return { response, body, text, failure };
   }

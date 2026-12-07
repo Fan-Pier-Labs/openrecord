@@ -4,10 +4,8 @@ import { describe, it, expect, afterEach, beforeEach, afterAll, setSystemTime } 
 import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
-import { savePasskeyCredential, loadPasskeyCredential } from '../passkeyStore';
+import { savePasskeyCredential, loadPasskeyCredential, getCredentialPath, PASSKEY_DIR } from '../passkeyStore';
 import type { PasskeyCredential } from '../../../../scrapers/myChart/auth/softwareAuthenticator';
-
-const PASSKEY_DIR = path.join(process.cwd(), '.passkey-credentials');
 
 /**
  * The archive name is `hostname.<ISO timestamp>.json`, so two saves in the same
@@ -108,6 +106,26 @@ describe('passkeyStore', () => {
     );
     expect(archivedContent.credentialId).toBe('dGVzdC1jcmVkLWlk');
     expect(archivedContent.signCount).toBe(1);
+  });
+
+  /**
+   * The save line used to print a hardcoded `.passkey-credentials/<host>.json`,
+   * which names the wrong file whenever MYCHART_PASSKEY_DIR moves the store —
+   * so it sent you looking for a credential that was written somewhere else.
+   */
+  it('logs the path it actually wrote, not a hardcoded directory', async () => {
+    const logged: string[] = [];
+    const realLog = console.log;
+    console.log = (...args: unknown[]) => { logged.push(args.join(' ')); };
+    try {
+      await savePasskeyCredential(testHostname, makeCredential());
+    } finally {
+      console.log = realLog;
+    }
+
+    const savedLine = logged.find(l => l.includes('saved to'));
+    expect(savedLine).toBeDefined();
+    expect(savedLine).toContain(getCredentialPath(testHostname));
   });
 
   it('handles triple save with multiple archives', async () => {
