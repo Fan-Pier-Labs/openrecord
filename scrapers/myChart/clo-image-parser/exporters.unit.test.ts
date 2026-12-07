@@ -25,6 +25,7 @@ import { convertBitmap16ToAvif } from "./exporters/to_avif";
 import { convertBitmap16ToTiff } from "./exporters/to_tiff";
 import { convertBitmap16ToWebp } from "./exporters/to_webp";
 import { encode16bitPng } from "./exporters/png16";
+import { sharpUnavailable } from "./exporters/load_sharp";
 import {
   encodePixelFile,
   generateGradientH,
@@ -1002,6 +1003,19 @@ describe("lazy sharp", () => {
     const chokepoint = readFileSync(CHOKEPOINT, "utf8");
     expect(chokepoint).toContain('await import("sharp")');
     expect(chokepoint.split("\n").some(isStaticSharpImport)).toBe(false);
+  });
+
+  it("says what to install when sharp cannot be loaded", () => {
+    // `sharp` is optional, so an imaging call can be the first thing that
+    // discovers it isn't there. libvips' own wording names a runtime triple and
+    // no remedy; this says what to install and what works without it.
+    const err = sharpUnavailable(new Error('Could not load the "sharp" module using linux-x64\nmore'));
+    expect(err.message).toBe("sharp is unavailable, so this image format cannot be encoded");
+    expect(err.detailedMessage).toContain("npm install sharp");
+    expect(err.detailedMessage).toContain('Could not load the "sharp" module using linux-x64');
+    expect(err.detailedMessage).toContain("convertBitmapToJpgPureJs");
+    // The short message reaches Sentry, so it stays a fixed string.
+    expect(err.message).not.toContain("linux-x64");
   });
 
   it("scans every exporter", () => {

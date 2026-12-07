@@ -7,6 +7,11 @@ binaries, and the entry point re-exports every image exporter, so every consumer
 — including the many that only read chart text. A `sharp` that can't load on the runtime platform,
 the usual container build/runtime mismatch, now fails on the imaging call instead of at import.
 
+`sharp` is also an `optionalDependency` now, so an install that can't build it no longer fails
+the whole install. The five `sharp`-backed encoders throw a `DetailedError` naming `npm install
+sharp` and the pure-JS alternative when it isn't there; decoding and `convertCloToJpgPureJs` /
+`convertBitmapToJpgPureJs` never needed it.
+
 No API change: every exporter was already `async`.
 
 ## Unreleased — `getMyChartSite(hostname)`: exact host lookup

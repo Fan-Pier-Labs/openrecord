@@ -15,7 +15,30 @@
  */
 
 import type sharpModule from "sharp";
+import { DetailedError } from "../../../../shared/detailedError";
+
+/**
+ * `sharp` is an optional dependency, so it can be absent (a `--omit=optional`
+ * install) or present but unloadable (a platform mismatch). Either way the
+ * caller needs to hear what to install and what still works without it, not
+ * libvips' own wording.
+ */
+export function sharpUnavailable(cause: unknown): DetailedError {
+  const reason = cause instanceof Error ? cause.message.split("\n")[0] : String(cause);
+  return new DetailedError(
+    "sharp is unavailable, so this image format cannot be encoded",
+    `Encoding to PNG, JPEG, WebP, TIFF or AVIF needs the optional "sharp" dependency, which ` +
+      `could not be loaded: ${reason}\n\n` +
+      `Install it with "npm install sharp" (see https://sharp.pixelplumbing.com/install for ` +
+      `platforms whose prebuilt binaries need extra steps). Decoding a CLO image and ` +
+      `convertCloToJpgPureJs / convertBitmapToJpgPureJs need no native module and work without it.`,
+  );
+}
 
 export async function loadSharp(): Promise<typeof sharpModule> {
-  return (await import("sharp")).default;
+  try {
+    return (await import("sharp")).default;
+  } catch (err) {
+    throw sharpUnavailable(err);
+  }
 }

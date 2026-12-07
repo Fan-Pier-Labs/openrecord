@@ -474,9 +474,10 @@ Encoding (from `sharp`, except the pure-JS ones):
 
 The `sharp`-based encoders return a `Buffer` and also write to `path` when you give one.
 
-`sharp` is loaded on the first of these calls, not when you import the package, so importing
-`mychart-cli` costs nothing if you never convert an image — and a `sharp` that can't load on your
-platform fails on the imaging call rather than at import.
+`sharp` is an optional dependency, loaded on the first of these calls rather than when you import
+the package: importing `mychart-cli` costs nothing if you never convert an image, and a `sharp`
+that can't load on your platform fails on the imaging call, with what to install, rather than at
+import. Decoding and the pure-JS encoders need no native module.
 
 ## Lower level: raw scraper functions
 

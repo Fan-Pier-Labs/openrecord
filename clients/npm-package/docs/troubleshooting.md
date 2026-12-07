@@ -89,9 +89,10 @@ to `--output`, or `./imaging-output/`. The printed JSON includes each file's pat
 **`sharp` fails to install or load.**
 `sharp` is a native image library used to encode downloaded images. Its prebuilt binaries cover
 macOS, Windows and common Linux, but some platforms (Alpine/musl, unusual architectures) need
-extra steps; see the [sharp installation guide](https://sharp.pixelplumbing.com/install). It is
-loaded on the first image conversion rather than at import, so the error points at the call that
-needs it; the pure-JS `convertCloToJpgPureJs` avoids it entirely in your own code.
+extra steps; see the [sharp installation guide](https://sharp.pixelplumbing.com/install). It is an
+optional dependency loaded on the first image conversion, so a failed install doesn't fail your
+install and the error points at the call that needs it — run `npm install sharp` to fix it. The
+pure-JS `convertCloToJpgPureJs` avoids it entirely in your own code.
 
 ## Still stuck?
 
