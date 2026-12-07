@@ -36,7 +36,12 @@ import {
   type MyChartDirectorySearchOptions,
   type MyChartDirectorySearchResult,
 } from '../../../scrapers/list-all-mycharts/searchDirectory';
-import { wireSilentReauthentication, type StoredLoginParams } from '../../../scrapers/myChart/auth/loginModes';
+import {
+  wireSilentReauthentication,
+  readConfirmedActivePatient,
+  type StoredLoginParams,
+} from '../../../scrapers/myChart/auth/loginModes';
+import { NO_ACTIVE_PATIENT, type ActivePatient } from '../../../scrapers/myChart/auth/activePatient';
 import { sessionStore } from '../../../scrapers/myChart/core/sessionStore';
 import { CodedError } from '../../../shared/detailedError';
 import type { MyChartErrorCode } from '../../../shared/errorCodes';
@@ -161,6 +166,20 @@ export interface MyChartClientOptions {
    * Defaults to accepting.
    */
   acceptTerms?: boolean | undefined;
+  /**
+   * `true` spends two extra requests after the login — `/ProxySwitch` and
+   * `/Home`, in parallel — to settle {@link MyChartClient.activePatient} from
+   * the surfaces captured from live instances, instead of accepting whatever
+   * the login page gave away for free.
+   *
+   * Off by default, so an ordinary connect stays exactly as many round trips
+   * as it was. Turn it on for an unattended pull that must refuse to store
+   * records unless it knows whose they are: the free read reports
+   * `isAccountHolder: null` whenever the login ends somewhere other than
+   * `/Home`, or an instance writes its patient selector in markup we don't
+   * recognise. Silent re-logins inherit the choice.
+   */
+  confirmActivePatient?: boolean | undefined;
 }
 
 export interface ConnectArgs extends MyChartClientOptions {
@@ -182,7 +201,12 @@ export interface ConnectArgs extends MyChartClientOptions {
 // a caller negates the checks (`if (invalid || error) return;`), and the
 // examples' narrowing silently stops working.
 export type ConnectResult =
-  | { state: 'connected'; client: MyChartClient }
+  | {
+      state: 'connected';
+      client: MyChartClient;
+      /** Which chart the session landed on — the same object as {@link MyChartClient.activePatient}. */
+      activePatient: ActivePatient;
+    }
   | PendingTwoFa
   | { state: 'invalid_login'; error?: string | undefined; code?: MyChartErrorCode | undefined }
   /**
@@ -205,6 +229,11 @@ export interface PendingTwoFa {
   /**
    * Submit the 6-digit code (or TOTP code) the user entered.
    * Resolves to a connected `MyChartClient` on success; throws on invalid code / error.
+   *
+   * Which chart that session landed on is on the client it resolves to, as
+   * {@link MyChartClient.activePatient} — this returns the client rather than
+   * a result object, so there is nowhere else to put it, and a caller already
+   * holding a connected client can read it the same way.
    */
   complete(code: string, opts?: { isTOTP?: boolean }): Promise<MyChartClient>;
 }
@@ -220,6 +249,26 @@ export class MyChartClient {
   readonly request: MyChartRequest;
 
   private closed = false;
+
+  private identity: ActivePatient = NO_ACTIVE_PATIENT;
+
+  /**
+   * Which chart this session is on, as the login that opened it reported —
+   * `isAccountHolder`, the record's id, and the patient's name, DOB and MRN.
+   *
+   * Every field is nullable, and `null` is "the portal did not say", never
+   * "no proxy access": a caller that must not write one person's records
+   * against another refuses on `null` exactly as on `false`, and clears the
+   * nulls up with `confirmActivePatient` on the connect. See
+   * {@link ActivePatient}.
+   *
+   * It is what the login read, not a live answer. `fromSerialized` never
+   * logged in, so it reports all nulls; a silent re-login mid-session does not
+   * refresh this. For a live answer, call {@link verifyActiveProxyTarget}.
+   */
+  get activePatient(): ActivePatient {
+    return this.identity;
+  }
 
   private constructor(request: MyChartRequest, opts: MyChartClientOptions) {
     this.request = request;
@@ -258,6 +307,7 @@ export class MyChartClient {
       trustedDeviceId: result.mychartRequest.trustedDeviceId,
       protocol: args.protocol,
       acceptTerms: args.acceptTerms,
+      confirmActivePatient: args.confirmActivePatient,
     }));
   }
 
@@ -278,6 +328,7 @@ export class MyChartClient {
       passkey: args.credential,
       protocol: args.protocol,
       acceptTerms: args.acceptTerms,
+      confirmActivePatient: args.confirmActivePatient,
     }));
   }
 
@@ -298,20 +349,28 @@ export class MyChartClient {
     });
   }
 
-  private static wrapLoginResult(
+  private static async wrapLoginResult(
     result: LoginResult,
     opts: MyChartClientOptions,
     renewParams?: () => StoredLoginParams,
-  ): ConnectResult {
+  ): Promise<ConnectResult> {
     const wireRenewal = (client: MyChartClient) => {
       if (opts.autoRenew === false || !renewParams) return;
       wireSilentReauthentication(client.request, renewParams);
     };
 
+    // The login's own free read, settled against /ProxySwitch and /Home only
+    // if the caller asked to pay for that.
+    const identity = async (free: ActivePatient | undefined, client: MyChartClient) => {
+      const read = free ?? NO_ACTIVE_PATIENT;
+      return opts.confirmActivePatient ? readConfirmedActivePatient(client.request, read) : read;
+    };
+
     if (result.state === 'logged_in') {
       const client = new MyChartClient(result.mychartRequest, opts);
+      client.identity = await identity(result.activePatient, client);
       wireRenewal(client);
-      return { state: 'connected', client };
+      return { state: 'connected', client, activePatient: client.identity };
     }
     if (result.state === 'need_2fa') {
       // Don't start keepalive on a pending session — only after 2FA completes.
@@ -331,6 +390,7 @@ export class MyChartClient {
             const why = r.state === 'invalid_2fa' ? 'MYCHART_INVALID_2FA_CODE' : (r.code ?? 'MYCHART_UNEXPECTED_PAGE');
             throw new CodedError(why, `2FA failed: state=${r.state}`);
           }
+          pendingClient.identity = await identity(r.activePatient, pendingClient);
           // Promote: start keepalive + renewal now that we're authenticated.
           if (opts.keepalive !== false) {
             pendingClient.request.disableAutoKeepalive = false;

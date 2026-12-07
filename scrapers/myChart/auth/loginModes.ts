@@ -191,27 +191,43 @@ export async function humanLogin(params: StoredLoginParams): Promise<HumanLoginO
 }
 
 /**
- * Settle `activePatient` against `/ProxySwitch` and `/Home` when the caller
- * asked for it. `autoRenew: false` because a login does not re-enter itself:
- * a session this new cannot legitimately be expired, and the client has not
- * wired its renewal hook yet.
+ * Settle `activePatient` against `/ProxySwitch` and `/Home` — the two surfaces
+ * captured from live instances — instead of trusting the login page's free
+ * read. `fallback` is that free read, and it is what comes back if either
+ * request fails, because a login that worked must not be failed over this.
+ *
+ * `autoRenew: false` because a login does not re-enter itself: a session this
+ * new cannot legitimately be expired, and the caller has not wired its renewal
+ * hook yet.
+ *
+ * Exported for `MyChartClient`, which logs in through `myChartUserPassLogin`
+ * rather than through the modes here and so has to spend the two requests
+ * itself.
  */
+export async function readConfirmedActivePatient(
+  mychartRequest: MyChartRequest,
+  fallback: ActivePatient,
+): Promise<ActivePatient> {
+  try {
+    const [targets, profile] = await Promise.all([
+      discoverProxyTargets(mychartRequest, { autoRenew: false }),
+      getMyChartProfile(mychartRequest, { autoRenew: false }),
+    ]);
+    return activePatientFrom(targets, profile, 'confirmed');
+  } catch (error) {
+    // Never fail a good login over this. The free read stands, nulls and all.
+    logger.warn(`Could not confirm which patient ${mychartRequest.hostname} signed in as: ${(error as Error).message}`);
+    return fallback;
+  }
+}
+
+/** {@link readConfirmedActivePatient}, folded onto a `logged_in` outcome when the caller asked for it. */
 async function withConfirmedActivePatient<T extends { activePatient: ActivePatient }>(
   outcome: T & { mychartRequest: MyChartRequest },
   params: StoredLoginParams,
 ): Promise<T> {
   if (!params.confirmActivePatient) return outcome;
-  try {
-    const [targets, profile] = await Promise.all([
-      discoverProxyTargets(outcome.mychartRequest, { autoRenew: false }),
-      getMyChartProfile(outcome.mychartRequest, { autoRenew: false }),
-    ]);
-    return { ...outcome, activePatient: activePatientFrom(targets, profile, 'confirmed') };
-  } catch (error) {
-    // Never fail a good login over this. The free read stands, nulls and all.
-    logger.warn(`Could not confirm which patient ${outcome.mychartRequest.hostname} signed in as: ${(error as Error).message}`);
-    return outcome;
-  }
+  return { ...outcome, activePatient: await readConfirmedActivePatient(outcome.mychartRequest, outcome.activePatient) };
 }
 
 async function loginLadder(
