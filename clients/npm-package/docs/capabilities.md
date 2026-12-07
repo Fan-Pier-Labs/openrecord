@@ -192,6 +192,9 @@ description.
 | `get_activity_feed`<br>_less used_ | Recent account activity feed items. | — | `getActivityFeed()` |
 | `get_education_materials`<br>_less used_ | Patient education materials assigned by the care team. | — | `getEducationMaterials()` |
 | `get_ehi_export`<br>_less used_ | Electronic Health Information export templates this instance offers. | — | `getEhiExportTemplates()` |
+| `request_ehi_export`<br>_less used_, **write** | File an EHI export request — the whole chart in one package, built by Epic over hours to days. Not withdrawable from here; confirm with `get_requested_records`. | `template_id`, `comment` | `requestEhiExport(params)` |
+| `get_requested_records`<br>_less used_ | Record releases MyChart is preparing or holding — the status poll for `request_ehi_export`. | — | `getRequestedRecords()` |
+| `download_requested_record`<br>_less used_ | Download one released record package (an EHI export, a "download my record" bundle or an ROI release) as the file MyChart serves for it. | `release_id` | `downloadRequestedRecord(releaseId)` |
 | `get_linked_accounts`<br>_less used_ | MyChart accounts at other organizations that are linked to this one. | — | `getLinkedMyChartAccounts()` |
 
 ### Emergency contacts

@@ -40,7 +40,7 @@ import { makeAuthenticatedRequest } from './makeAuthenticatedRequest';
 import type { MyChartRequest } from './myChartRequest';
 import type { RequestConfig } from './types';
 import { describeResponseFailure, type RawCollector } from './rawResponse';
-import { safeFileName } from './safeFileName';
+import { dispositionFileName, safeFileName } from './safeFileName';
 import { rec, text } from '../processors/read';
 import type { GetDocumentDetailsLegacy } from './mychart.types';
 
@@ -78,17 +78,6 @@ export interface DcsRequest {
   useOldMobileLink: boolean;
   /** `true` picks `GetDocumentDetailsLegacy`, as the message viewer does. */
   legacy: boolean;
-}
-
-/**
- * `Content-Disposition: attachment; filename="Visit Summary.pdf"` — the name a
- * browser would save, extension included. Preferred over building one from
- * `displayName`, whose extension is inconsistent: it carried `.pdf` on some
- * documents and nothing on others, while the header had it every time.
- */
-function dispositionFileName(header: string): string {
-  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(header);
-  return match ? decodeURIComponent(match[1]!.trim()) : '';
 }
 
 /** `?dcsExt=PDF` off the download link, lower-cased, for the fallback name. */
