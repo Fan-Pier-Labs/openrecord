@@ -11,6 +11,7 @@
 import { setupPasskey, listPasskeys, deletePasskey, passkeyRawId } from '../../../../scrapers/myChart/auth/setupPasskey';
 import { serializeCredential } from '../../../../scrapers/myChart/auth/softwareAuthenticator';
 import { setupTotp, disableTotp } from '../../../../scrapers/myChart/auth/setupTotp';
+import { CodedError } from '../../../../shared/detailedError';
 import { optStr } from '../args';
 import type { CapabilityImpl } from '../types';
 
@@ -27,10 +28,11 @@ export const ACCOUNT_SECURITY_CAPABILITIES: readonly CapabilityImpl[] = [
     lessFrequentlyUsed: true,
     params: [],
     run: async (request, _args, ctx) => {
+      // No failure check: setupPasskey throws a coded error for each of its
+      // failure modes. This used to characterise a bare null itself, and told
+      // the patient their instance disables portal passkey registration when
+      // what had actually failed was the CSRF step — see issue #669.
       const credential = await setupPasskey(request);
-      if (!credential) {
-        throw new Error('MyChart did not return a credential. Some instances disable passkey registration from the patient portal.');
-      }
       const serialized = serializeCredential(credential);
       await ctx?.savePasskey?.(serialized);
       return { registered: true, saved: !!ctx?.savePasskey };
@@ -87,7 +89,11 @@ export const ACCOUNT_SECURITY_CAPABILITIES: readonly CapabilityImpl[] = [
     run: async (request, _args, ctx) => {
       if (!ctx?.password) throw new Error('The account password is required to set up TOTP.');
       const result = await setupTotp(request, ctx.password);
-      if (!result.secret) throw new Error(result.error || 'MyChart did not return a TOTP secret.');
+      if (!result.secret) {
+        const message = result.error || 'MyChart did not return a TOTP secret.';
+        // `code` is set on every failure; the plain Error is for the day one is missed.
+        throw result.code ? new CodedError(result.code, message) : new Error(message);
+      }
       await ctx.saveTotpSecret?.(result.secret);
       return { enabled: true, saved: !!ctx.saveTotpSecret };
     },

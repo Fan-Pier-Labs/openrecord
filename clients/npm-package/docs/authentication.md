@@ -45,8 +45,9 @@ From code, register one on a client you already connected:
 ```ts
 import { serializeCredential } from 'mychart-cli';
 
-const credential = await client.setupPasskey();          // null if MyChart refused
-if (credential) await fs.writeFile(file, serializeCredential(credential));
+// Throws with a `code` if MyChart refused — see docs/error-codes.md#credential-setup.
+const credential = await client.setupPasskey();
+await fs.writeFile(file, serializeCredential(credential));
 ```
 
 ### Sign in with it
@@ -112,7 +113,7 @@ successful login that used an emailed or texted code.
 From code:
 
 ```ts
-const { secret, error } = await client.setupTotp(password);        // persist `secret` yourself
+const { secret, code } = await client.setupTotp(password);   // persist `secret` yourself; `code` says why not
 
 const result = await MyChartClient.connect({ hostname, user, pass, totpSecret: secret, skipSendCode: true });
 const client =

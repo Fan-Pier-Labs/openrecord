@@ -183,16 +183,16 @@ describe('setupPasskey against fake-mychart', () => {
     const credential = await setupPasskey(req)
 
     expect(credential).not.toBeNull()
-    expect(credential!.credentialId.length).toBeGreaterThan(0)
+    expect(credential.credentialId.length).toBeGreaterThan(0)
     // fake-mychart sends an empty rp.id, so the authenticator derives it from
     // the origin — hostname only, no port, per the WebAuthn spec.
-    expect(credential!.rpId).toBe(new URL(`http://${HOST}`).hostname)
-    expect(credential!.signCount).toBe(0)
+    expect(credential.rpId).toBe(new URL(`http://${HOST}`).hostname)
+    expect(credential.signCount).toBe(0)
 
     const passkeys = await listPasskeys(req) as Array<{ rawId: string }>
     expect(passkeys.length).toBe(1)
     // The server must have stored the same credential id the scraper kept.
-    expect(passkeys[0]!.rawId).toBe(credential!.credentialId)
+    expect(passkeys[0]!.rawId).toBe(credential.credentialId)
   }, 30_000)
 
   it('produces a credential that can actually log in', async () => {
@@ -203,7 +203,7 @@ describe('setupPasskey against fake-mychart', () => {
 
     const result = await myChartPasskeyLogin({
       hostname: HOST,
-      credential: credential!,
+      credential,
       protocol: 'http',
     })
 
@@ -218,12 +218,12 @@ describe('setupPasskey against fake-mychart', () => {
 
     expect(first).not.toBeNull()
     expect(second).not.toBeNull()
-    expect(second!.credentialId).not.toBe(first!.credentialId)
+    expect(second.credentialId).not.toBe(first.credentialId)
 
     const passkeys = await listPasskeys(req) as Array<{ rawId: string; name: string }>
     expect(passkeys.length).toBe(2)
     expect(passkeys.map(p => p.rawId).sort())
-      .toEqual([first!.credentialId, second!.credentialId].sort())
+      .toEqual([first.credentialId, second.credentialId].sort())
   }, 30_000)
 
   it('deletes a passkey and leaves the others in place', async () => {
@@ -231,10 +231,10 @@ describe('setupPasskey against fake-mychart', () => {
     const keep = await setupPasskey(req)
     const remove = await setupPasskey(req)
 
-    expect(await deletePasskey(req, remove!.credentialId)).toBe(true)
+    expect(await deletePasskey(req, remove.credentialId)).toBe(true)
 
     const passkeys = await listPasskeys(req) as Array<{ rawId: string }>
-    expect(passkeys.map(p => p.rawId)).toEqual([keep!.credentialId])
+    expect(passkeys.map(p => p.rawId)).toEqual([keep.credentialId])
   }, 30_000)
 
   it('reports an empty list for an account with no passkeys', async () => {

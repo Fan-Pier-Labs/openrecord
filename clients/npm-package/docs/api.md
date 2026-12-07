@@ -360,11 +360,11 @@ they return (the passkey, the TOTP secret) is up to you.
 
 | Method | Returns |
 | --- | --- |
-| `setupPasskey()` | `PasskeyCredential \| null`. Save it with `serializeCredential` |
+| `setupPasskey()` | `PasskeyCredential`. Save it with `serializeCredential`. Throws with a [code](../../../docs/error-codes.md#credential-setup) on every failure |
 | `listPasskeys()` | `unknown[] \| null`, the passkeys MyChart reports |
 | `deletePasskey(rawId)` | `boolean` |
 | `passkeyRawId(passkey)` | `string \| undefined`, the id `deletePasskey` wants from one `listPasskeys` entry, whichever casing the instance used |
-| `setupTotp(password)` | `{ secret: string \| null, error? }` |
+| `setupTotp(password)` | `{ secret: string \| null, error?, code? }`. A null secret always carries a [code](../../../docs/error-codes.md#credential-setup) — branch on that, never on `error` |
 | `disableTotp(password, totpSecret)` | `boolean` |
 | `MyChartClient.totpCode(secret)` | `Promise<string>`, the current 6-digit code |
 
