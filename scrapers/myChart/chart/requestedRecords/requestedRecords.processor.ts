@@ -86,7 +86,7 @@ function conciseRelease(r: ReleaseRecordStandard) {
  * twice on one collector — before and after submitting — and `bodyOf` only
  * ever finds the first of the two.
  */
-export function standardFromBody(body: unknown): RequestedRecordsStandard {
+function standardFromBody(body: unknown): RequestedRecordsStandard {
   const payload = rec<GetReleaseRecords>(body);
   return {
     pendingReleases: list(payload.pendingReleases).map(standardRelease),
@@ -111,7 +111,7 @@ export const requestedRecordsProcessor: Processor<RequestedRecordsStandard> = {
 };
 
 /** Every release in the envelope, whichever list it was in. */
-export function allReleases(standard: RequestedRecordsStandard): ReleaseRecordStandard[] {
+function allReleases(standard: RequestedRecordsStandard): ReleaseRecordStandard[] {
   return [...standard.pendingReleases, ...standard.currentReleases, ...standard.pastReleases];
 }
 

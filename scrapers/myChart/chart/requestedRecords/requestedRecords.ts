@@ -16,11 +16,11 @@ import type { MyChartRequest } from '../../core/myChartRequest';
 import { RawCollector, type RawResponse } from '../../core/rawResponse';
 import { requestedRecordsProcessor, type RequestedRecordsStandard } from './requestedRecords.processor';
 
-export type { ReleaseRecordStandard, RequestedRecordsStandard } from './standardized.types';
-export { requestedRecordsProcessor, RELEASE_STATUS, statusDescription } from './requestedRecords.processor';
+export type { RequestedRecordsStandard } from './standardized.types';
+export { requestedRecordsProcessor } from './requestedRecords.processor';
 
 /** The activity page, for its antiforgery token. */
-export const REQUESTED_RECORDS_PAGE = '/app/requested-records';
+const REQUESTED_RECORDS_PAGE = '/app/requested-records';
 
 /** `GET /app/requested-records` for the token, then `POST /api/requested-records/GetReleaseRecords`. */
 export async function fetchRequestedRecordsRaw(mychartRequest: MyChartRequest): Promise<RawResponse> {
