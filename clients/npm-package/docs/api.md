@@ -474,6 +474,10 @@ Encoding (from `sharp`, except the pure-JS ones):
 
 The `sharp`-based encoders return a `Buffer` and also write to `path` when you give one.
 
+`sharp` is loaded on the first of these calls, not when you import the package, so importing
+`mychart-cli` costs nothing if you never convert an image — and a `sharp` that can't load on your
+platform fails on the imaging call rather than at import.
+
 ## Lower level: raw scraper functions
 
 Every scraper is also exported as a plain function whose first argument is a `MyChartRequest`.

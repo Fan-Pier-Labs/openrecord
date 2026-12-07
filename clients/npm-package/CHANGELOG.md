@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — `sharp` loads on the first image conversion, not at import
+
+Importing `mychart-cli` no longer loads `sharp`. It is a native module with per-platform prebuilt
+binaries, and the entry point re-exports every image exporter, so every consumer paid for the load
+— including the many that only read chart text. A `sharp` that can't load on the runtime platform,
+the usual container build/runtime mismatch, now fails on the imaging call instead of at import.
+
+No API change: every exporter was already `async`.
+
 ## Unreleased — `getMyChartSite(hostname)`: exact host lookup
 
 The directory entry for one host, or `null` when it isn't listed — exact, with no ranking, no
