@@ -22,7 +22,7 @@ import { describe, it, expect, beforeEach, afterAll } from 'bun:test'
 import { myChartUserPassLogin } from '../../auth/login'
 import type { MyChartRequest } from '../../core/myChartRequest'
 import { setupTotp, disableTotp } from '../../auth/setupTotp'
-import { setupPasskey, listPasskeys, deletePasskey } from '../../auth/setupPasskey'
+import { setupPasskey, listPasskeys, deletePasskey, renamePasskey } from '../../auth/setupPasskey'
 import { myChartPasskeyLogin } from '../../auth/login'
 import { generateTotpCode } from '../../auth/totp'
 import { resetFakeMyChart } from './mountMode'
@@ -193,6 +193,67 @@ describe('setupPasskey against fake-mychart', () => {
     expect(passkeys.length).toBe(1)
     // The server must have stored the same credential id the scraper kept.
     expect(passkeys[0]!.rawId).toBe(credential!.credentialId)
+  }, 30_000)
+
+  it('registers under the name it was given, and the account list keeps it', async () => {
+    // The point of the name: the patient opening MyChart's security settings
+    // can tell this credential from the ones they added themselves.
+    const req = await login()
+
+    const credential = await setupPasskey(req, 'OpenRecord on the test rig')
+
+    const passkeys = await listPasskeys(req) as Array<{ rawId: string; name: string }>
+    expect(passkeys.length).toBe(1)
+    expect(passkeys[0]!.rawId).toBe(credential!.credentialId)
+    expect(passkeys[0]!.name).toBe('OpenRecord on the test rig')
+  }, 30_000)
+
+  it('leaves MyChart\'s own default name when none is given', async () => {
+    const req = await login()
+
+    await setupPasskey(req)
+
+    const passkeys = await listPasskeys(req) as Array<{ name: string }>
+    // Registration carries no name field, so MyChart names it from the
+    // `indexForDefaultName` the attestation was submitted with.
+    expect(passkeys[0]!.name).toMatch(/^Passkey \d+$/)
+  }, 30_000)
+
+  it('renames a passkey that is already registered', async () => {
+    const req = await login()
+    const credential = await setupPasskey(req)
+
+    expect(await renamePasskey(req, credential!.credentialId, 'Renamed afterwards')).toBe(true)
+
+    const passkeys = await listPasskeys(req) as Array<{ name: string }>
+    expect(passkeys[0]!.name).toBe('Renamed afterwards')
+  }, 30_000)
+
+  it('truncates a name past 50 characters, the way the server does', async () => {
+    const req = await login()
+    const credential = await setupPasskey(req)
+
+    // Observed on a real instance: 96 characters went in, 200 came back, and
+    // the stored name was the first 50. Nothing rejects it, so a caller that
+    // ignores PASSKEY_NAME_MAX_LENGTH silently gets a clipped label.
+    expect(await renamePasskey(req, credential!.credentialId, 'x'.repeat(96))).toBe(true)
+
+    const passkeys = await listPasskeys(req) as Array<{ name: string }>
+    expect(passkeys[0]!.name).toBe('x'.repeat(50))
+  }, 30_000)
+
+  it('reports success for a rawId the account does not have, and changes nothing', async () => {
+    // Real MyChart answers 200 {success:true} to this, so `renamePasskey`
+    // returning true is not evidence that anything was renamed.
+    const req = await login()
+    const credential = await setupPasskey(req, 'Left alone')
+
+    expect(await renamePasskey(req, 'bm90LWEtcmVhbC1yYXctaWQ=', 'Should not apply')).toBe(true)
+
+    const passkeys = await listPasskeys(req) as Array<{ rawId: string; name: string }>
+    expect(passkeys.length).toBe(1)
+    expect(passkeys[0]!.rawId).toBe(credential!.credentialId)
+    expect(passkeys[0]!.name).toBe('Left alone')
   }, 30_000)
 
   it('produces a credential that can actually log in', async () => {

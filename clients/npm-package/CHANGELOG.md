@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased — a registered passkey is named, so the patient can find it
+
+`setupPasskey(req, name)` takes the name the patient sees in MyChart's own security settings, and
+every client registers as `OpenRecord` unless it passes its own (`register_passkey --arg name="…"`,
+`client.setupPasskey(name)`). Without it MyChart names the credential itself — "Passkey 2" — which
+a patient auditing their account cannot tell from the passkeys they added on a phone or a laptop,
+and so cannot confidently revoke.
+
+Registration itself accepts no name: `CreatePasskey` takes only the attestation and
+`indexForDefaultName` (9 live instances, both captured web builds). `RenamePasskey` is the only
+way to set one, so this is a second request after registration, and if it fails the passkey is
+still returned with MyChart's default name. Also `renamePasskey(rawId, newName)` and
+`PASSKEY_NAME_MAX_LENGTH`.
+
+Two things to know, both exercised against a real account rather than inferred: the server
+**truncates a name to 50 characters** silently, and it answers `{success:true}` to a `rawId` the
+account does not have — so `renamePasskey` returning `true` is not proof that anything was
+renamed. Read `listPasskeys` back if you need one.
+
 ## Unreleased — `getMyChartSite(hostname)`: exact host lookup
 
 The directory entry for one host, or `null` when it isn't listed — exact, with no ranking, no
