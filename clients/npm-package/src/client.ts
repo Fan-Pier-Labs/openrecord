@@ -44,6 +44,7 @@ import { getMyChartProfile, getEmail } from '../../../scrapers/myChart/chart/pro
 import { fetchHospitalNetworkProfile, type NetworkProfileOptions } from '../../../scrapers/myChart/prelogin';
 import type { HospitalNetworkProfile } from '../../../scrapers/myChart/prelogin/types';
 import {
+  checkProxyContext,
   discoverProxyTargets,
   switchProxyTarget,
   verifyActiveProxyTarget,
@@ -478,6 +479,12 @@ export class MyChartClient {
   discoverProxyTargets() { return discoverProxyTargets(this.req()); }
   switchProxyTarget(target: { id?: string; displayName?: string }) { return switchProxyTarget(this.req(), target); }
   verifyActiveProxyTarget() { return verifyActiveProxyTarget(this.req()); }
+  /**
+   * Which record the portal is on, reported rather than thrown — the
+   * non-throwing counterpart to `assertProxyReadContext`. Read `current` and
+   * `determinedBy`; `determinedBy: 'unknown'` means `active` is not evidence.
+   */
+  checkProxyContext(patient?: string) { return checkProxyContext(this.req(), patient); }
 
   // ── Patient records (proxy access) ──────────────────────────────────────
   // The client-facing pair the other three clients expose as tools. The three
