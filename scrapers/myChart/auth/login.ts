@@ -11,6 +11,7 @@ import { isBlockedInstance } from "./blockedInstances";
 import { MASKED_EMAIL_RE, MASKED_PHONE_RE } from "./maskedContact";
 import { customPortalFor, completeCustomPortal2fa } from "./customPortals";
 import { createAssertion, type PasskeyCredential } from "./softwareAuthenticator";
+import { readActivePatientFromHomeHtml, type ActivePatient } from "./activePatient";
 import { logger } from '../../../shared/logger';
 
 
@@ -499,6 +500,14 @@ export type LoginResult = {
    */
   termsPresented?: boolean;
 
+  /**
+   * Who the session landed on, read off the page this login already fetched —
+   * no extra request. Only set on `logged_in`, and absent when the login ended
+   * somewhere other than `/Home` (the Terms & Conditions wall), where there is
+   * nothing to read. See {@link ActivePatient}.
+   */
+  activePatient?: ActivePatient | undefined;
+
 }
 
 /**
@@ -828,7 +837,10 @@ export async function myChartUserPassLogin ({hostname, user, pass, skipSendCode,
   if (bodyLower.includes('md_home_index')) {
     return {
       state: 'logged_in',
-      mychartRequest
+      mychartRequest,
+      // This page IS /Home, so it carries the print header and the patient
+      // selector. Reading them here is what spares every caller a round trip.
+      activePatient: readActivePatientFromHomeHtml(secondaryAuthPage)
     }
   }
 
@@ -883,6 +895,8 @@ export type TwoFaResult = {
   mychartRequest: MyChartRequest
   /** See {@link LoginResult.termsPresented}. */
   termsPresented?: boolean
+  /** See {@link LoginResult.activePatient}. */
+  activePatient?: ActivePatient | undefined
 }
 
 export async function complete2faFlow({mychartRequest, code, twofaCodeArray, isTOTP, acceptTerms}: {mychartRequest: MyChartRequest, code?: string, twofaCodeArray?: {code: string; score: number}[], isTOTP?: boolean | undefined, acceptTerms?: boolean | undefined}): Promise<TwoFaResult> {
@@ -969,7 +983,10 @@ export async function complete2faFlow({mychartRequest, code, twofaCodeArray, isT
 
       return {
         state: 'logged_in',
-        mychartRequest
+        mychartRequest,
+        // Only some instances send /inside.asp on to /Home; where one doesn't,
+        // every field reads null and the caller is told nothing it can't trust.
+        activePatient: readActivePatientFromHomeHtml(insideBody)
       };
 
     }
@@ -1117,7 +1134,7 @@ export async function myChartPasskeyLogin({hostname, credential, protocol, accep
   // Success — logged in directly (passkey bypasses 2FA)
   if (bodyLower.includes('md_home_index')) {
     logger.debug('  Passkey login successful!');
-    return { state: 'logged_in', mychartRequest };
+    return { state: 'logged_in', mychartRequest, activePatient: readActivePatientFromHomeHtml(responseBody) };
   }
 
   // Terms & Conditions

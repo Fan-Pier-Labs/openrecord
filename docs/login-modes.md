@@ -191,6 +191,33 @@ default would turn new terms into a failed renewal for all three. None of them p
 `terms_not_accepted` is unreachable in those clients — their switches handle it anyway, pointing the
 person at a browser.
 
+## Which chart the session landed on
+
+`logged_in` carries `activePatient`: `isAccountHolder`, the record's `recordId`, and the
+patient's `name`, `dob` and `mrn`. It exists so a consumer that must only ever read the account
+holder's own chart does not have to spend a request after every login to find out whether it
+may proceed.
+
+```ts
+// An unattended weekly pull, storing records against one named person.
+const out = await machineLogin({ hostname, passkey, confirmActivePatient: true });
+if (out.state !== 'logged_in') return;
+if (out.activePatient.isAccountHolder !== true) return refuseAndAskAPersonToCheck();
+```
+
+`null` is "the portal didn't say", not "no proxy access", and a caller that must not mix two
+people's records refuses on it exactly as on `false`. Without `confirmActivePatient` the values
+come free off the page the login already fetched, which answers wherever that page is `/Home`
+and yields all nulls where it isn't (the Terms & Conditions wall, an instance whose post-2FA
+landing page is not Home). With it, two parallel requests read `/ProxySwitch` and `/Home` —
+and `/ProxySwitch` is the surface captured from live instances. Field-by-field detail:
+[`scrapers/myChart/auth/README.md`](../scrapers/myChart/auth/README.md).
+
+**A fresh session is not guaranteed to start on the account holder.** It is what fake-mychart
+models, and `scrapers/myChart/core/sessionRenewal.ts` assumes it when it re-arms a proxy
+context after a silent re-login, but it has never been confirmed against a live proxy-capable
+instance — which is why the chart is reported rather than promised.
+
 ## Verified on one instance
 
 The design assumes MyChart sends a code only when `SendCode` is posted, not when a login reaches

@@ -51,6 +51,7 @@ export {
   type StoredLoginParams,
   type MachineLoginOutcome,
   type HumanLoginOutcome,
+  type ActivePatient,
 } from '../../../scrapers/myChart/auth/loginModes';
 
 export { generateTotpCode, parseTotpUri } from '../../../scrapers/myChart/auth/totp';
