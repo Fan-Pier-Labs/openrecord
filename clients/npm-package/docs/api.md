@@ -344,6 +344,7 @@ they return (the passkey, the TOTP secret) is up to you.
 | `setupPasskey()` | `PasskeyCredential \| null`. Save it with `serializeCredential` |
 | `listPasskeys()` | `unknown[] \| null`, the passkeys MyChart reports |
 | `deletePasskey(rawId)` | `boolean` |
+| `passkeyRawId(passkey)` | `string \| undefined`, the id `deletePasskey` wants from one `listPasskeys` entry, whichever casing the instance used |
 | `setupTotp(password)` | `{ secret: string \| null, error? }` |
 | `disableTotp(password, totpSecret)` | `boolean` |
 | `MyChartClient.totpCode(secret)` | `Promise<string>`, the current 6-digit code |
@@ -478,7 +479,7 @@ const meds = await getMedications(req);
 | --- | --- |
 | Sign-in | `myChartUserPassLogin`, `myChartPasskeyLogin`, `complete2faFlow`, `areCookiesValid`, `parse2faDeliveryMethods` |
 | Sessions | `MyChartRequest` (`serialize()`, `MyChartRequest.unserialize(json)`), `makeAuthenticatedRequest`, `machineLogin`, `humanLogin`, `wireSilentReauthentication`, `renewMyChartSession` |
-| Passkeys | `setupPasskey`, `listPasskeys`, `deletePasskey`, `serializeCredential`, `deserializeCredential` |
+| Passkeys | `setupPasskey`, `listPasskeys`, `deletePasskey`, `passkeyRawId`, `serializeCredential`, `deserializeCredential` |
 | TOTP | `setupTotp`, `disableTotp`, `generateTotpCode(secret, timestamp?)`, `parseTotpUri(uri)` |
 | Profile and proxy | `getMyChartProfile`, `getProfile`, `getEmail`, `discoverProxyTargets`, `switchProxyTarget`, `verifyActiveProxyTarget`, `compareProfileNames` |
 | Chart reads | `getHealthSummary`, `getVitals`, `getMedications`, `getAllergies`, `getHealthIssues`, `getMedicalHistory`, `getImmunizations`, `listLabResults`, `getImagingResults`, `upcomingVisits`, `pastVisits`, `getVisitNotes`, `getNoteContent`, `getVisitAVS`, `getBillingHistory`, `getCareTeam`, `getReferrals`, `getInsurance`, `getInsuranceBenefits`, `getInsurancePayers`, `getDocuments`, `getGoals`, `getCareJourneys`, `getUpcomingOrders`, `getPreventiveCare`, `getEducationMaterials`, `getQuestionnaires`, `getActivityFeed`, `getLetters`, `getLetterDetails`, `getEmergencyContacts`, `getNotificationPreferences`, `getAccountSettings`, `getLinkedMyChartAccounts`, `getEhiExportTemplates` |

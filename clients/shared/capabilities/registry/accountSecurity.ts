@@ -8,7 +8,7 @@
  * extension's setup surface and the mobile app's settings screen.
  */
 
-import { setupPasskey, listPasskeys, deletePasskey } from '../../../../scrapers/myChart/auth/setupPasskey';
+import { setupPasskey, listPasskeys, deletePasskey, passkeyRawId } from '../../../../scrapers/myChart/auth/setupPasskey';
 import { serializeCredential } from '../../../../scrapers/myChart/auth/softwareAuthenticator';
 import { setupTotp, disableTotp } from '../../../../scrapers/myChart/auth/setupTotp';
 import { optStr } from '../args';
@@ -61,8 +61,8 @@ export const ACCOUNT_SECURITY_CAPABILITIES: readonly CapabilityImpl[] = [
     run: async (request, args) => {
       const rawId = optStr(args, 'raw_id');
       const passkeys = (await listPasskeys(request)) ?? [];
-      const targets = (rawId ? passkeys.filter((p) => (p as { rawId?: string }).rawId === rawId) : passkeys)
-        .map((p) => (p as { rawId?: string }).rawId)
+      const targets = (rawId ? passkeys.filter((p) => passkeyRawId(p) === rawId) : passkeys)
+        .map(passkeyRawId)
         .filter((id): id is string => !!id);
       if (targets.length === 0) {
         throw new Error(rawId ? `No passkey with rawId ${rawId}.` : 'No passkeys are registered on this account.');
