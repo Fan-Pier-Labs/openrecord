@@ -186,6 +186,16 @@ export {
   type DirectDownloadOptions,
   type SeriesInfo,
 } from '../../../scrapers/myChart/eunity/imagingDirectDownload';
+// Which viewer an organization runs, and the terminal "we don't speak it"
+// answer. Branch on `DirectDownloadResult.unsupportedViewer` to fall back to
+// the study's own viewer link instead of retrying.
+export {
+  detectImagingViewerVendor,
+  describeImagingViewerVendor,
+  SUPPORTED_IMAGING_VIEWER_VENDOR,
+  type ImagingViewerVendor,
+  type UnsupportedImagingViewer,
+} from '../../../scrapers/myChart/eunity/imagingViewerVendor';
 
 // ─── CLO image conversion ────────────────────────────────────────────────
 // Two steps, deliberately not one: decode the raw CLO bytes from
