@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — `getMyChartSite(hostname)`: exact host lookup
+
+The directory entry for one host, or `null` when it isn't listed — no ranking, no limit, no
+request. Use it, not `searchMyChartDirectory`, to decide whether a host is a MyChart worth
+sending credentials to: a search ranks by name and truncates, so search-then-find-the-exact-host
+answers *not listed* as soon as more entries than the limit outrank the host under its own name.
+Takes a bare host or a login URL; for a host serving several tenants it returns the host's own
+portal. Also `MyChartClient.getMyChartSite`.
+
 ## Unreleased — `mychart-cli mcp`: OpenRecord's MCP server for any MCP client
 
 `npx -y mychart-cli mcp` runs the same stdio MCP server as the Claude Desktop extension — every

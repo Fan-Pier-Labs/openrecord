@@ -5,6 +5,11 @@
  * before it has an account to log into.
  *
  * The directory is ~1,400 instances; a person typing "uchealth" wants five.
+ * It also holds {@link getMyChartSite}, the exact-hostname counterpart: not
+ * "what might this person mean" but "does the directory list this host, and
+ * what is its entry" — the question every credential-bearing operation asks
+ * before it sends anything.
+ *
  * This module is the ranking, and the list it ranks, in one place, because it used to exist twice: the Claude Desktop
  * extension shipped its own `instances.ts` searching only the bundled seed,
  * and the mobile app has its own picker search over the same list. Neither was
@@ -324,4 +329,83 @@ export async function searchMyChartDirectory(
   return refreshed
     ? { query: text, source: 'refreshed', refreshedAt: refreshed.at, count: matches.length, matches }
     : { query: text, source: 'bundled', count: matches.length, matches };
+}
+
+// ── Exact lookup ───────────────────────────────────────────────────────────
+
+/**
+ * Normalize whatever a caller keys an account on into a bare lowercase host:
+ * `MyChart.Example.Org`, `https://mychart.example.org/MyChart/` and
+ * `mychart.example.org:443/` all name the same portal. Userinfo is dropped
+ * rather than compared — `evil.example@mychart.example.org` is a host nobody
+ * means to look up.
+ */
+function toHostname(value: string): string {
+  const withoutScheme = value.trim().replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
+  const authority = withoutScheme.split(/[/?#]/, 1)[0]!;
+  const host = authority.includes('@') ? authority.slice(authority.lastIndexOf('@') + 1) : authority;
+  return host.replace(/:\d+$/, '').replace(/\.$/, '').toLowerCase();
+}
+
+/** How deep a login URL's mount sits, so a host's root portal outranks a tenant's. */
+function mountDepth(loginUrl: string): number {
+  try {
+    return new URL(loginUrl).pathname.split('/').filter(Boolean).length;
+  } catch {
+    return Number.MAX_SAFE_INTEGER;
+  }
+}
+
+/**
+ * The directory entry for one host, or `null` when the directory doesn't list
+ * it. Exact: no ranking, no limit, no request (except the sandbox probe, when
+ * the host *is* the sandbox).
+ *
+ * This is the lookup to use for "is this host one we know, and what is its
+ * entry" — which is what every credential-bearing operation asks before it
+ * sends anything, since the directory is the only answer to *is this a real
+ * MyChart*. {@link searchMyChartDirectory} cannot answer it: it ranks by name
+ * and truncates to a limit, so `searchMyChartDirectory(host, { limit: 10 })`
+ * followed by a `find` on the exact hostname fails the moment eleven entries
+ * outrank the host under its own name — silently, and as a *ranking* change,
+ * not an API one. That failure then reads as "this host isn't listed", which
+ * is the opposite of the truth.
+ *
+ * Reads the last refresh's list, or the checked-in one until there is one —
+ * the same list a search reads, so the two never disagree about which hosts
+ * exist.
+ *
+ * A host serving several tenants (`mychart.example.org/MyChart/`,
+ * `/clinicname/`, …) has an entry per mount; this returns the shallowest,
+ * which is the host's own portal. {@link directoryPrefixesFor} enumerates the
+ * mounts when a caller needs all of them.
+ */
+export async function getMyChartSite(hostname: string): Promise<MyChartDirectoryMatch | null> {
+  const host = toHostname(hostname);
+  if (!host) {
+    throw new Error('Pass a hostname — the MyChart host an account is keyed on, e.g. mychart.example.org.');
+  }
+
+  const instances = refreshed?.entries ?? listMyCharts();
+
+  let best: MyChartDirectoryMatch | null = null;
+  let bestDepth = Number.POSITIVE_INFINITY;
+  for (const instance of [SANDBOX_INSTANCE, ...instances]) {
+    const match = toMatch(instance);
+    if (match.hostname !== host) continue;
+    const depth = mountDepth(match.loginUrl);
+    if (depth < bestDepth) {
+      best = match;
+      bestDepth = depth;
+    }
+  }
+  if (!best) return null;
+
+  // Same contract as a search that turns up the sandbox: it is one small
+  // deployment that gets torn down, and an entry that cannot be connected
+  // says so rather than looking fine.
+  if (best.slgId === SANDBOX_INSTANCE.slgId && !(await isSandboxAvailable())) {
+    best.unavailable = SANDBOX_UNAVAILABLE_NOTE;
+  }
+  return best;
 }
