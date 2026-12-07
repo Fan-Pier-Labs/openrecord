@@ -30,10 +30,17 @@ export class DetailedError extends Error {
  * not recognise. `name` is left as `Error`; the code is the signal.
  */
 export class CodedError extends DetailedError {
-  declare readonly code: MyChartErrorCode;
+  // Narrower than the base's optional `code`, and assigned here rather than
+  // only declared. A bare `readonly code: MyChartErrorCode` would define the
+  // field as `undefined` after `super` had set it (`useDefineForClassFields`
+  // is on at our ES2022 target), which tsc rejects as TS2612 — and the
+  // `declare` modifier that silences that is unbundlable: Babel needs
+  // `allowDeclareFields` for it, so Metro could not bundle this file at all.
+  override readonly code: MyChartErrorCode;
 
   constructor(code: MyChartErrorCode, message: string) {
     super(message, message, code);
+    this.code = code;
   }
 }
 
