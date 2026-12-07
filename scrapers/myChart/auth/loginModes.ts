@@ -54,6 +54,16 @@ export type StoredLoginParams = {
   trustedDeviceId?: string | null | undefined;
   /** 'http' for local fake-mychart; defaults to https. */
   protocol?: string | undefined;
+  /**
+   * False refuses MyChart's Terms & Conditions wall instead of accepting it:
+   * the login ends as `terms_not_accepted` and the session is unusable.
+   *
+   * Accepting is a legal act on the person's account, so a caller running with
+   * nobody present — an unattended weekly pull — passes false and asks the
+   * person to sign in. Defaults to accepting, which is what every caller did
+   * before the option existed. See docs/login-modes.md.
+   */
+  acceptTerms?: boolean | undefined;
   /** A passkey login succeeded — persist the bumped signature counter. */
   onPasskeyUsed?: ((credential: PasskeyCredential) => void | Promise<void>) | undefined;
   /** The passkey was rejected as invalid (not a network error) — safe to delete. */
@@ -61,13 +71,19 @@ export type StoredLoginParams = {
 };
 
 export type MachineLoginOutcome =
-  | { state: 'logged_in'; mychartRequest: MyChartRequest }
+  | { state: 'logged_in'; mychartRequest: MyChartRequest; termsPresented?: boolean | undefined }
   /** MyChart wants a 2FA code and nothing stored can answer it. Retrying won't help; a person has to sign in. */
   | { state: 'needs_human'; reason: string; code: MyChartErrorCode }
+  /**
+   * `acceptTerms: false` only: MyChart is holding the account behind new Terms
+   * & Conditions and we left them standing. Retrying won't help — a person has
+   * to sign in and read them.
+   */
+  | { state: 'terms_not_accepted'; reason: string; code: MyChartErrorCode }
   | { state: 'failed'; reason: string; code: MyChartErrorCode };
 
 export type HumanLoginOutcome =
-  | { state: 'logged_in'; mychartRequest: MyChartRequest }
+  | { state: 'logged_in'; mychartRequest: MyChartRequest; termsPresented?: boolean | undefined }
   /**
    * MyChart sent a code. Keep `mychartRequest` — it is the half-finished
    * login — and pass it with the user's code to `complete2faFlow`.
@@ -79,6 +95,8 @@ export type HumanLoginOutcome =
       sentAt?: number | undefined;
     }
   | { state: 'invalid_login'; reason: string; code: MyChartErrorCode }
+  /** See {@link MachineLoginOutcome}. */
+  | { state: 'terms_not_accepted'; reason: string; code: MyChartErrorCode }
   | { state: 'failed'; reason: string; code: MyChartErrorCode };
 
 /** Log in without a person present. Never sends a 2FA code. */
@@ -120,12 +138,18 @@ async function loginLadder(
     const credential = params.passkey;
     try {
       const result = await passkeyLoginWithCounterRetry(
-        (cred) => myChartPasskeyLogin({ hostname, credential: cred, protocol }),
+        (cred) => myChartPasskeyLogin({ hostname, credential: cred, protocol, acceptTerms: params.acceptTerms }),
         credential,
       );
       if (result.state === 'logged_in') {
         await params.onPasskeyUsed?.(credential);
-        return { state: 'logged_in', mychartRequest: result.mychartRequest };
+        return { state: 'logged_in', mychartRequest: result.mychartRequest, termsPresented: result.termsPresented };
+      }
+      if (result.state === 'terms_not_accepted') {
+        // The passkey worked. Falling back to the password would hit the same
+        // wall and could make MyChart send a code, so stop here.
+        await params.onPasskeyUsed?.(credential);
+        return { state: 'terms_not_accepted', reason: result.error ?? 'MyChart is holding the account behind new Terms & Conditions', code: 'MYCHART_TERMS_NOT_ACCEPTED' };
       }
       logger.warn(`Passkey login for ${hostname} failed (${result.state}), falling back to password`);
       passkeyCode = result.code ?? (result.state === 'invalid_login' ? 'MYCHART_PASSKEY_REJECTED' : null);
@@ -155,10 +179,15 @@ async function loginLadder(
     skipSendCode: !sendCode,
     protocol,
     trustedDeviceId: params.trustedDeviceId,
+    acceptTerms: params.acceptTerms,
   });
 
   if (userPass.state === 'logged_in') {
-    return { state: 'logged_in', mychartRequest: userPass.mychartRequest };
+    return { state: 'logged_in', mychartRequest: userPass.mychartRequest, termsPresented: userPass.termsPresented };
+  }
+
+  if (userPass.state === 'terms_not_accepted') {
+    return { state: 'terms_not_accepted', reason: userPass.error ?? 'MyChart is holding the account behind new Terms & Conditions', code: 'MYCHART_TERMS_NOT_ACCEPTED' };
   }
 
   if (userPass.state === 'need_2fa') {
@@ -168,11 +197,16 @@ async function loginLadder(
         mychartRequest: userPass.mychartRequest,
         code,
         isTOTP: true,
+        acceptTerms: params.acceptTerms,
       });
       if (twoFa.state === 'logged_in') {
         // complete2faFlow returns its own request object — that is the one
         // carrying the authenticated cookies.
-        return { state: 'logged_in', mychartRequest: twoFa.mychartRequest };
+        return { state: 'logged_in', mychartRequest: twoFa.mychartRequest, termsPresented: twoFa.termsPresented };
+      }
+      if (twoFa.state === 'terms_not_accepted') {
+        // The code was right; the wall is what stopped us.
+        return { state: 'terms_not_accepted', reason: 'MyChart is holding the account behind new Terms & Conditions', code: 'MYCHART_TERMS_NOT_ACCEPTED' };
       }
       return { state: 'failed', reason: `TOTP code rejected (${twoFa.state})`, code: twoFa.code ?? 'MYCHART_TOTP_REJECTED' };
     }

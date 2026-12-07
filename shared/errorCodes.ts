@@ -40,8 +40,13 @@ export const MYCHART_ERROR_CODES = [
   'MYCHART_MOUNT_NOT_FOUND',
 
   // --- Signing in ----------------------------------------------------------
-  /** Terms and conditions blocked the sign-in and accepting them failed. */
+  /**
+   * MyChart is holding the account behind new Terms & Conditions and this login
+   * was told not to accept them (`acceptTerms: false`). A person has to read them.
+   */
   'MYCHART_TERMS_NOT_ACCEPTED',
+  /** Terms & Conditions blocked the sign-in and the attempt to accept them failed. */
+  'MYCHART_TERMS_ACCEPT_FAILED',
   /** The instance does not offer passkey sign-in. Permanent for this host. */
   'MYCHART_PASSKEY_UNAVAILABLE',
   /** The instance offers passkeys but would not issue a challenge. */

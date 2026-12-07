@@ -3,18 +3,10 @@
 import { describe, it, expect, mock } from 'bun:test'
 import { areCookiesValid, parse2faDeliveryMethods, parseFirstPathPartFromLocation, parseFirstPathPartFromHtml, parseMetaRefreshTarget, parseFirstPathPartFromInput, extractMountsFromLinks, parseScriptRedirectTarget, determineFirstPathPart, parseLoginPageFields, usernameFieldFromControllerJs, detectUsernameField, probeFirstPathPartByTryingCommonLoginPaths, landsOnMyChartRoute } from '../login'
 import { MyChartRequest } from '../../core/myChartRequest'
+import { landedOnTermsAndConditions } from '../termsAndConditions'
 
-/**
- * The T&C detection condition used in login.ts (post-login and post-2FA):
- *   urlLower.includes('termsconditions') || (bodyLower.includes('terms and conditions') && !urlLower.includes('/home'))
- *
- * We test the condition logic directly here since it's not extracted into a function.
- */
-function shouldDetectTermsAndConditions(url: string, body: string): boolean {
-  const urlLower = url.toLowerCase()
-  const bodyLower = body.toLowerCase()
-  return urlLower.includes('termsconditions') || (bodyLower.includes('terms and conditions') && !urlLower.includes('/home'))
-}
+/** The real condition login.ts uses at all three T&C walls. */
+const shouldDetectTermsAndConditions = landedOnTermsAndConditions
 
 describe('T&C detection logic', () => {
   it('detects T&C when URL contains termsconditions', () => {

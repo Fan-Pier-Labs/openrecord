@@ -158,7 +158,38 @@ sequenceDiagram
 | Desktop extension | `setup_account`, `connect_imported_account`, and `resolveSession` — the lazy sign-in behind every data tool (`humanLogin`) → `complete_2fa` | `reauthenticate` hook, and `resolveSessionWithoutUser` for background work like a calendar sync (throws `NeedsHumanSignInError`) → `machineLogin` |
 | CLI | `login()` in `clients/npm-package/cli/cli.ts`: prompts for the code (or `--2fa`, or a saved TOTP) | `wireCliSessionRenewal` → `machineLogin` |
 | iOS app | `connectAccount` (onboarding) → `humanLogin` → twofa step → `complete2fa` | `connectAll` / `requireSession` (chat, alerts, memory) and the `reauthenticate` hook → `machineLogin` |
-| npm library | `MyChartClient.connect` returns `need_2fa` with `complete(code)`; `skipSendCode` is the caller's choice | `wireSilentReauthentication` → `machineLogin` |
+| npm library | `MyChartClient.connect` returns `need_2fa` with `complete(code)`; `skipSendCode` and `acceptTerms` are the caller's choice | `wireSilentReauthentication` → `machineLogin` (inherits the connect's `acceptTerms`) |
+
+## Terms and Conditions: `acceptTerms`
+
+Some instances hold the account behind `/Authentication/TermsConditions` until the patient accepts.
+Every rung of the ladder can land there, and accepting is a POST — a legal act on the person's
+account, not a read.
+
+By default the ladder accepts, which is what every caller did before the option existed. Pass
+`acceptTerms: false` and it refuses instead:
+
+- `landedOnTermsAndConditions` spots the wall (URL, or body outside `/home` — a Home page's own
+  asset URLs contain `termsconditions`).
+- `resolveTermsAndConditions` applies the policy. Refusing makes **no request at all**, so nothing
+  can have been agreed to.
+- The login ends as `terms_not_accepted` and the session is unusable. Retrying won't help: a person
+  has to sign in, read the terms and accept them.
+
+Either way the result carries `termsPresented: true`, so a caller that *did* accept still knows it
+happened and can tell the person or write it down.
+
+```ts
+// A weekly sync with nobody present: stop at new terms rather than agree to them.
+const out = await machineLogin({ hostname, passkey, acceptTerms: false });
+if (out.state === 'terms_not_accepted') return askThePersonToSignIn();
+```
+
+This is an option rather than `machineLogin`'s default because the MCPB, the CLI and the iOS app all
+sign in on behalf of someone who is right there, or renew a session that person started; flipping the
+default would turn new terms into a failed renewal for all three. None of them passes it today, so
+`terms_not_accepted` is unreachable in those clients — their switches handle it anyway, pointing the
+person at a browser.
 
 ## Verified on one instance
 

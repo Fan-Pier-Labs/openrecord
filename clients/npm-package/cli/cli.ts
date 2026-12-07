@@ -412,7 +412,7 @@ async function login(creds: LoginCredentials): Promise<MyChartRequest | null> {
       return null;
     }
 
-    if (loginResult.state === 'error') {
+    if (loginResult.state === 'error' || loginResult.state === 'terms_not_accepted') {
       console.log(`  Login error: ${loginResult.error}`);
       return null;
     }
@@ -466,7 +466,7 @@ async function login(creds: LoginCredentials): Promise<MyChartRequest | null> {
 
         if (twoFaResult.state === 'logged_in') break;
 
-        if (twoFaResult.state === 'error') {
+        if (twoFaResult.state === 'error' || twoFaResult.state === 'terms_not_accepted') {
           console.log('  Error completing 2FA.');
           return null;
         }
