@@ -71,13 +71,21 @@ export const passkeysPost: ExactRoutes = {
     }
   },
 
+  // `newName`, not `name` — the field real MyChart's own settings page sends
+  // (`requestData:{rawId:e,newName:t}` in `epic.px.client.passkey-management.js`,
+  // identical on 9 instances). It answers with the renamed passkey, which the
+  // page then swaps into its list.
   'api/passkey-management/renamepasskey': async ({ request }) => {
     try {
       const body = await request.json();
       const u = currentUser(request);
       const pk = u?.passkeys.find(p => p.rawId === body.rawId);
-      if (pk) pk.name = body.name || pk.name;
-      return json({ success: true });
+      // An unknown rawId is unobserved on a real instance — the settings page
+      // only renames an entry it just listed. Refusing is the guess that can't
+      // report a rename that did not happen.
+      if (!pk) return json({ success: false, errors: ['No such passkey'] }, 400);
+      pk.name = body.newName || pk.name;
+      return json({ success: true, data: pk });
     } catch {
       return json({ success: false }, 400);
     }

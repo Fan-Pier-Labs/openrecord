@@ -8,32 +8,48 @@
  * extension's setup surface and the mobile app's settings screen.
  */
 
-import { setupPasskey, listPasskeys, deletePasskey, passkeyRawId } from '../../../../scrapers/myChart/auth/setupPasskey';
+import { setupPasskey, listPasskeys, deletePasskey, passkeyRawId, PASSKEY_NAME_MAX_LENGTH } from '../../../../scrapers/myChart/auth/setupPasskey';
 import { serializeCredential } from '../../../../scrapers/myChart/auth/softwareAuthenticator';
 import { setupTotp, disableTotp } from '../../../../scrapers/myChart/auth/setupTotp';
 import { optStr } from '../args';
 import type { CapabilityImpl } from '../types';
 
+/**
+ * What a passkey this product registers is called in MyChart's security
+ * settings. MyChart's own default is "Passkey 2", which a patient auditing
+ * their account cannot tell from the ones they added on a phone or a laptop —
+ * and so cannot confidently revoke. Every client registers under this name
+ * unless it passes its own.
+ */
+export const DEFAULT_PASSKEY_NAME = 'OpenRecord';
+
 export const ACCOUNT_SECURITY_CAPABILITIES: readonly CapabilityImpl[] = [
   {
     id: 'register_passkey',
     title: 'Register a passkey',
-    description: 'Register a passkey on this MyChart account so future logins skip the password and the 2FA prompt.',
+    description: `Register a passkey on this MyChart account so future logins skip the password and the 2FA prompt. It is listed in MyChart's security settings as "${DEFAULT_PASSKEY_NAME}" unless a name is given.`,
     kind: 'account',
     group: 'Account security',
     // The whole group is a sign-in setting rather than a chart operation, and
     // the CLI drives all five from dedicated flags (`--set-up-passkey`,
     // `--set-up-totp`, …) that the help text lists in their own section.
     lessFrequentlyUsed: true,
-    params: [],
-    run: async (request, _args, ctx) => {
-      const credential = await setupPasskey(request);
+    params: [{
+      name: 'name',
+      type: 'string',
+      description: `What the passkey is called in MyChart's security settings, so the patient can tell it from their own and revoke the right one. Up to ${PASSKEY_NAME_MAX_LENGTH} characters. Defaults to "${DEFAULT_PASSKEY_NAME}".`,
+    }],
+    run: async (request, args, ctx) => {
+      const name = optStr(args, 'name') || DEFAULT_PASSKEY_NAME;
+      const credential = await setupPasskey(request, name);
       if (!credential) {
         throw new Error('MyChart did not return a credential. Some instances disable passkey registration from the patient portal.');
       }
       const serialized = serializeCredential(credential);
       await ctx?.savePasskey?.(serialized);
-      return { registered: true, saved: !!ctx?.savePasskey };
+      // `name` is what the patient will look for in MyChart's security
+      // settings, so the caller gets to say it back to them.
+      return { registered: true, saved: !!ctx?.savePasskey, name };
     },
   },
   {

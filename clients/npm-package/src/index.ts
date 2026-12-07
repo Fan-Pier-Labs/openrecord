@@ -63,7 +63,9 @@ export {
   setupPasskey,
   listPasskeys,
   deletePasskey,
+  renamePasskey,
   passkeyRawId,
+  PASSKEY_NAME_MAX_LENGTH,
 } from '../../../scrapers/myChart/auth/setupPasskey';
 export {
   serializeCredential,

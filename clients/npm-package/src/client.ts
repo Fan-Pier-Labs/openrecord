@@ -116,7 +116,7 @@ import { getAccountSettings } from '../../../scrapers/myChart/chart/accountSetti
 import { getEhiExportTemplates } from '../../../scrapers/myChart/chart/ehiExport/ehiExport';
 
 import { getVisitNotes, getNoteContent, getVisitAVS } from '../../../scrapers/myChart/chart/notes/notes';
-import { setupPasskey, listPasskeys, deletePasskey } from '../../../scrapers/myChart/auth/setupPasskey';
+import { setupPasskey, listPasskeys, deletePasskey, renamePasskey } from '../../../scrapers/myChart/auth/setupPasskey';
 import { setupTotp, disableTotp } from '../../../scrapers/myChart/auth/setupTotp';
 import {
   CAPABILITIES,
@@ -589,9 +589,15 @@ export class MyChartClient {
   // These change how the patient signs in. Persisting whatever they hand back
   // (the passkey credential, the TOTP secret) is the caller's job — this
   // library deliberately owns no credential store.
-  setupPasskey()                { return setupPasskey(this.req()); }
+  // `name` is what the patient sees in MyChart's security settings. Omitted,
+  // MyChart names the credential itself ("Passkey 2"), which they cannot tell
+  // from their own passkeys.
+  setupPasskey(name?: string)   { return setupPasskey(this.req(), name); }
   listPasskeys()                { return listPasskeys(this.req()); }
   deletePasskey(rawId: string)  { return deletePasskey(this.req(), rawId); }
+  renamePasskey(rawId: string, newName: string) {
+    return renamePasskey(this.req(), rawId, newName);
+  }
   setupTotp(password: string)   { return setupTotp(this.req(), password); }
   disableTotp(password: string, totpSecret: string) {
     return disableTotp(this.req(), password, totpSecret);
