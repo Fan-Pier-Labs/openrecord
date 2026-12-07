@@ -1,7 +1,7 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
 import { describe, it, expect, beforeAll, afterEach } from 'bun:test';
-import { machineLogin, humanLogin, wireSilentReauthentication } from '../loginModes';
+import { machineLogin, humanLogin, wireSilentReauthentication, silentLogin } from '../loginModes';
 import { MyChartRequest } from '../../core/myChartRequest';
 import { createCredential, type PasskeyCredential } from '../softwareAuthenticator';
 import { setTestTransport } from '../../../http';
@@ -304,3 +304,35 @@ describe('wireSilentReauthentication', () => {
     expect(await request.reauthenticate!()).toBe(true);
   });
 });
+
+// The alias under test is deprecated by design; these are the tests that
+// keep it honest, so the warning it exists to raise is suppressed here only.
+/* eslint-disable @typescript-eslint/no-deprecated */
+describe('silentLogin (deprecated 2.2.x alias)', () => {
+  // Two things are worth pinning: that the alias cannot drift from
+  // machineLogin, and the one outcome a migrating caller will get wrong.
+
+  it('is machineLogin itself, so the two cannot drift apart', () => {
+    expect(silentLogin).toBe(machineLogin);
+  });
+
+  it('reports a 2FA wall as needs_human, not the failed that 2.2.x returned', async () => {
+    // The whole migration hazard in one assertion: 2.2.x answered this case
+    // with `failed` carrying exactly this reason, so a caller branching on
+    // `state === 'failed'` silently stops matching it.
+    const { calls } = fakeMyChart({ passwordLogin: 'need_2fa' });
+    const outcome = await silentLogin({ hostname: HOST, username: 'homer', password: 'donuts123' });
+    expect(outcome).toEqual({ state: 'needs_human', reason: '2FA required and no TOTP secret is stored' });
+    // 2.2.x silentLogin sent a code here that nobody could type in.
+    expect(sentCode(calls)).toBe(false);
+  });
+
+  it('still logs in through the 2.2.x parameter shape', async () => {
+    // StoredLoginParams only added optional fields, so the old call compiles
+    // and behaves unchanged on the happy path.
+    fakeMyChart({ passkeyLogin: 'success' });
+    const outcome = await silentLogin({ hostname: HOST, passkey: testCredential() });
+    expect(outcome.state).toBe('logged_in');
+  });
+});
+/* eslint-enable @typescript-eslint/no-deprecated */

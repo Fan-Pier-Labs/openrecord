@@ -506,6 +506,16 @@ const meds = await getMedications(req);
 | Files | `downloadBillingStatement`, `downloadImagingStudyDirect` |
 | Writes | `addEmergencyContact`, `updateEmergencyContact`, `removeEmergencyContact` |
 
+### Deprecated: `silentLogin`
+
+`silentLogin` (2.2.x) is an alias for `machineLogin` and goes away in 3.0.0. Switching costs
+nothing — the alias is that same function — but two things moved, and neither shows up as a type
+error: a 2FA wall with no stored TOTP secret now arrives as `needs_human` rather than `failed`
+(same `reason` string, so a `failed` branch just stops matching), and `machineLogin` never asks
+MyChart to send a code, which 2.2.x did whenever no TOTP secret was stored. `SilentLoginParams`
+and `SilentLoginOutcome` are deprecated aliases of `StoredLoginParams` and `MachineLoginOutcome`.
+Full table in the [changelog](../CHANGELOG.md).
+
 Two rules carry over from the client:
 
 - **Save the passkey after `myChartPasskeyLogin`.** It advances `credential.signCount` in place

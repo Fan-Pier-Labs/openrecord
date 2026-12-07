@@ -111,6 +111,41 @@ export async function machineLogin(params: StoredLoginParams): Promise<MachineLo
 }
 
 /**
+ * @deprecated Renamed to {@link machineLogin} in 2.3.0. This alias exists so a
+ * consumer pinned below 2.3.0 gets a deprecation warning instead of a build
+ * break; it will be removed in 3.0.0.
+ *
+ * It *is* `machineLogin` — same function, so behaviour can't drift — but the
+ * contract around it moved in two ways a caller has to handle:
+ *
+ * 1. **The outcome union widened.** 2.2.x returned `logged_in | failed` only.
+ *    A 2FA wall with no stored TOTP secret used to arrive as `failed` carrying
+ *    the reason `'2FA required and no TOTP secret is stored'`; it now arrives
+ *    as `needs_human` carrying that same reason. Code branching on
+ *    `state === 'failed'` silently stops matching it. `terms_not_accepted` is
+ *    new too (only when `acceptTerms: false` is passed). Narrowing on
+ *    `state !== 'logged_in'` and reading `.reason` still works for all three.
+ * 2. **It no longer sends a 2FA code.** 2.2.x `silentLogin` asked MyChart to
+ *    text or email a code whenever no TOTP secret was stored — during a
+ *    renewal with nobody present to type it. `machineLogin` never sends one.
+ *
+ * Parameters are unchanged: {@link StoredLoginParams} only adds optional
+ * fields to the old `SilentLoginParams`. See clients/npm-package/CHANGELOG.md
+ * and docs/login-modes.md.
+ */
+export const silentLogin = machineLogin;
+
+/** @deprecated Renamed to {@link StoredLoginParams} in 2.3.0, which only adds optional fields. */
+export type SilentLoginParams = StoredLoginParams;
+
+/**
+ * @deprecated Renamed to {@link MachineLoginOutcome} in 2.3.0. Not a pure
+ * rename — the union gained `needs_human` and `terms_not_accepted`. See
+ * {@link silentLogin}.
+ */
+export type SilentLoginOutcome = MachineLoginOutcome;
+
+/**
  * Log in because a person asked to. May make MyChart text or email a code;
  * on `need_2fa` the caller owns the pending login and must collect the code.
  */

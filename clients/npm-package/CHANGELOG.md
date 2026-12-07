@@ -1,6 +1,34 @@
 # Changelog
 
-## Unreleased — `getMyChartSite(hostname)`: exact host lookup
+## 2.4.0 — `silentLogin` is back, deprecated, forwarding to `machineLogin`
+
+2.3.0 removed `silentLogin` outright in a minor release. That was wrong — a removal needs a major —
+so it is restored here as a deprecated alias and will be removed in 3.0.0. Migrate to
+`machineLogin`: the alias *is* that function, so there is no behaviour to lose by switching.
+
+The parameter shape is unchanged — `StoredLoginParams` only adds optional fields to the old
+`SilentLoginParams` — but the outcome is not a pure rename, and the compiler won't flag either
+difference:
+
+| 2.2.x `silentLogin` | 2.3.0+ `machineLogin` |
+| --- | --- |
+| `{ state: 'failed', reason: '2FA required and no TOTP secret is stored' }` | `{ state: 'needs_human', reason: <the same string> }` — **check your `failed` branch**, it silently stops matching |
+| union was `logged_in \| failed` | adds `needs_human` and `terms_not_accepted` (the latter only when you pass `acceptTerms: false`) |
+| asked MyChart to text or email a code whenever no TOTP secret was stored, including during a renewal with nobody present | never sends a code |
+
+Narrowing on `state !== 'logged_in'` and reading `.reason` still covers every failure state.
+`SilentLoginParams` and `SilentLoginOutcome` are restored as deprecated aliases too. Diagrams:
+[docs/login-modes.md](../../docs/login-modes.md).
+
+## 2.4.0 — a log sink: `setLogSink`, `resetLogSink`, `silenceLogger`
+
+Route or silence everything the library logs. The default logger writes to the console, and some of
+what it writes identifies the patient — the username on a failed sign-in, the masked destination of
+a 2FA code, the patient's name at passkey registration — so a consumer with a logging policy needs
+this to adopt the library at all. `setLogSink(sink)` takes every line instead, `silenceLogger()`
+drops them, `resetLogSink()` restores the console. Merged for 2.3.0 but left out of that release.
+
+## 2.4.0 — `getMyChartSite(hostname)`: exact host lookup
 
 The directory entry for one host, or `null` when it isn't listed — exact, with no ranking, no
 limit and no request. Takes a bare host or a login URL, ignoring case, port, trailing dot and
@@ -11,14 +39,14 @@ A search cannot answer this: it ranks by name and truncates, so search-then-find
 comes back empty — indistinguishable from *not listed* — once more entries than the limit outrank
 the host under its own name.
 
-## Unreleased — `mychart-cli mcp`: OpenRecord's MCP server for any MCP client
+## 2.3.0 — `mychart-cli mcp`: OpenRecord's MCP server for any MCP client
 
 `npx -y mychart-cli mcp` runs the same stdio MCP server as the Claude Desktop extension — every
 capability as a tool, plus in-chat sign-in, 2FA and passkeys — so Claude Code, Cursor, VS Code and
 other MCP clients can use it. Saved accounts are shared with the extension. See
 [docs/mcp.md](docs/mcp.md). Adds `@napi-rs/keyring` (native) as a dependency, for the OS keystore.
 
-## Unreleased — `hospital-info` is a registry capability (breaking for its CLI flags)
+## 2.3.0 — `hospital-info` is a registry capability (breaking for its CLI flags)
 
 `get_hospital_info` is now a `public` capability, so `--action get_hospital_info` works like any
 other and the library has `MyChartClient.getHospitalInfo(hostname, options)`. `--host <h> --action
@@ -30,7 +58,7 @@ hospital-info` still works.
 | `--arg billing=false` | `--arg include_billing=false` |
 | `--local` for `hospital-info` | Nothing: localhost and dotless hosts are read over http, as at login. |
 
-## Unreleased — `silentLogin` split into `machineLogin` and `humanLogin` (breaking)
+## 2.3.0 — `silentLogin` split into `machineLogin` and `humanLogin` (breaking)
 
 | Removed | What to do |
 | --- | --- |

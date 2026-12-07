@@ -51,6 +51,14 @@ export {
   type StoredLoginParams,
   type MachineLoginOutcome,
   type HumanLoginOutcome,
+  // Deprecated 2.2.x names, kept so a consumer below 2.3.0 warns rather than
+  // breaks. Removed in 3.0.0. Re-exporting them is the point, so the
+  // deprecation warning they exist to raise is suppressed here only.
+  /* eslint-disable @typescript-eslint/no-deprecated */
+  silentLogin,
+  type SilentLoginParams,
+  type SilentLoginOutcome,
+  /* eslint-enable @typescript-eslint/no-deprecated */
 } from '../../../scrapers/myChart/auth/loginModes';
 
 export { generateTotpCode, parseTotpUri } from '../../../scrapers/myChart/auth/totp';
