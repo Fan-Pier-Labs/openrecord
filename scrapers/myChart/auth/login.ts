@@ -12,6 +12,8 @@ import { MASKED_EMAIL_RE, MASKED_PHONE_RE } from "./maskedContact";
 import { customPortalFor, completeCustomPortal2fa } from "./customPortals";
 import { createAssertion, type PasskeyCredential } from "./softwareAuthenticator";
 import { logger } from '../../../shared/logger';
+import { CodedError } from '../../../shared/detailedError';
+import type { MyChartErrorCode } from '../../../shared/errorCodes';
 
 
 // MyChart's login route. When a root redirect lands on it, everything in front
@@ -480,6 +482,11 @@ export type TwoFaDeliveryInfo = {
 export type LoginResult = {
   state: 'logged_in' | 'need_2fa' | 'invalid_login' | 'error'
   error?: string
+  /**
+   * Why, as a stable code (`shared/errorCodes.ts`), on every `error` state.
+   * `error` is prose for a person; this is what a caller branches and logs on.
+   */
+  code?: MyChartErrorCode
   mychartRequest: MyChartRequest;
 
   // only set if need2fa is true
@@ -617,7 +624,7 @@ export async function myChartUserPassLogin ({hostname, user, pass, skipSendCode,
   }
 
   if (isBlockedInstance(hostname)) {
-    throw new Error(`${hostname} is not supported. central.mychart.org is a portal aggregator and cannot be scraped directly. Please use the individual hospital MyChart instance instead.`);
+    throw new CodedError('MYCHART_UNSUPPORTED_HOST', `${hostname} is not supported. central.mychart.org is a portal aggregator and cannot be scraped directly. Please use the individual hospital MyChart instance instead.`);
   }
 
   const portal = customPortalFor(hostname);
@@ -637,7 +644,7 @@ export async function myChartUserPassLogin ({hostname, user, pass, skipSendCode,
 
   if (!foundMyChartFirstPathPart) {
     logger.debug('could not determine first path part')
-    return {state: 'error', error: 'could not determine first path part', mychartRequest}
+    return {state: 'error', error: 'could not determine first path part', code: 'MYCHART_MOUNT_NOT_FOUND', mychartRequest}
   }
 
 
@@ -708,7 +715,7 @@ export async function myChartUserPassLogin ({hostname, user, pass, skipSendCode,
     requestVerificationToken = getRequestVerificationTokenFromBody(secondaryAuthPage)
     if (!requestVerificationToken) {
       logger.debug('could not find request verification token on the 2FA page')
-      return {state: 'error', error: 'could not find request verification token', mychartRequest}
+      return {state: 'error', error: 'could not find request verification token', code: 'MYCHART_NO_VERIFICATION_TOKEN', mychartRequest}
     }
 
     const codeSendTimeBefore = Date.now()
@@ -835,6 +842,7 @@ export async function myChartUserPassLogin ({hostname, user, pass, skipSendCode,
     return {
       state: 'error',
       error: 'Failed to accept MyChart Terms & Conditions',
+      code: 'MYCHART_TERMS_NOT_ACCEPTED',
       mychartRequest
     }
   }
@@ -845,6 +853,7 @@ export async function myChartUserPassLogin ({hostname, user, pass, skipSendCode,
   return {
     state: 'error',
     error: 'Login failed: ended up on an unexpected page',
+    code: 'MYCHART_UNEXPECTED_PAGE',
     mychartRequest
   }
 
@@ -857,6 +866,8 @@ export async function myChartUserPassLogin ({hostname, user, pass, skipSendCode,
 export type TwoFaResult = {
   state: 'logged_in' | 'invalid_2fa' | 'error'
   mychartRequest: MyChartRequest
+  /** Why, as a stable code (`shared/errorCodes.ts`), on every `error` state. */
+  code?: MyChartErrorCode
 }
 
 export async function complete2faFlow({mychartRequest, code, twofaCodeArray, isTOTP}: {mychartRequest: MyChartRequest, code?: string, twofaCodeArray?: {code: string; score: number}[], isTOTP?: boolean | undefined}): Promise<TwoFaResult> {
@@ -888,6 +899,7 @@ export async function complete2faFlow({mychartRequest, code, twofaCodeArray, isT
     logger.debug('could not find request verification token on the 2FA page')
     return {
       state: 'error',
+      code: 'MYCHART_NO_VERIFICATION_TOKEN',
       mychartRequest
     }
   }
@@ -928,6 +940,7 @@ export async function complete2faFlow({mychartRequest, code, twofaCodeArray, isT
           logger.debug('Failed to auto-accept Terms & Conditions after 2FA');
           return {
             state: 'error',
+            code: 'MYCHART_TERMS_NOT_ACCEPTED',
             mychartRequest
           };
         }
@@ -958,6 +971,7 @@ export async function complete2faFlow({mychartRequest, code, twofaCodeArray, isT
   logger.debug('i am at some page after 2fa validation call, i dont know what to do!')
   return {
     state: 'error',
+    code: 'MYCHART_UNEXPECTED_PAGE',
     mychartRequest
   };
 
@@ -986,7 +1000,7 @@ export async function myChartPasskeyLogin({hostname, credential, protocol}: {
   }
 
   if (isBlockedInstance(hostname)) {
-    throw new Error(`${hostname} is not supported.`);
+    throw new CodedError('MYCHART_UNSUPPORTED_HOST', `${hostname} is not supported.`);
   }
 
   const hostnameWithoutPort = hostname.split(':')[0]!; // split() always yields a first element
@@ -1000,7 +1014,7 @@ export async function myChartPasskeyLogin({hostname, credential, protocol}: {
 
   const foundMyChartFirstPathPart = await determineFirstPathPart(mychartRequest);
   if (!foundMyChartFirstPathPart) {
-    return { state: 'error', error: 'could not determine first path part', mychartRequest };
+    return { state: 'error', error: 'could not determine first path part', code: 'MYCHART_MOUNT_NOT_FOUND', mychartRequest };
   }
 
   // Get login page + CSRF token
@@ -1009,7 +1023,7 @@ export async function myChartPasskeyLogin({hostname, credential, protocol}: {
   const requestVerificationToken = getRequestVerificationTokenFromBody(loginPageHtml);
 
   if (!requestVerificationToken) {
-    return { state: 'error', error: 'could not find request verification token', mychartRequest };
+    return { state: 'error', error: 'could not find request verification token', code: 'MYCHART_NO_VERIFICATION_TOKEN', mychartRequest };
   }
 
   // Get passkey challenge
@@ -1025,13 +1039,13 @@ export async function myChartPasskeyLogin({hostname, credential, protocol}: {
 
   if (getParamsResp.status !== 200) {
     logger.debug('  GetPasskeyGetParams failed:', getParamsResp.status);
-    return { state: 'error', error: 'Failed to get passkey challenge', mychartRequest };
+    return { state: 'error', error: 'Failed to get passkey challenge', code: 'MYCHART_PASSKEY_CHALLENGE_FAILED', mychartRequest };
   }
 
   const getParamsResult = await getParamsResp.json();
   if (!getParamsResult.Success || !getParamsResult.PasskeyGetParams) {
     logger.debug('  GetPasskeyGetParams unsuccessful. Success:', getParamsResult.Success);
-    return { state: 'error', error: 'Passkey login not available on this instance', mychartRequest };
+    return { state: 'error', error: 'Passkey login not available on this instance', code: 'MYCHART_PASSKEY_UNAVAILABLE', mychartRequest };
   }
 
   const passkeyParams = getParamsResult.PasskeyGetParams;
@@ -1091,7 +1105,7 @@ export async function myChartPasskeyLogin({hostname, credential, protocol}: {
     if (accepted) {
       return { state: 'logged_in', mychartRequest };
     }
-    return { state: 'error', error: 'Failed to accept Terms & Conditions', mychartRequest };
+    return { state: 'error', error: 'Failed to accept Terms & Conditions', code: 'MYCHART_TERMS_NOT_ACCEPTED', mychartRequest };
   }
 
   // Unexpected page — might still need 2FA (shouldn't happen with passkey, but handle gracefully)
@@ -1102,7 +1116,7 @@ export async function myChartPasskeyLogin({hostname, credential, protocol}: {
 
   logger.debug('  Passkey login ended on unexpected page');
   logger.debug('  Response URL:', responseUrl);
-  return { state: 'error', error: 'Passkey login ended on unexpected page', mychartRequest };
+  return { state: 'error', error: 'Passkey login ended on unexpected page', code: 'MYCHART_UNEXPECTED_PAGE', mychartRequest };
 }
 
 export async function areCookiesValid(mychartRequest: MyChartRequest): Promise<boolean> {

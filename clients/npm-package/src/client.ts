@@ -36,6 +36,8 @@ import {
 } from '../../../scrapers/list-all-mycharts/searchDirectory';
 import { wireSilentReauthentication, type StoredLoginParams } from '../../../scrapers/myChart/auth/loginModes';
 import { sessionStore } from '../../../scrapers/myChart/core/sessionStore';
+import { CodedError } from '../../../shared/detailedError';
+import type { MyChartErrorCode } from '../../../shared/errorCodes';
 import type { PasskeyCredential } from '../../../scrapers/myChart/auth/softwareAuthenticator';
 
 import { getMyChartProfile, getEmail } from '../../../scrapers/myChart/chart/profile/profile';
@@ -170,8 +172,9 @@ export interface ConnectArgs extends MyChartClientOptions {
 export type ConnectResult =
   | { state: 'connected'; client: MyChartClient }
   | PendingTwoFa
-  | { state: 'invalid_login'; error?: string | undefined }
-  | { state: 'error'; error?: string | undefined };
+  | { state: 'invalid_login'; error?: string | undefined; code?: MyChartErrorCode | undefined }
+  /** `error` is prose for a person; `code` is the stable cause (`docs/error-codes.md`). */
+  | { state: 'error'; error?: string | undefined; code?: MyChartErrorCode | undefined };
 
 export interface PendingTwoFa {
   state: 'need_2fa';
@@ -303,7 +306,8 @@ export class MyChartClient {
             isTOTP: completeOpts?.isTOTP,
           });
           if (r.state !== 'logged_in') {
-            throw new Error(`2FA failed: state=${r.state}`);
+            const why = r.state === 'invalid_2fa' ? 'MYCHART_INVALID_2FA_CODE' : (r.code ?? 'MYCHART_UNEXPECTED_PAGE');
+            throw new CodedError(why, `2FA failed: state=${r.state}`);
           }
           // Promote: start keepalive + renewal now that we're authenticated.
           if (opts.keepalive !== false) {
@@ -316,7 +320,7 @@ export class MyChartClient {
       };
       return pending;
     }
-    return { state: result.state, error: result.error };
+    return { state: result.state, error: result.error, code: result.code };
   }
 
   // ── Session lifecycle ───────────────────────────────────────────────────
