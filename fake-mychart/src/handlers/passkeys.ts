@@ -71,20 +71,31 @@ export const passkeysPost: ExactRoutes = {
     }
   },
 
-  // `newName`, not `name` — the field real MyChart's own settings page sends
-  // (`requestData:{rawId:e,newName:t}` in `epic.px.client.passkey-management.js`,
-  // identical on 9 instances). It answers with the renamed passkey, which the
-  // page then swaps into its list.
+  // Every branch here was exercised against a real instance (1 account,
+  // November 2025 release, 2026-12-07) — see `scrapers/myChart/auth/README.md`.
+  // The field is `newName`, not `name`, and note that nothing answers non-200:
+  //
+  //   {rawId, newName}, found    200 {success:true, data:<the renamed entry>}
+  //   rawId not on the account   200 {success:true}        — a silent no-op
+  //   newName missing            200 {success:false, errors:['Missing required parameters']}
+  //   newName over 50 chars      200 success, stored truncated to 50
   'api/passkey-management/renamepasskey': async ({ request }) => {
     try {
       const body = await request.json();
       const u = currentUser(request);
+      // Observed for a missing `newName`; a missing `rawId` is the same rule,
+      // and the real message is plural about it.
+      if (!body.rawId || !body.newName) {
+        return json({ success: false, errors: ['Missing required parameters'] });
+      }
       const pk = u?.passkeys.find(p => p.rawId === body.rawId);
-      // An unknown rawId is unobserved on a real instance — the settings page
-      // only renames an entry it just listed. Refusing is the guess that can't
-      // report a rename that did not happen.
-      if (!pk) return json({ success: false, errors: ['No such passkey'] }, 400);
-      pk.name = body.newName || pk.name;
+      // Not an error on a real instance: it reports success and changes
+      // nothing, so a caller cannot tell a rename from a no-op by the envelope.
+      if (!pk) return json({ success: true });
+      // 50 is the real server's own cap, deliberately not imported from the
+      // scraper's PASSKEY_NAME_MAX_LENGTH: this server stands in for MyChart,
+      // so a client-side constant must never be what decides its behaviour.
+      pk.name = String(body.newName).slice(0, 50);
       return json({ success: true, data: pk });
     } catch {
       return json({ success: false }, 400);

@@ -363,7 +363,7 @@ they return (the passkey, the TOTP secret) is up to you.
 | `setupPasskey(name?)` | `PasskeyCredential \| null`. Save it with `serializeCredential`. `name` is what the patient sees in MyChart's security settings — up to `PASSKEY_NAME_MAX_LENGTH` (50) characters; omitted, MyChart names it itself ("Passkey 2") and the patient cannot tell it from their own |
 | `listPasskeys()` | `unknown[] \| null`, the passkeys MyChart reports |
 | `deletePasskey(rawId)` | `boolean` |
-| `renamePasskey(rawId, newName)` | `boolean`. Renames one already registered — registration itself accepts no name, so this is how a name is set |
+| `renamePasskey(rawId, newName)` | `boolean`. Renames one already registered — registration itself accepts no name, so this is how a name is set. `true` only means the request was accepted: MyChart reports success for a `rawId` the account does not have, and truncates past 50 characters |
 | `passkeyRawId(passkey)` | `string \| undefined`, the id `deletePasskey` wants from one `listPasskeys` entry, whichever casing the instance used |
 | `setupTotp(password)` | `{ secret: string \| null, error? }` |
 | `disableTotp(password, totpSecret)` | `boolean` |

@@ -287,23 +287,43 @@ registers under a name — `DEFAULT_PASSKEY_NAME` in
 [`clients/shared/capabilities/registry/accountSecurity.ts`](../../../clients/shared/capabilities/registry/accountSecurity.ts),
 overridable per call (`register_passkey`'s `name` argument, `setupPasskey(req, name)`).
 
-**What the contract is, and how it is known.** The passkey settings page is a React activity, so
-its caller is readable in `scripts/lib/pxbuild/epic.px.client.passkey-management.js`, which most
-instances serve unauthenticated (see [SCRAPING.md](../../SCRAPING.md#finding-the-request-the-web-ui-sends)).
-Read on **9 live instances** (2026-12-07, both captured web builds), all of them identical:
+**What the request contract is, and how it is known.** The passkey settings page is a React
+activity, so its caller is readable in `scripts/lib/pxbuild/epic.px.client.passkey-management.js`,
+which most instances serve unauthenticated (see
+[SCRAPING.md](../../SCRAPING.md#finding-the-request-the-web-ui-sends)). Read on **9 live
+instances** (2026-12-07, both captured web builds), all of them identical:
 
 - `CreatePasskey` is called with `{rawId, attestationData, clientDataJSON, indexForDefaultName}`.
   There is no name, nickname or display-name field anywhere in the registration path.
-- `RenamePasskey` is called with `{rawId, newName}` and answers with the renamed passkey, which
-  the page swaps into its list.
+- `RenamePasskey` is called with `{rawId, newName}`.
 - The page's own rename form requires a name and caps it at **50 characters**
-  (`PASSKEY_NAME_MAX_LENGTH`) with an invalid-character check. That is client-side validation;
-  what the server does with a longer name is **unverified**, so nothing here enforces it.
+  (`PASSKEY_NAME_MAX_LENGTH`) with an invalid-character check.
 - `indexForDefaultName` is where the default comes from: the page computes it by parsing the
   trailing number off every existing passkey's name and adding one, which is what
   `setupPasskey` does with `excludeCredentials.length + 1`.
 
+**What the server actually does**, exercised against **one real account** (November 2025 release,
+2026-12-07). Reading the bundle gives the request; only this gives the answers, and two of them
+are not what the form implies. fake-mychart matches all of it:
+
+| Sent to `RenamePasskey` | Answer |
+| --- | --- |
+| `{rawId, newName}`, rawId on the account | 200 `{success:true, data:{name, rawId, createdOnDevice, creationInstant}}` |
+| a `rawId` the account does not have | 200 `{success:true}` — **a silent no-op**, so `true` is not proof of a rename |
+| `name` in place of `newName` | 200 `{success:false, errors:['Missing required parameters']}` — note 200, not 4xx |
+| a `newName` of 96 characters | 200 success, **stored truncated to 50**; nothing rejects it |
+
+Registering with no name produced `Passkey 8` on an account that already had 7 credentials,
+confirming the `indexForDefaultName` arithmetic end to end. `createdOnDevice` is derived from the
+request's User-Agent, so the patient sees our browser headers there (`Mac - Google Chrome`) —
+the name is the only part of that row this library chooses.
+
 `LoadAuthenticationInfo` is the one endpoint in that family no scraper here calls.
+
+**A live entry carries four fields** — `name`, `rawId`, `createdOnDevice`, `creationInstant`.
+fake-mychart's entries also carry `lastUsedInstant` and `signCount`, which no real instance
+returned; its settings page renders `lastUsedInstant`, so correcting that is a change to the fake's
+own UI and is left to its own PR.
 
 ## Login modes: machine vs human
 

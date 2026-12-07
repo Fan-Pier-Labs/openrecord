@@ -14,6 +14,11 @@ way to set one, so this is a second request after registration, and if it fails 
 still returned with MyChart's default name. Also `renamePasskey(rawId, newName)` and
 `PASSKEY_NAME_MAX_LENGTH`.
 
+Two things to know, both exercised against a real account rather than inferred: the server
+**truncates a name to 50 characters** silently, and it answers `{success:true}` to a `rawId` the
+account does not have — so `renamePasskey` returning `true` is not proof that anything was
+renamed. Read `listPasskeys` back if you need one.
+
 ## Unreleased — `getMyChartSite(hostname)`: exact host lookup
 
 The directory entry for one host, or `null` when it isn't listed — exact, with no ranking, no

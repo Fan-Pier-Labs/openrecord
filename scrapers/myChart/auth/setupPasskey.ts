@@ -31,10 +31,11 @@ function passkeyApiHeaders(csrfToken: string, origin: string): Record<string, st
 }
 
 /**
- * The longest name MyChart's own rename form accepts (its `maxCharacters`
- * validator, identical on all 9 instances whose passkey-management bundle was
- * read). Server-side enforcement is unobserved, so this is not checked here —
- * it is what a caller should size a label against.
+ * The longest name MyChart keeps. Its own rename form stops at this many
+ * characters, and **the server silently truncates to it** — 96 characters sent
+ * to a real instance came back 200 with the first 50 stored. Nothing here
+ * enforces it, deliberately: a caller that ignores it gets what MyChart would
+ * have done anyway, and a label clipped mid-word is the caller's to avoid.
  */
 export const PASSKEY_NAME_MAX_LENGTH = 50;
 
@@ -160,6 +161,10 @@ export async function setupPasskey(
  * MyChart names a new credential itself, from the `indexForDefaultName` that
  * registration sends, and this endpoint is the only way to change it. The id
  * is the `rawId` of a `listPasskeys` entry, as `passkeyRawId` reads it.
+ *
+ * **`true` does not mean anything was renamed.** A `rawId` the account does
+ * not have is answered 200 `{success:true}` by a real instance, changing
+ * nothing — so a caller that needs proof has to read `listPasskeys` back.
  */
 export async function renamePasskey(
   mychartRequest: MyChartRequest,
