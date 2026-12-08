@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — a fake MyChart to test against, in this package
+
+`mychart-cli fake-mychart [--port <n>]` runs the fake MyChart server openrecord's own integration
+tests use (default port 4000), and `resetFakeMyChart(host)` puts it back to its seed state. Start
+one before your test run and point the library at `127.0.0.1:<port>` with `protocol: 'http'`.
+It needs `next`, `react` and `react-dom`, which are optional peer dependencies: install them
+yourself, and nobody else downloads them.
+
 ## Unreleased — a registered passkey is named, so the patient can find it
 
 `setupPasskey(req, name)` takes the name the patient sees in MyChart's own security settings, and

@@ -1,50 +1,10 @@
 {
   "name": "fake-mychart",
   "version": "0.1.0",
-  "description": "A faithful stand-in for an Epic MyChart patient portal. Start it from a test suite and point mychart-cli at it.",
-  "license": "SEE LICENSE IN LICENSE",
-  "author": "Fan Pier Labs",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/Fan-Pier-Labs/openrecord.git",
-    "directory": "fake-mychart"
-  },
-  "homepage": "https://github.com/Fan-Pier-Labs/openrecord/tree/main/fake-mychart",
-  "keywords": [
-    "mychart",
-    "epic",
-    "patient-portal",
-    "test-server",
-    "fake",
-    "fixture",
-    "mychart-cli"
-  ],
-  "engines": {
-    "node": ">=20"
-  },
-  "main": "./dist/launcher.mjs",
-  "types": "./dist/launcher.d.ts",
-  "exports": {
-    ".": {
-      "types": "./dist/launcher.d.ts",
-      "default": "./dist/launcher.mjs"
-    }
-  },
-  "files": [
-    "dist",
-    ".next",
-    "next.config.ts",
-    "src/data/clo-images",
-    "src/data/directory-logos",
-    "src/lib/html/assets",
-    "README.md",
-    "LICENSE"
-  ],
+  "private": true,
   "scripts": {
     "dev": "next dev -p ${PORT:-$((4000 + RANDOM % 1001))}",
     "build": "next build",
-    "build:launcher": "bun build src/launcher.ts --outfile dist/launcher.mjs --target node --format esm && tsc -p tsconfig.launcher.json",
-    "prepack": "cp ../LICENSE LICENSE && next build && rm -rf .next/cache && bun run build:launcher",
     "start": "next start",
     "lint": "next lint",
     "deploy": "cd .. && DOCKER_DEFAULT_PLATFORM=linux/amd64 python3 fake-mychart/node_modules/deploy/main.py --config fake-mychart/deploy.yaml"

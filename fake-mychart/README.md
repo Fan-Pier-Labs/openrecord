@@ -327,56 +327,37 @@ bun run start  # Production mode → http://localhost:4000
 
 ## Using It From Another Project
 
-This package is published to npm, so a project that depends on `mychart-cli` can
-start a real MyChart in its own test suite instead of writing a mock of the parts
-of the library it uses. A mock encodes what its author believes the library does;
+This server ships inside the `mychart-cli` npm package, so a project that depends
+on the library can test against a real MyChart instead of a mock of the parts of
+the library it uses. A mock encodes what its author believes the library does;
 this server encodes what MyChart does.
 
+Start one server before the whole test run and reset it where one test must not
+see another's state:
+
 ```bash
-npm install --save-dev fake-mychart
+npm install --save-dev next react react-dom   # optional peers of mychart-cli; the exact versions are in its package.json
+npx mychart-cli fake-mychart --port 4000 &     # foreground until killed; ready when GET /api/health answers
 ```
 
 ```ts
-import { startFakeMyChart, type FakeMyChartHandle } from 'fake-mychart';
-import { myChartUserPassLogin, complete2faFlow } from 'mychart-cli';
+import { myChartUserPassLogin, resetFakeMyChart } from 'mychart-cli';
 
-let srv: FakeMyChartHandle;
+const host = '127.0.0.1:4000';
+beforeEach(() => resetFakeMyChart(host));       // all state is global to the server
 
-beforeAll(async () => { srv = await startFakeMyChart(); });   // ~0.5s, free port
-afterAll(async () => { await srv.close(); });
-beforeEach(async () => { await srv.reset(); });
-
-it('survives the two-step 2FA handoff', async () => {
-  const pending = await myChartUserPassLogin({
-    hostname: srv.host,          // '127.0.0.1:<port>' — no certificate, so
-    protocol: 'http',            // 'http' is required
-    user: 'marge',
-    pass: 'donuts123',
-  });
-  if (pending.state !== 'need_2fa') throw new Error(`expected 2FA, got ${pending.state}`);
-
-  // The code is minted server-side and delivered out of band, exactly as a real
-  // instance texts it. Read it back from the outbox.
-  const delivered = await srv.outbox('marge');
-  const session = await complete2faFlow({
-    mychartRequest: pending.mychartRequest,
-    code: delivered[0]!.code,
-  });
-  expect(session.state).toBe('logged_in');
+it('logs homer in', async () => {
+  const login = await myChartUserPassLogin({ hostname: host, protocol: 'http', user: 'homer', pass: 'donuts123' });
+  expect(login.state).toBe('logged_in');
 });
 ```
 
-`startFakeMyChart({ port?, logs?, timeoutMs? })` spawns the prebuilt server as a
-child process and resolves once it answers `/api/health`. With no `port` it takes
-a free one, so test files can run in parallel. The handle carries:
-
-| Member | What it does |
-|---|---|
-| `url` / `host` / `port` | `http://127.0.0.1:<port>`, `127.0.0.1:<port>`, the number |
-| `reset()` | `POST /reset` — back to seed state. Call it between tests; all state is global to the server |
-| `mode(knobs)` | `POST /mode` — any test knob in [Deployment Shape and Discovery Modes](#deployment-shape-and-discovery-modes), e.g. `{ mode: 'root' }`, `{ requireTerms: true }`, `{ failingEndpoints: [...] }`. Returns the new mode |
-| `outbox(username)` | Every 2FA code the server has "sent" that user since the last reset |
-| `close()` | Stops the process. Idempotent |
+`protocol: 'http'` is required: there is no certificate. The tarball carries a
+prebuilt Next server (staged into `dist/fake-mychart` by the package's `prepack`)
+and runs it with `next start` as a child process, with its working directory set
+to the staged copy so the fixtures it reads off disk resolve. `next`, `react` and
+`react-dom` are optional peer dependencies so that users of the CLI, the library
+or `mychart-cli mcp` don't download Next.
 
 What you get to test against, and where it is documented here:
 
@@ -385,32 +366,15 @@ What you get to test against, and where it is documented here:
   the proxy/active-patient rules in
   [Proxy (Multi-Patient) Records](#proxy-multi-patient-records). 30+ chart
   categories, listed under [Patient Data](#patient-data-homer-jay-simpson).
-- **`marge` / `donuts123`** — always needs 2FA. Accepts the delivered code from
-  `outbox()`, the fixed `123456`, or a live TOTP code for her seeded secret
-  `JBSWY3DPEHPK3PXP`. See [Credentials](#credentials) and
-  [the outbox](#the-outbox-codes-the-fake-sends).
-- **Unhappy paths** — a wrong password answers `invalid_login`; `mode()` turns on
-  Terms & Conditions, flips the mount shape, fails named endpoints and delays
-  responses.
+- **`marge` / `donuts123`** — always needs 2FA. Accepts the fixed `123456`, the
+  code delivered to [the outbox](#the-outbox-codes-the-fake-sends), or a live
+  TOTP code for her seeded secret `JBSWY3DPEHPK3PXP`. See [Credentials](#credentials).
+- **Unhappy paths** — a wrong password answers `invalid_login`; `POST /mode`
+  turns on Terms & Conditions, flips the mount shape, fails named endpoints and
+  delays responses — see [Deployment Shape and Discovery Modes](#deployment-shape-and-discovery-modes).
 - **Passkeys** — registration, listing, deletion and the signature-counter rule,
   with the caveat in
   [Passkey assertions are not verified](#passkey-assertions-are-not-cryptographically-verified).
-
-Two things the package deliberately does not hide: the server is a separate
-process (so `close()` really disposes of its RAM), and its state is global (so
-`reset()` is not optional). The tarball carries a prebuilt Next server, which is
-why installing it pulls `next` and `react` as dependencies.
-
-**Publishing it.** `npm publish` from this directory is the whole release:
-`prepack` copies the repo's `LICENSE` in, runs `next build`, drops `.next/cache`,
-and builds `dist/launcher.mjs` plus its types — those from `tsconfig.launcher.json`
-rather than `tsconfig.json`, which is Next's: it is `noEmit`, it covers the whole
-app, and the launcher is plain Node glue with no Next types in it. All three of
-those outputs are gitignored
-— the repo keeps one copy of the licence and no build output, and the tarball
-gets its own. The `files` list decides the contents, and
-`tests/fake-mychart-publishable.unit.test.ts` fails the build if a fixture
-directory the server reads at runtime is added without being listed there.
 
 ## Connecting Scrapers
 

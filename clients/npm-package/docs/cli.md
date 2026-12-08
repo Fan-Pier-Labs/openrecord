@@ -73,6 +73,7 @@ mychart-cli --host <hostname> --action <capability>   Run one capability
 mychart-cli --action <public-capability> --arg …      A lookup that needs no account
 mychart-cli --help [--show-all]                       Usage, flags, and the capability listing
 mychart-cli --list-capabilities [--show-all]          Just the capability listing
+mychart-cli fake-mychart [--port <n>]                 A fake MyChart for your own tests (README, "In your own tests")
 ```
 
 `--host` is the portal's bare hostname, such as `mychart.example.org`, with no `https://` and no

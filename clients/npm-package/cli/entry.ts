@@ -5,14 +5,18 @@
 // Usage:
 //   bun run cli mychart [flags]   — MyChart scraper (default if no subcommand)
 //   bun run cli mcp               — the MCP server over stdio
+//   mychart-cli fake-mychart      — the fake MyChart server, for another project's tests
 
 import { runCli } from './cli';
+import { runFakeMyChart } from './fakeMyChart';
 import { runMcp } from './mcp';
 
 const subcommand = process.argv[2];
 
 if (subcommand === 'mcp') {
   runMcp();
+} else if (subcommand === 'fake-mychart') {
+  runFakeMyChart(process.argv.slice(3));
 } else {
   // If the user typed "bun run cli mychart ...", strip "mychart" before runCli parses argv.
   if (subcommand === 'mychart') {

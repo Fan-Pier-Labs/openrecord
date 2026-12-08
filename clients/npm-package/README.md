@@ -125,23 +125,28 @@ mychart-cli --host fake-mychart.fanpierlabs.com --user homer --pass donuts123 --
 
 ### In your own tests
 
-The same server is published as the **[`fake-mychart`](https://www.npmjs.com/package/fake-mychart)**
-package, so your CI can start one of its own instead of mocking this library:
+The same server ships in this package, so your CI can run one instead of mocking
+this library. Start it once before the test run, and reset it between tests:
 
-```ts
-import { startFakeMyChart } from 'fake-mychart';
-import { myChartUserPassLogin } from 'mychart-cli';
-
-const srv = await startFakeMyChart();            // free port, ready in ~0.5s
-const login = await myChartUserPassLogin({
-  hostname: srv.host, protocol: 'http', user: 'homer', pass: 'donuts123',
-});
-// …then srv.reset() between tests, srv.close() when done.
+```bash
+npm install --save-dev next react react-dom   # optional peers, only needed for this
+npx mychart-cli fake-mychart --port 4000 &
 ```
 
-It serves the real response shapes, enforces 2FA, passkey counters and the active
-patient server-side, and has knobs for the unhappy paths. Fixtures, the control
-surface and what it does *not* verify:
+```ts
+import { myChartUserPassLogin, resetFakeMyChart } from 'mychart-cli';
+
+beforeEach(() => resetFakeMyChart('127.0.0.1:4000'));
+
+const login = await myChartUserPassLogin({
+  hostname: '127.0.0.1:4000', protocol: 'http', user: 'homer', pass: 'donuts123',
+});
+```
+
+`homer` has no 2FA and has family members; `marge` always needs 2FA and accepts
+`123456`. It serves the real response shapes, enforces 2FA, passkey counters and
+the active patient server-side, and has knobs for the unhappy paths. Fixtures,
+the control surface and what it does *not* verify:
 **[fake-mychart's README](https://github.com/Fan-Pier-Labs/openrecord/tree/main/fake-mychart#using-it-from-another-project)**.
 
 ## What it can do

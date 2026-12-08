@@ -55,7 +55,7 @@
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
     "test": "bun test --isolate .unit.test.ts .integration.test.ts",
-    "prepublishOnly": "bun run build",
+    "prepack": "bun run build && bun scripts/stageFakeMyChart.ts",
     "check:publish": "publint --strict && attw --pack ."
   },
   "dependencies": {
@@ -73,6 +73,22 @@
   },
   "optionalDependencies": {
     "sharp": "^0.35.5"
+  },
+  "peerDependencies": {
+    "next": "^16.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "peerDependenciesMeta": {
+    "next": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",

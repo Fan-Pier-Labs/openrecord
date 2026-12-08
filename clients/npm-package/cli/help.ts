@@ -31,6 +31,7 @@ export function renderCliHelp(options: CapabilityListOptions = {}): string {
     '    mychart-cli --help [--show-all]                       This text',
     '    mychart-cli --list-capabilities [--show-all]          Just the capability listing',
     '    mychart-cli mcp                                       Run the MCP server over stdio (docs/mcp.md)',
+    '    mychart-cli fake-mychart [--port <n>]                 Run a fake MyChart for your own tests (default port 4000)',
     '',
     '  Signing in:',
     '    --host <hostname>          MyChart hostname, e.g. mychart.example.org',

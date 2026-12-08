@@ -79,10 +79,6 @@
       ]
     },
     "fake-mychart": {
-      // The published entry point. package.json's `main`/`exports` name the
-      // build output, which exists only after `bun run build:launcher`, so point
-      // knip at the source instead — otherwise its exported types read as dead.
-      "entry": ["src/launcher.ts"],
       "ignore": [
         // Page CSS and inline page scripts, read off disk by `lib/html/assets.ts`
         // so Next never rewrites them — see the comment at the top of that file.

@@ -692,3 +692,6 @@ export {
   type ConnectResult,
   type PendingTwoFa,
 } from './client';
+
+// ─── Testing against the fake MyChart (`mychart-cli fake-mychart`) ───────
+export { resetFakeMyChart } from './fakeMyChart';
