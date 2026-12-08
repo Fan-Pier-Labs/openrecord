@@ -91,8 +91,12 @@ export interface RawResponse {
  * detailed message as-is; nothing about it is an empty chart.
  */
 export class MyChartResponseError extends DetailedError {
-  /** Narrower than {@link DetailedError.code}: a thrown response failure is always classified. */
-  declare readonly code: MyChartErrorCode;
+  /**
+   * Narrower than {@link DetailedError.code}: a thrown response failure is
+   * always classified. Assigned, not just declared — see the note on
+   * `CodedError` in `shared/detailedError.ts`.
+   */
+  override readonly code: MyChartErrorCode;
   readonly method: string;
   readonly path: string;
   readonly status: number;
@@ -114,6 +118,7 @@ export class MyChartResponseError extends DetailedError {
     // What the page said only in the detailed message: a MyChart page can carry the patient's name.
     super(lead + rest, lead + (excerpt ? `: "${excerpt}"` : '') + rest, code);
     this.name = 'MyChartResponseError';
+    this.code = code;
     this.method = record.method;
     this.path = record.path;
     this.status = record.status;
