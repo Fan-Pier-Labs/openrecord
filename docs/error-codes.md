@@ -138,6 +138,15 @@ the message, where a consumer shows it and does not branch on it.
 | `MYCHART_DOCUMENT_NOT_RELEASED` | Listed, but MyChart serves no file for it | Not usefully |
 | `MYCHART_DOWNLOAD_FAILED` | The download answered with an empty body or a web page | Yes |
 
+### EHI export and record releases
+
+| Code | Means | Retry? |
+| --- | --- | --- |
+| `MYCHART_NO_SUCH_RELEASE` | The record holds no release under that `releaseId` | Never |
+| `MYCHART_RELEASE_NOT_READY` | Held, but no file yet — being prepared, expired, revoked or failed | Only while it is being prepared |
+| `MYCHART_EHI_EXPORT_UNAVAILABLE` | This instance offers no EHI export, or none under that template id | Never |
+| `MYCHART_EHI_EXPORT_EXISTS` | A request is already on file, so a second was not submitted | Never |
+
 ### Before login
 
 | Code | Means | Retry? |

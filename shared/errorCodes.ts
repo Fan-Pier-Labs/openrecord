@@ -87,6 +87,20 @@ export const MYCHART_ERROR_CODES = [
   /** The download answered, but with an empty body or a web page where the file should be. */
   'MYCHART_DOWNLOAD_FAILED',
 
+  // --- EHI export and record releases --------------------------------------
+  /** No such release on this record. Take the id from a `releaseId` in get_requested_records. */
+  'MYCHART_NO_SUCH_RELEASE',
+  /**
+   * The release is held but MyChart has no file for it yet, or no longer has
+   * one: still being prepared, expired, revoked or failed. `get_requested_records`
+   * says which — an export being built is the one case worth polling.
+   */
+  'MYCHART_RELEASE_NOT_READY',
+  /** This instance offers no EHI export, or none under the template id asked for. Permanent for this host. */
+  'MYCHART_EHI_EXPORT_UNAVAILABLE',
+  /** MyChart already holds an EHI export request for this record, so a second was not submitted. */
+  'MYCHART_EHI_EXPORT_EXISTS',
+
   // --- Before login --------------------------------------------------------
   /** A pre-login endpoint (discovery, open scheduling) did not answer with its data. */
   'MYCHART_PRELOGIN_ENDPOINT_FAILED',

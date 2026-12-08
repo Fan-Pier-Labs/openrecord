@@ -304,6 +304,9 @@ and count limits are checked before anything is sent.
 | `getEducationMaterials()` | `EducationMaterialsStandard` | `get_education_materials` |
 | `getLinkedMyChartAccounts()` | `LinkedAccountsStandard` | `get_linked_accounts` |
 | `getEhiExportTemplates()` | `EhiExportStandard` | `get_ehi_export` |
+| `requestEhiExport(params?)` | `EhiExportRequestResult` | `request_ehi_export` |
+| `getRequestedRecords()` | `RequestedRecordsStandard` | `get_requested_records` |
+| `downloadRequestedRecord(releaseId)` | `RequestedRecordFile` | `download_requested_record` |
 
 **Emergency contacts**
 
