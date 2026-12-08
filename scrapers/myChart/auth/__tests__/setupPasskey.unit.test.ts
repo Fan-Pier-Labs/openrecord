@@ -14,6 +14,7 @@ import { describe, it, expect, afterAll, beforeAll } from 'bun:test'
 import { setupPasskey, listPasskeys, deletePasskey, renamePasskey, passkeyRawId } from '../setupPasskey'
 import { createAssertion, type MyChartCreationOptions } from '../softwareAuthenticator'
 import { silenceLogger, resetLogSink } from '../../../../shared/logger'
+import { myChartErrorCode } from '../../../../shared/errorCodes'
 import {
   createMockRequest,
   jsonResponse,
@@ -98,7 +99,7 @@ describe('setupPasskey — successful registration', () => {
     }>()
     // The credential handed back to the caller must be the same one the server
     // was told about, or every later login signs with the wrong key.
-    expect(submitted.rawId).toBe(credential!.credentialId)
+    expect(submitted.rawId).toBe(credential.credentialId)
     expect(submitted.attestationData.length).toBeGreaterThan(0)
     expect(submitted.clientDataJSON.length).toBeGreaterThan(0)
   })
@@ -112,19 +113,19 @@ describe('setupPasskey — successful registration', () => {
     expect(credential).not.toBeNull()
 
     const assertion = createAssertion(
-      credential!,
+      credential,
       Buffer.from('login-challenge').toString('base64'),
       ORIGIN,
     )
-    expect(assertion.rawId).toBe(credential!.credentialId)
+    expect(assertion.rawId).toBe(credential.credentialId)
     expect(assertion.authenticatorAssertion.signature.length).toBeGreaterThan(0)
-    expect(credential!.signCount).toBe(1)
+    expect(credential.signCount).toBe(1)
   })
 
   it('derives the relying-party id from the origin when the server sends an empty rp.id', async () => {
     const { req } = createMockRequest(happyRoutes(), { hostname: HOSTNAME })
     const credential = await setupPasskey(req)
-    expect(credential!.rpId).toBe(HOSTNAME)
+    expect(credential.rpId).toBe(HOSTNAME)
   })
 
   it('honours an explicit rp.id when the server sends one', async () => {
@@ -136,7 +137,7 @@ describe('setupPasskey — successful registration', () => {
       { hostname: HOSTNAME },
     )
     const credential = await setupPasskey(req)
-    expect(credential!.rpId).toBe('example.org')
+    expect(credential.rpId).toBe('example.org')
   })
 
   it('names the new passkey one past the existing ones', async () => {
@@ -266,7 +267,7 @@ describe('setupPasskey — naming the credential', () => {
     const credential = await setupPasskey(req, 'OpenRecord')
 
     expect(callTo('/api/passkey-management/RenamePasskey').json<{ rawId: string }>().rawId)
-      .toBe(credential!.credentialId)
+      .toBe(credential.credentialId)
   })
 
   it('reads a Pascal-cased RawId off the CreatePasskey envelope', async () => {
@@ -342,60 +343,75 @@ describe('renamePasskey', () => {
 // ---------------------------------------------------------------------------
 
 describe('setupPasskey — failure paths', () => {
-  it('returns null without generating a key when there is no CSRF token', async () => {
+  /** The code off a rejected setupPasskey, which must never resolve. */
+  async function codeFrom(promise: Promise<unknown>): Promise<string | null> {
+    try {
+      await promise
+    } catch (err) {
+      return myChartErrorCode(err)
+    }
+    throw new Error('setupPasskey resolved where it should have thrown')
+  }
+
+  it('reports a missing CSRF token as a token failure, not as an unsupported instance', async () => {
+    // The failure behind issue #669: the only one of these seen in the field,
+    // and the one the caller used to describe as an instance that disables
+    // portal passkey registration.
     const { req, calls } = createMockRequest({ ...happyRoutes(), ...noCsrfRoutes }, { hostname: HOSTNAME })
 
-    expect(await setupPasskey(req)).toBeNull()
+    expect(await codeFrom(setupPasskey(req))).toBe('MYCHART_NO_VERIFICATION_TOKEN')
+    // No key is generated and nothing is sent without a token.
     expect(calls.some(c => c.path.includes('passkey-management'))).toBe(false)
   })
 
-  it('returns null when GenerateCreateRequest errors', async () => {
+  it('reports the status when GenerateCreateRequest errors', async () => {
     const { req, callsTo } = createMockRequest(
       happyRoutes({ '/api/passkey-management/GenerateCreateRequest': () => jsonResponse({}, 500) }),
       { hostname: HOSTNAME },
     )
 
-    expect(await setupPasskey(req)).toBeNull()
+    expect(await codeFrom(setupPasskey(req))).toBe('MYCHART_HTTP_ERROR')
     expect(callsTo('/api/passkey-management/CreatePasskey').length).toBe(0)
   })
 
-  it('returns null when the server answers 200 but reports failure', async () => {
-    const { req, callsTo } = createMockRequest(
-      happyRoutes({
-        '/api/passkey-management/GenerateCreateRequest': () =>
-          jsonResponse({ success: false, errors: ['Passkeys are disabled for this account'] }),
-      }),
-      { hostname: HOSTNAME },
-    )
-
-    expect(await setupPasskey(req)).toBeNull()
-    expect(callsTo('/api/passkey-management/CreatePasskey').length).toBe(0)
-  })
-
-  it('returns null when the creation options are missing', async () => {
+  it('carries the status and the endpoint on the error, not what the body said', async () => {
+    // These bodies carry WebAuthn challenges, so nothing from one may reach a log.
     const { req } = createMockRequest(
-      happyRoutes({ '/api/passkey-management/GenerateCreateRequest': () => jsonResponse({ success: true }) }),
-      { hostname: HOSTNAME },
-    )
-    expect(await setupPasskey(req)).toBeNull()
-  })
-
-  it('returns null when the creation options carry no challenge', async () => {
-    // Signing an empty challenge would produce an assertion the server can
-    // never match, so this has to fail rather than register a dud.
-    const { req, callsTo } = createMockRequest(
       happyRoutes({
         '/api/passkey-management/GenerateCreateRequest': () =>
-          jsonResponse({ success: true, data: { ...creationOptions(), challenge: '' } }),
+          jsonResponse({ secretish: 'challenge-material' }, 503),
       }),
       { hostname: HOSTNAME },
     )
 
-    expect(await setupPasskey(req)).toBeNull()
-    expect(callsTo('/api/passkey-management/CreatePasskey').length).toBe(0)
+    await expect(setupPasskey(req)).rejects.toMatchObject({
+      status: 503,
+      path: '/api/passkey-management/GenerateCreateRequest',
+    })
+    await expect(setupPasskey(req)).rejects.not.toThrow('challenge-material')
   })
 
-  it('returns null when CreatePasskey errors', async () => {
+  for (const [label, body] of [
+    ['reports failure', { success: false, errors: ['Passkeys are disabled for this account'] }],
+    ['carries no creation options', { success: true }],
+    ['carries no challenge', { success: true, data: { ...creationOptions(), challenge: '' } }],
+  ] as const) {
+    it(`reports a challenge failure when GenerateCreateRequest answers 200 but ${label}`, async () => {
+      // Signing an empty challenge would produce an assertion the server can
+      // never match, so this has to fail rather than register a dud — and
+      // none of these three answers says whether the instance offers
+      // registration at all, so none of them claims it does not.
+      const { req, callsTo } = createMockRequest(
+        happyRoutes({ '/api/passkey-management/GenerateCreateRequest': () => jsonResponse(body) }),
+        { hostname: HOSTNAME },
+      )
+
+      expect(await codeFrom(setupPasskey(req))).toBe('MYCHART_PASSKEY_CHALLENGE_FAILED')
+      expect(callsTo('/api/passkey-management/CreatePasskey').length).toBe(0)
+    })
+  }
+
+  it('reports the status when CreatePasskey errors', async () => {
     const { req } = createMockRequest(
       happyRoutes({
         '/api/passkey-management/CreatePasskey': () =>
@@ -403,7 +419,16 @@ describe('setupPasskey — failure paths', () => {
       }),
       { hostname: HOSTNAME },
     )
-    expect(await setupPasskey(req)).toBeNull()
+    expect(await codeFrom(setupPasskey(req))).toBe('MYCHART_HTTP_ERROR')
+  })
+
+  it('refuses before any request on a host behind its own login portal', async () => {
+    // The one genuine "this host will not do it" case the library can
+    // determine: a MyChart passkey behind an SSO portal would never be used.
+    const { req, calls } = createMockRequest(happyRoutes(), { hostname: 'mychart.stanfordhealthcare.org' })
+
+    expect(await codeFrom(setupPasskey(req))).toBe('MYCHART_CREDENTIAL_SETUP_UNSUPPORTED')
+    expect(calls.length).toBe(0)
   })
 })
 

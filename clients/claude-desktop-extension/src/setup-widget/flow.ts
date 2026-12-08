@@ -356,8 +356,9 @@ export function reducer(state: State, action: Action): State {
     case 'passkeyResult': {
       if (step.kind !== 'passkey') return state;
       if (reply(action.result).registered === true) return accountDone(state, step.instance, step.account, 'registered');
-      // Some instances refuse passkey registration from the portal, and that
-      // is the message they get. Skipping is still available beneath it.
+      // Whatever the library said went wrong — an expired session, a MyChart
+      // that would not issue a challenge — is the message they get. Skipping
+      // is still available beneath it.
       const error = errorText(typeof action.result === 'string' ? action.result : null, 'MyChart did not return a passkey.');
       return { ...state, step: { ...step, error } };
     }

@@ -220,13 +220,13 @@ export async function complete2fa(
 
 /**
  * Register a passkey on an already-logged-in MyChart session and persist it.
- * Returns true on success.
+ * Returns true on success. A MyChart-side failure throws a coded error that
+ * the screen shows — false means only that there is no session to register on.
  */
 export async function registerPasskey(accountId: string): Promise<boolean> {
   const entry = sessions.get(accountId);
   if (entry?.status !== "logged_in") return false;
   const credential = await setupPasskey(entry.request, DEFAULT_PASSKEY_NAME);
-  if (!credential) return false;
   const serialized = serializeCredential(credential);
   await updateMyChartAccount(accountId, { passkeyCredential: serialized });
   entry.account = { ...entry.account, passkeyCredential: serialized };
