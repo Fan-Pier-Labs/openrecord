@@ -46,10 +46,10 @@ function refusal(release: ReleaseStandard, releaseId: string): DetailedError | n
   if (isAvailable(release)) return null;
   const state = release.statusName ?? (release.status === null ? 'an unreported state' : `status ${release.status}`);
   const rest =
-    release.status === '2'
-      ? ' is released but MyChart does not offer it for download, so there is nothing to fetch.'
-      : ` is ${state}, so MyChart is holding no file for it yet. An EHI export takes hours to days to ` +
-        'build; keep polling get_requested_records and download it once its status is Available.';
+    release.isDownloadable === false
+      ? ` is ${state} and MyChart says outright it is not downloadable, so there is nothing to fetch.`
+      : ` is ${state} and MyChart holds no file for it yet: it has no documentId, which is what the ` +
+        'download needs. Keep polling get_requested_records — a release gets one when its package is built.';
   return new DetailedError(
     `Release ${releaseId}${rest}`,
     `${release.packageName || `Release ${releaseId}`}${rest}`,
