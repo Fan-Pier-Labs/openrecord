@@ -403,7 +403,10 @@ why installing it pulls `next` and `react` as dependencies.
 
 **Publishing it.** `npm publish` from this directory is the whole release:
 `prepack` copies the repo's `LICENSE` in, runs `next build`, drops `.next/cache`,
-and builds `dist/launcher.mjs` plus its types. All three of those are gitignored
+and builds `dist/launcher.mjs` plus its types — those from `tsconfig.launcher.json`
+rather than `tsconfig.json`, which is Next's: it is `noEmit`, it covers the whole
+app, and the launcher is plain Node glue with no Next types in it. All three of
+those outputs are gitignored
 — the repo keeps one copy of the licence and no build output, and the tarball
 gets its own. The `files` list decides the contents, and
 `tests/fake-mychart-publishable.unit.test.ts` fails the build if a fixture
