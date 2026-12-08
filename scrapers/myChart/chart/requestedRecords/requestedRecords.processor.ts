@@ -36,9 +36,22 @@ export const RELEASE_STATUS: Readonly<Record<string, string>> = {
   '9': 'Complete',
 };
 
-/** Whether a release in this state has a file to fetch. */
-export function isAvailable(release: Pick<ReleaseStandard, 'status' | 'isDownloadable'>): boolean {
-  return release.isDownloadable === true && release.status === '2';
+/**
+ * Whether a release in this state has a file to fetch.
+ *
+ * **`isDownloadable` is not the test, however much its name suggests it.** On
+ * a real Available release — status `2`, a `documentId`, an expiry a month
+ * out, a package that does download — MyChart sends `isDownloadable: null`.
+ * It is null on an InProgress release too, so it never distinguishes the two
+ * and a gate requiring `=== true` refuses every real package there is.
+ *
+ * What does distinguish them is `documentId`: empty while Epic is building,
+ * set once there is a file. The download URL needs it anyway, so a release
+ * without one cannot even be asked for. `isDownloadable === false` is still
+ * honoured — MyChart saying no outright is different from saying nothing.
+ */
+export function isAvailable(release: Pick<ReleaseStandard, 'documentId' | 'isDownloadable'>): boolean {
+  return release.isDownloadable !== false && (release.documentId ?? '') !== '';
 }
 
 function releaseOf(value: unknown): ReleaseStandard {
