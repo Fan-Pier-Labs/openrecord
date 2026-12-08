@@ -8,7 +8,7 @@ import { getRequestVerificationTokenFromBody } from "../core/util";
 import { sendTelemetryEvent } from "../../../shared/telemetry";
 import { landedOnTermsAndConditions, resolveTermsAndConditions } from "./termsAndConditions";
 import { isBlockedInstance } from "./blockedInstances";
-import { MASKED_EMAIL_RE, MASKED_PHONE_RE } from "./maskedContact";
+import { MASKED_EMAIL_RE, MASKED_PHONE_IN_DOCUMENT_RE, MASKED_PHONE_RE } from "./maskedContact";
 import { customPortalFor, completeCustomPortal2fa } from "./customPortals";
 import { createAssertion, type PasskeyCredential } from "./softwareAuthenticator";
 import { logger } from '../../../shared/logger';
@@ -620,15 +620,16 @@ export function parse2faDeliveryMethods(html: string): {
   });
 
   // Nothing in the DOM: read the whole document as text, which is where a
-  // React page's model JSON sits. Both patterns are specific enough to run over
-  // markup and script alike — a masked address needs a '*' and an '@', a masked
-  // number needs '**' and four trailing digits.
+  // React page's model JSON sits. The number is matched with the document
+  // pattern, not the one used above — inline minified JS is in scope here, and
+  // `**` there is the exponent operator, so `2**1024` otherwise reads as a phone
+  // masked down to its last four digits.
   if (!emailContact) {
     const emailMatch = MASKED_EMAIL_RE.exec(html);
     if (emailMatch) emailContact = emailMatch[0];
   }
   if (!smsContact) {
-    const phoneMatch = MASKED_PHONE_RE.exec(html);
+    const phoneMatch = MASKED_PHONE_IN_DOCUMENT_RE.exec(html);
     if (phoneMatch) smsContact = phoneMatch[0];
   }
 

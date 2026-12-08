@@ -202,6 +202,10 @@ scanning the whole document for a masked address or number — the one place a R
 page's model JSON can be found. Whatever channel the page prints a contact for is a channel
 it offers.
 
+The document scan uses `MASKED_PHONE_IN_DOCUMENT_RE`, not the pattern the DOM pass uses:
+inline minified script is in scope there, and `**` in JavaScript is the exponent operator, so
+`2**1024` otherwise reads as a phone masked to its last four digits.
+
 **When neither read lands**, the flow tries every `SendCode` shape in turn and takes the
 first the instance accepts. That is a fallback and should stay one: trying all of them can
 make an instance send on a channel nobody asked for, so every use fires a

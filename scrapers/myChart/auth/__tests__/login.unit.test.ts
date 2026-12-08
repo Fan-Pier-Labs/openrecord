@@ -209,6 +209,28 @@ describe('parse2faDeliveryMethods', () => {
     expect(result.hasSms).toBe(false)
   })
 
+  // `**` is JavaScript's exponent operator, and the document scan reads inline
+  // script too, so `2**1024` in a minified bundle read as a phone masked down to
+  // its last four digits — and "**1024" is exactly the kind of wrong answer the
+  // delivery read exists to stop giving.
+  it('does not read an exponent in inline script as a masked phone number', () => {
+    const html = `<html><body><div id="react-root"></div>
+      <script>var t=Math.floor(n/2**1024),k=p**4096,q=arr[0]**1234;</script>
+      <button>Email to me</button>
+    </body></html>`
+    const result = parse2faDeliveryMethods(html)
+    expect(result.hasSms).toBe(false)
+    expect(result.smsContact).toBeUndefined()
+    expect(result.hasEmail).toBe(true)
+  })
+
+  it('still finds a masked number in a quoted model value', () => {
+    const html = `<html><body><div id="react-root"></div>
+      <script>window.model = {"maskedPhone":"**1234"};</script>
+    </body></html>`
+    expect(parse2faDeliveryMethods(html).smsContact).toBe('**1234')
+  })
+
   // A run of mask characters that never reaches an '@' or trailing digits used
   // to make the masked-contact patterns backtrack super-linearly — 25s at 800
   // characters, on the login path, off HTML a portal controls. The budget is
