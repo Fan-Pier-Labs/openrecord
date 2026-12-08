@@ -12,7 +12,11 @@ export interface SetupTotpResult {
   secret: string | null;
   /** Prose for the user; reworded whenever it reads badly. Never branch on it. */
   error?: string;
-  /** The stable cause, on every failure. Absent only on success. */
+  /**
+   * The stable cause, on every failure this function detects. Absent only on
+   * success — or when the session was dead, which arrives as a throw instead
+   * (see the note on `setupTotp`).
+   */
   code?: MyChartErrorCode;
 }
 
@@ -49,6 +53,11 @@ function failedWithStatus(label: string, resp: Response, consequence: string): S
  * Returns the TOTP secret if setup succeeds, or a null secret with a `code`
  * saying why — a caller that tells the patient what went wrong must read the
  * code, never the message beside it.
+ *
+ * One cause leaves by the other channel: an expired session that cannot be
+ * renewed arrives as a thrown `SessionExpiredError` from
+ * `makeAuthenticatedRequest`, carrying `MYCHART_SESSION_EXPIRED`. A caller
+ * that only reads the result would miss it, so catch as well as check.
  */
 export async function setupTotp(mychartRequest: MyChartRequest, password: string): Promise<SetupTotpResult> {
   if (!supportsPasskeyAndTotp(mychartRequest.hostname)) throw passkeyAndTotpUnsupported();
