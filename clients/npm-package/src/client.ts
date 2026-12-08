@@ -165,6 +165,12 @@ export interface MyChartClientOptions {
    * Defaults to accepting.
    */
   acceptTerms?: boolean | undefined;
+  /**
+   * Cancels every request this client makes, in flight (composed with the
+   * per-request deadline) and between pages of the long pulls. The abort
+   * reason is what the awaiting call rejects with.
+   */
+  signal?: AbortSignal | undefined;
 }
 
 export interface ConnectArgs extends MyChartClientOptions {
@@ -227,6 +233,7 @@ export class MyChartClient {
 
   private constructor(request: MyChartRequest, opts: MyChartClientOptions) {
     this.request = request;
+    if (opts.signal) request.signal = opts.signal;
     if (opts.keepalive === false) {
       // The shared keepalive would otherwise enroll this session on its first
       // authenticated request; honor the opt-out at the source.
@@ -291,7 +298,7 @@ export class MyChartClient {
    */
   static async fromSerialized(
     json: string,
-    opts?: { keepalive?: boolean | undefined }
+    opts?: { keepalive?: boolean | undefined; signal?: AbortSignal }
   ): Promise<MyChartClient | null> {
     const req = await MyChartRequest.unserialize(json);
     if (!req) return null;
@@ -299,6 +306,7 @@ export class MyChartClient {
       hostname: req.hostname,
       protocol: req.protocol === 'http' ? 'http' : 'https',
       keepalive: opts?.keepalive,
+      signal: opts?.signal,
     });
   }
 

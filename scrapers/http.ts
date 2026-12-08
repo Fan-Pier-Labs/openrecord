@@ -206,6 +206,13 @@ export async function scraperFetch(
   // per hop, the same shape as the permit.
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), 120_000);
+  // A caller's signal (a cancelled pull, a closed laptop) composes with the
+  // deadline: whichever fires first ends the request, with the caller's
+  // reason when it was the caller. The transport only ever sees ours.
+  const callerSignal = init.signal ?? null;
+  const onCallerAbort = () => abort.abort(callerSignal?.reason);
+  if (callerSignal?.aborted) abort.abort(callerSignal.reason);
+  else callerSignal?.addEventListener('abort', onCallerAbort, { once: true });
 
   let response: Response;
   try {
@@ -214,6 +221,7 @@ export async function scraperFetch(
     );
   } finally {
     clearTimeout(timer);
+    callerSignal?.removeEventListener('abort', onCallerAbort);
   }
 
   if (cookieJar) {

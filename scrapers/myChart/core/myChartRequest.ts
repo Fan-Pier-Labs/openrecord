@@ -15,6 +15,8 @@ import { PLATFORM_OWNS_COOKIES, scraperFetch, type Transport } from '../../http'
  */
 export type MyChartRequestOptions = {
   protocol?: string;
+  /** Cancels every request on this session; see the `signal` field. */
+  signal?: AbortSignal;
 };
 
 // Redirect statuses worth following. 303/307/308 are rare on MyChart but do
@@ -112,6 +114,14 @@ export class MyChartRequest {
    */
   restoreProxyContext?: () => Promise<void>;
 
+  /**
+   * The caller's cancellation signal for this session, if any. Composed with
+   * the per-request deadline in `scraperFetch`; long paging loops also poll
+   * it via `checkAborted()` so a cancelled pull stops between pages instead
+   * of finishing the walk and only failing at the next request.
+   */
+  signal?: AbortSignal;
+
   constructor(hostname: string, options?: string | MyChartRequestOptions) {
     // Support old signature: new MyChartRequest(hostname, protocol?)
     const opts: MyChartRequestOptions = typeof options === 'string'
@@ -121,6 +131,16 @@ export class MyChartRequest {
     this.cookieJar = new CookieJar();
     this.hostname = MyChartRequest.normalizeHostname(hostname);
     this.protocol = opts.protocol ?? 'https';
+    if (opts.signal) this.signal = opts.signal;
+  }
+
+  /** Throw the caller's abort reason when the session signal has fired. */
+  checkAborted(): void {
+    if (!this.signal?.aborted) return;
+    // `signal.reason` is undefined on the React Native polyfill this codebase
+    // already accommodates — throwing undefined leaves callers unable to tell
+    // a cancellation from a bug, so fall back to a named AbortError.
+    throw this.signal.reason ?? Object.assign(new Error('Aborted'), { name: 'AbortError' });
   }
 
   /**
@@ -238,10 +258,12 @@ export class MyChartRequest {
     // deadline are all scraperFetch's job; this only says what MyChart is
     // being asked for.
     // A bodyless request omits the key rather than sending `body: undefined`.
+    const signal = config.signal ?? this.signal;
     const finalConfig = {
       method: config.method ?? 'GET',
       redirect: "manual" as const,
       ...(config.body !== undefined ? { body: config.body } : {}),
+      ...(signal ? { signal } : {}),
       headers: config.headers ?? {},
     }
 

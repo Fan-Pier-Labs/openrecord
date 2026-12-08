@@ -59,7 +59,7 @@ You can't `new` a client. Use one of the factories below.
 class MyChartClient {
   static connect(args: ConnectArgs): Promise<ConnectResult>;
   static connectWithPasskey(args: MyChartClientOptions & { credential: PasskeyCredential }): Promise<ConnectResult>;
-  static fromSerialized(json: string, opts?: { keepalive?: boolean }): Promise<MyChartClient | null>;
+  static fromSerialized(json: string, opts?: { keepalive?: boolean; signal?: AbortSignal }): Promise<MyChartClient | null>;
   static totpCode(secret: string): Promise<string>;
 }
 
@@ -69,6 +69,7 @@ interface MyChartClientOptions {
   keepalive?: boolean;            // default true
   autoRenew?: boolean;            // default true — silent re-login on expiry
   acceptTerms?: boolean;          // default true — false refuses MyChart's Terms & Conditions wall
+  signal?: AbortSignal;           // cancels every request and stops long pulls between pages
 }
 
 interface ConnectArgs extends MyChartClientOptions {

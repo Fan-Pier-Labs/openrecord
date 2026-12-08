@@ -455,4 +455,29 @@ describe('request deadline', () => {
 
     expect(calls[0]!.init.signal).not.toBe(calls[1]!.init.signal)
   })
+
+  it('composes a caller signal: already aborted reaches the transport aborted', async () => {
+    const { transport, calls } = recorder()
+    const controller = new AbortController()
+    controller.abort()
+    await scraperFetch('https://mychart.example.org/Home', { signal: controller.signal }, { transport })
+    expect(calls[0]!.init.signal!.aborted).toBe(true)
+  })
+
+  it('composes a caller signal: aborting mid-flight ends the request with the caller reason', async () => {
+    const transport = async (_url: string, init: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        const fail = () => {
+          const reason: unknown = init.signal?.reason
+          const message = typeof reason === 'string' && reason !== '' ? reason : 'aborted'
+          reject(reason instanceof Error ? reason : new Error(message))
+        }
+        if (init.signal?.aborted) fail()
+        else init.signal?.addEventListener('abort', fail)
+      })
+    const controller = new AbortController()
+    const pending = scraperFetch('https://mychart.example.org/Home', { signal: controller.signal }, { transport })
+    controller.abort(new Error('stop pull'))
+    await expect(pending).rejects.toThrow('stop pull')
+  })
 })

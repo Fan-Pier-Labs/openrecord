@@ -104,6 +104,7 @@ export async function fetchPastVisitsRaw(myChartRequest: MyChartRequest): Promis
     const result = await collector.send({ path, method: 'POST', headers: { __requestverificationtoken: token } });
     requireJsonBody(result, '/Visits/VisitsList/LoadPast');
     pagesFetched++;
+    myChartRequest.checkAborted();
 
     const page = rec<VisitsLoadPast>(result.body);
     // A non-container response (a literal null, a login interstitial that

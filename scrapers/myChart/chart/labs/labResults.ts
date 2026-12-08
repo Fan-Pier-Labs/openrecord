@@ -135,6 +135,7 @@ async function collectLabResults(collector: RawCollector): Promise<void> {
       if (!key || seenKeys.has(key)) continue;
       seenKeys.add(key);
 
+      collector.checkAborted();
       const details = rec<TestResultDetails>(await collector.postJson('/api/test-results/GetDetails', token, { orderKey: key, organizationID: '', PageNonce: '' }));
       logger.debug('got detail back:', details.orderName);
 
@@ -186,6 +187,7 @@ export async function fetchImagingResultsRaw(
 
   const labs = labResultsProcessor.standard(collector.toRaw());
   for (const order of labs.orders) {
+    mychartRequest.checkAborted();
     if (!isImagingOrder(order)) continue;
     const fdi = fdiContextForOrder(collector.toRaw(), order);
     if (!fdi) continue;
