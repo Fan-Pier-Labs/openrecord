@@ -7,8 +7,8 @@
  * or PNG instead.
  */
 
-import sharp from "sharp";
 import { writeFileSync } from "fs";
+import { loadSharp } from "./load_sharp";
 import type { Bitmap, Bitmap16 } from "../clo_to_bitmap";
 import { encode16bitPng } from "./png16";
 
@@ -16,6 +16,7 @@ export async function convertBitmap16ToWebp(
   bitmap: Bitmap16,
   outputPath?: string | null,
 ): Promise<Buffer> {
+  const sharp = await loadSharp();
   const png = encode16bitPng(bitmap.pixels, bitmap.width, bitmap.height);
   const buffer = await sharp(png).webp({ lossless: true }).toBuffer();
 
@@ -37,6 +38,7 @@ export async function convertBitmapToWebp(
   bitmap: Bitmap,
   outputPath?: string | null,
 ): Promise<Buffer> {
+  const sharp = await loadSharp();
   const img = sharp(
     Buffer.from(bitmap.pixels.buffer, bitmap.pixels.byteOffset, bitmap.pixels.byteLength),
     { raw: { width: bitmap.width, height: bitmap.height, channels: 1 } },
