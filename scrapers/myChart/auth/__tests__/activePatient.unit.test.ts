@@ -10,7 +10,7 @@
  */
 
 import { describe, it, expect } from 'bun:test';
-import { readActivePatientFromHomeHtml, activePatientFrom } from '../activePatient';
+import { readActivePatientFromHomeHtml } from '../activePatient';
 
 const PRINT_HEADER =
   '<div class="printheader">Name: Homer Jay Simpson | DOB: 05/12/1956 | MRN: 742 | PCP: Dr. Julius Hibbert, MD</div>';
@@ -39,7 +39,6 @@ describe('readActivePatientFromHomeHtml', () => {
       name: 'Homer Jay Simpson',
       dob: '05/12/1956',
       mrn: '742',
-      source: 'login-page',
     });
   });
 
@@ -78,30 +77,6 @@ describe('readActivePatientFromHomeHtml', () => {
       name: null,
       dob: null,
       mrn: null,
-      source: 'login-page',
-    });
-  });
-});
-
-describe('activePatientFrom', () => {
-  it('ignores a record whose selection flag the portal never reported', () => {
-    const records = [
-      { id: 'WP-SELF-1', isSelf: true, isSelected: true, selectionKnown: false },
-      { id: 'WP-BART-1', isSelf: false, isSelected: false, selectionKnown: false },
-    ];
-    expect(activePatientFrom(records, null, 'confirmed').isAccountHolder).toBeNull();
-  });
-
-  it('carries the source through, so a caller can tell a confirmed read from a free one', () => {
-    const records = [{ id: 'WP-SELF-1', isSelf: true, isSelected: true, selectionKnown: true }];
-    const active = activePatientFrom(records, { name: 'Marge Bouvier Simpson', dob: '03/19/1956', mrn: '743', pcp: '' }, 'confirmed');
-    expect(active).toEqual({
-      isAccountHolder: true,
-      recordId: 'WP-SELF-1',
-      name: 'Marge Bouvier Simpson',
-      dob: '03/19/1956',
-      mrn: '743',
-      source: 'confirmed',
     });
   });
 });

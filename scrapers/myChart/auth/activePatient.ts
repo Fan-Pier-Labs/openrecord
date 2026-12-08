@@ -18,7 +18,7 @@
  * whether it may proceed.
  */
 
-import { parseProfileHtml, type ProfileData } from '../chart/profile/profileHtml';
+import { parseProfileHtml } from '../chart/profile/profileHtml';
 import { parseHomeProxyEntries } from '../proxy/homeProxyHtml';
 
 export type ActivePatient = {
@@ -33,8 +33,9 @@ export type ActivePatient = {
    * instances' post-2FA landing page) has nothing to read either.
    *
    * A caller that must not write one person's records against another treats
-   * `null` like `false` and settles it with `verifyActiveProxyTarget`, or asks
-   * for `confirmActivePatient` on the login.
+   * `null` like `false`, and settles it itself if it needs to:
+   * `discoverProxyTargets` reads `/ProxySwitch`, which marks the active record
+   * and the account holder's own.
    */
   isAccountHolder: boolean | null;
   /**
@@ -49,13 +50,6 @@ export type ActivePatient = {
   dob: string | null;
   /** Medical record number from the same header. */
   mrn: string | null;
-  /**
-   * `login-page` — read off the page the login had already fetched, at no
-   * extra cost, including the unverified selector markup. `confirmed` — read
-   * from `/ProxySwitch` (the one surface captured from live instances) and
-   * `/Home`, because the caller asked for `confirmActivePatient`.
-   */
-  source: 'login-page' | 'confirmed';
 };
 
 /**
@@ -70,40 +64,7 @@ export const NO_ACTIVE_PATIENT: ActivePatient = Object.freeze({
   name: null,
   dob: null,
   mrn: null,
-  source: 'login-page',
 });
-
-/** The subset of a patient-selector entry that identifies the active record. */
-type SelectableRecord = {
-  id: string;
-  isSelf: boolean;
-  isSelected: boolean;
-  selectionKnown: boolean;
-};
-
-/**
- * Fold a patient selector's entries and a print header into one identity.
- *
- * Shared by the free read below and by the `confirmActivePatient` path in
- * `loginModes.ts`, which feeds it `ProxyTarget`s from `/ProxySwitch` instead.
- * An entry that does not say whether it is selected contributes nothing: there
- * is no guessing which of several records a session happens to be on.
- */
-export function activePatientFrom(
-  records: readonly SelectableRecord[],
-  profile: ProfileData | null,
-  source: ActivePatient['source'],
-): ActivePatient {
-  const selected = records.find((record) => record.selectionKnown && record.isSelected) ?? null;
-  return {
-    isAccountHolder: selected ? selected.isSelf : null,
-    recordId: selected ? selected.id || null : null,
-    name: profile?.name || null,
-    dob: profile?.dob || null,
-    mrn: profile?.mrn || null,
-    source,
-  };
-}
 
 /**
  * Read the identity out of a page a login already has in hand. Costs nothing.
@@ -112,5 +73,15 @@ export function activePatientFrom(
  * field comes back null, which is the correct answer rather than a failure.
  */
 export function readActivePatientFromHomeHtml(html: string): ActivePatient {
-  return activePatientFrom(parseHomeProxyEntries(html), parseProfileHtml(html), 'login-page');
+  // An entry that does not say whether it is selected contributes nothing:
+  // there is no guessing which of several records a session happens to be on.
+  const selected = parseHomeProxyEntries(html).find((entry) => entry.selectionKnown && entry.isSelected) ?? null;
+  const profile = parseProfileHtml(html);
+  return {
+    isAccountHolder: selected ? selected.isSelf : null,
+    recordId: selected ? selected.id || null : null,
+    name: profile?.name || null,
+    dob: profile?.dob || null,
+    mrn: profile?.mrn || null,
+  };
 }

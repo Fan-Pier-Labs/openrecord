@@ -163,9 +163,9 @@ appeared, so a caller that accepted still knows it happened. More:
 `logged_in` outcome — `isAccountHolder`, the record's id, and the patient's name, DOB and MRN —
 so an unattended pull that must only ever store the account holder's own records can check
 before it writes anything, without a second request. `null` means the portal didn't say, not
-"no proxy access"; `confirmActivePatient: true` spends one more request to settle it, and on the
-one instance probed it is needed — that instance's `/Home` names the records without saying
-which is active.
+"no proxy access"; a caller that needs it settled calls `discoverProxyTargets`, and on the one
+instance probed it has to — that instance's `/Home` names the records without saying which is
+active.
 `MyChartClient.connect*` does not surface it yet. More:
 [login modes](../../../docs/login-modes.md#which-chart-the-session-landed-on).
 

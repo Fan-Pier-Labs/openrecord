@@ -91,21 +91,17 @@ MyChart's active patient is server-side session state, so there was nothing on t
 to consult. The login's own landing page already carries the answer, and we were throwing it away.
 
 Every field is nullable and the nulls are load-bearing: `isAccountHolder: null` means the portal
-did not say which record is active, **not** that there is no proxy access. `source` is
-`'login-page'` for what the login saw for free and `'confirmed'` for a value settled by a request.
-A caller that must not read the wrong family member's chart treats `null` as "don't know" and
-checks, rather than as "it's fine".
-
-`StoredLoginParams.confirmActivePatient: true` spends that check — one request, not two: the
-profile read is skipped when the landing page already carried the print header. It is opt-in
-precisely so the common case stays a single round trip.
+did not say which record is active, **not** that there is no proxy access. A caller that must
+not read the wrong family member's chart treats `null` as "don't know" and checks, rather than as
+"it's fine". The login spends no request beyond itself to fill a null: a caller that needs one
+settled calls `discoverProxyTargets`, whose `/ProxySwitch` JSON marks the active record and the
+account holder's own.
 
 What one real instance actually served, probed rather than inferred: `POST …/Login/DoLogin`
 redirects to `/Home` and the full page comes back, print header included, so `name`, `dob` and
 `mrn` populate for free. But that instance names the accessible records in a script payload with
 **no selection flag and no self flag of any kind** — so `isAccountHolder` and `recordId` came back
-`null`, and `confirmActivePatient` is what settles them there. The `/ProxySwitch` JSON, the one
-surface with explicit `IsSelf` / `IsSelected`, is what the confirm step reads.
+`null`, and a caller there has to call `discoverProxyTargets` to settle them.
 
 Additive for anyone reading an outcome. Breaking only for code that *constructs* a `logged_in`
 outcome — the field is required, not optional, because a caller silently receiving `undefined`
