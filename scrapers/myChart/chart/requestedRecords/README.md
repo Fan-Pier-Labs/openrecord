@@ -24,9 +24,9 @@ see [Not implemented](#not-implemented).
 
 ## Where this contract comes from
 
-**Epic's shipped client, not a capture.** No capture archive holds a
-`GetReleaseRecords` response, and nothing here has been watched answering on a
-real account. What *has* been verified is the client that Epic serves: the
+**Epic's shipped client, plus five signed-in reads.** No capture archive holds
+a `GetReleaseRecords` response. What *has* been verified is the client that Epic
+serves, and then the endpoint itself: the
 activity's React bundle is public at
 `/<mount>/scripts/lib/pxbuild/epic.px.client.requested-records.js`, and
 `bun dev-scripts/probe-roi-surface.ts` reads it from the instance directory.
@@ -44,6 +44,29 @@ than a mount. **All 171 agree** on:
 Three Epic build hashes are represented among them, so this is not one build
 seen 171 times. The one difference found: 5 of those 171 (an older build) post
 `CancelRelease` without `isEhi` — an endpoint nothing here calls.
+
+### Signed in, on five instances
+
+`GetReleaseRecords` has since been called on **five real instances, on real
+accounts, and answered 200 on all five** with exactly the envelope above:
+`pendingReleases`, `currentReleases`, `pastReleases`, `isNotify`,
+`hideDownloadWarning`, and no other key. So the envelope is observed, not
+inferred.
+
+**The records themselves are still unobserved.** All five accounts had never
+requested a release, so every list came back empty: the per-record fields below
+are still the client's names only, which is why each one is optional and read
+through `rec<T>()`. The download has therefore never run against a real package.
+
+The request side is where organizations differ, and the sample is small but
+unanimous in being uneven — of the same five instances, `GetEHIETemplates`
+answered **three** with templates (one offering two of them, split by whether
+certain sensitive data is included), refused **one with a 403** while serving
+the activity's own page 200, and on **one** was intercepted by the web
+application firewall in front of MyChart, which answered 200 with a block page.
+So `MYCHART_EHI_EXPORT_UNAVAILABLE` is a real state a caller meets, and a 403
+here means the organization has the activity but withholds the API — not that
+the request shape is wrong.
 
 So the **field names** are Epic's own, read off the code that consumes them.
 Nothing about the **values** is verified, which is why every field on

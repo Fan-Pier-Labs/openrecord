@@ -63,6 +63,13 @@ an export against a live chart and watching the package arrive. That is not
 something to do speculatively: it asks staff at a hospital for work, it cannot
 be withdrawn from here, and most instances allow one at a time.
 
+**And not every organization will take one.** Signed in on five real instances,
+`GetEHIETemplates` answered three with templates, refused one with a 403 while
+serving the activity's own page 200, and on one was answered by the firewall in
+front of MyChart with a block page. Whoever submits the first real export should
+expect to pick an instance for it rather than any instance working — and a 403
+here is the organization withholding the API, not a wrong request shape.
+
 So `CreateROIRelease`'s answer is read exactly as far as Epic's own client
 reads it. The shipped client does this and nothing more:
 
