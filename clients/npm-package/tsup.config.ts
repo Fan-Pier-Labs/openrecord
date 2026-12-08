@@ -10,6 +10,13 @@ import { copySqliteWasm } from '../shared/copySqliteWasm';
 //    published as the `mychart-cli` bin. entry.ts calls runCli() explicitly —
 //    cli.ts's own `if (import.meta.main)` self-run evaluates to false in a
 //    CJS bundle, so the binary must not rely on it.
+
+// tsup externalizes `dependencies` and `peerDependencies` automatically but not
+// `optionalDependencies`, so `sharp` has to be named: left to the default it
+// gets bundled, which defeats both the lazy load and the native binary's own
+// platform resolution.
+const EXTERNAL = ['sharp'];
+
 export default defineConfig([
   {
     entry: ['src/index.ts'],
@@ -25,6 +32,7 @@ export default defineConfig([
       // `false` when bundled into CJS — that's the whole point.
       options.logOverride = { ...(options.logOverride ?? {}), 'empty-import-meta': 'silent' };
     },
+    external: EXTERNAL,
     noExternal: [/scrapers[\\/]myChart/],
   },
   {
@@ -44,6 +52,7 @@ export default defineConfig([
     // (clients/shared/mcp-server) rides in the same file; its
     // one native dependency, @napi-rs/keyring, stays external as a real
     // dependency in package.json.
+    external: EXTERNAL,
     noExternal: [/scrapers[\\/]myChart/, /cli[\\/]/, /shared[\\/]/, /read-local-passwords/],
     // chmod the output so it's executable as a bin; the sqlite .wasm goes beside it.
     onSuccess: async () => {
