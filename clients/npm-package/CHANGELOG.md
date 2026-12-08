@@ -110,7 +110,6 @@ surface with explicit `IsSelf` / `IsSelected`, is what the confirm step reads.
 Additive for anyone reading an outcome. Breaking only for code that *constructs* a `logged_in`
 outcome — the field is required, not optional, because a caller silently receiving `undefined`
 would read it as "no proxy access" and write the file.
-`MyChartClient.connect*` does not surface this yet.
 
 ## Unreleased — `getMyChartSite(hostname)`: exact host lookup
 
