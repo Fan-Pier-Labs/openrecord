@@ -361,6 +361,15 @@ export class MyChartClient {
     return areCookiesValid(this.request);
   }
 
+  /**
+   * Earliest expiry among the session's dated cookies (ISO), or null when
+   * none are visible. A bound, not a guarantee: the server-side session may
+   * end sooner.
+   */
+  sessionCookieExpiresAt(): string | null {
+    return this.request.sessionCookieExpiresAt();
+  }
+
   /** Stop the keepalive pings and prevent further method calls. Idempotent. */
   close(): void {
     if (this.closed) return;

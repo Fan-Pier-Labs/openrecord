@@ -184,6 +184,7 @@ if (!client || !(await client.isSessionValid())) { /* connect again */ }
 | --- | --- | --- |
 | `client.serialize()` | `Promise<string>` | The session (cookies and host) as JSON. **Treat it like a password** |
 | `client.isSessionValid()` | `Promise<boolean>` | One cheap round-trip to MyChart |
+| `client.sessionCookieExpiresAt()` | `string \| null` | Earliest dated-cookie expiry (ISO) — a bound only; the server session may end sooner |
 | `client.close()` | `void` | Stops keepalive. Any later call throws. Idempotent |
 | `client.request` | `MyChartRequest` | The underlying session, for the [raw scraper functions](#lower-level-raw-scraper-functions) |
 
