@@ -280,11 +280,11 @@ export const TOOL_SPECS: ToolSpec[] = [
     group: 'Documents',
     write: {
       title: 'Request EHI Export',
-      description: 'Asks the health system for a full export of the chart. Staff process it over hours to days, and it cannot be withdrawn.',
+      description: 'Asks the health system for a full export of the chart. This emails the patient that a records request was filed. Staff process it over hours to days, and it cannot be withdrawn.',
       verb: 'Request',
     },
     description:
-      'Ask the health system for an Electronic Health Information export — the whole chart in one package. Takes hours to days; poll get_requested_records for its status.',
+      'Ask the health system for an Electronic Health Information export — the whole chart in one package. Emails the patient that a request was filed. Takes hours to days; poll get_requested_records for its status.',
     args: { template_id: 'optional id from get_ehi_export', comment: 'optional note filed with the request', instance: 'optional' },
   },
   { name: 'get_requested_records', group: 'Documents', description: 'Record releases the health system is preparing or holding — the status poll for request_ehi_export', args: { instance: 'optional' } },

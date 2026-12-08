@@ -165,10 +165,14 @@ export const CARE_CAPABILITIES: readonly CapabilityImpl[] = [
     title: 'Request an EHI export',
     description:
       'Ask this MyChart for an Electronic Health Information export — the whole chart in one package, built by Epic ' +
-      'itself. Pick a template id from get_ehi_export (omit it to take the one Epic\u2019s own form preselects). ' +
-      'This files a real request that staff at the organization process over hours to days and that cannot be ' +
-      'withdrawn from here, and most instances allow only one at a time. MyChart answering is not proof it was ' +
-      'queued: confirm with get_requested_records, where a queued export appears in pendingReleases with type "EHI".',
+      'itself. Pick a template id from get_ehi_export; omit it only where the instance offers exactly one, because ' +
+      'where it offers several they are not interchangeable (one may hold sensitive data another leaves out) and ' +
+      'this refuses rather than choose for you. ' +
+      '**Submitting emails the patient.** MyChart notifies them that a records request was filed on their account, ' +
+      'so do not call this to find out whether it would work — ask them first. It files a real request that staff ' +
+      'at the organization process over hours to days, it cannot be withdrawn from here, and most instances allow ' +
+      'only one at a time. The release this returns is read back out of get_requested_records, so it is proof the ' +
+      'request was filed; MyChart answering the submit on its own is not.',
     kind: 'write',
     group: 'Care',
     lessFrequentlyUsed: true,
