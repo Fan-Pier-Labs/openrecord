@@ -227,7 +227,11 @@ async function withConfirmedActivePatient<T extends { activePatient: ActivePatie
       },
     };
   } catch (error) {
-    // Never fail a good login over this. The free read stands, nulls and all.
+    // Never fail a good login over this. The free read stands, nulls and all —
+    // which is the right answer for a `ProxyDiscoveryFailedError`: discovery
+    // not landing leaves `isAccountHolder` null, "don't know", and a caller
+    // that must not read the wrong chart checks rather than proceeding. The
+    // one thing we must not do here is let a failure read as "no proxy access".
     logger.warn(`Could not confirm which patient ${outcome.mychartRequest.hostname} signed in as: ${(error as Error).message}`);
     return outcome;
   }
