@@ -14,7 +14,6 @@
         "jpeg-js": "^0.4.4",
         "js-base64": "^3.9.6",
         "markdown-table": "^3.1.0",
-        "sharp": "^0.35.5",
         "totp-generator": "^2.0.1",
         "tough-cookie": "^6.1.0",
       },
@@ -26,6 +25,9 @@
         "publint": "^0.3.25",
         "tsup": "^9.0.0",
         "typescript": "^6.0.3",
+      },
+      "optionalDependencies": {
+        "sharp": "^0.35.5",
       },
     },
   },

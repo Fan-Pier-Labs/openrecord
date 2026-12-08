@@ -500,7 +500,7 @@ for (const mode of MOUNT_MODES) {
       // Register a fresh passkey using the password-authenticated session.
       const credential = await setupPasskey(session)
       expect(credential).not.toBeNull()
-      const cred = credential!
+      const cred = credential
       expect(cred.signCount).toBe(0)
 
       // First login advances the server's counter to 1 (assertion sends 0+1).
