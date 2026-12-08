@@ -53,6 +53,9 @@ coverageThreshold = { lines = 0.75, functions = 0.75 }
 #                        from a test, and under a per-file gate a few lines of
 #                        demo code drag an otherwise well-covered module under
 #                        the bar. One folder ignored beats waiving real modules.
+#   clients/npm-package/scripts/
+#                      — release tooling run by `npm publish`, not product code:
+#                        it runs `next build`, which no test should.
 #
 # ── Below the bar, waived for now ────────────────────────────────────────────
 #
@@ -91,6 +94,7 @@ coveragePathIgnorePatterns = [
   "**/__tests__/**",
   "**/dist/**",
   "dev-scripts/**",
+  "clients/npm-package/scripts/**",
 
   "clients/shared/mcp-server/imaging/**",
   "clients/shared/mcp-server/tools.ts",

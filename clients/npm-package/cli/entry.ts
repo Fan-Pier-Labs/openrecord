@@ -16,7 +16,7 @@ const subcommand = process.argv[2];
 if (subcommand === 'mcp') {
   runMcp();
 } else if (subcommand === 'fake-mychart') {
-  runFakeMyChart(process.argv.slice(3));
+  void runFakeMyChart(process.argv.slice(3)).then((code) => process.exit(code));
 } else {
   // If the user typed "bun run cli mychart ...", strip "mychart" before runCli parses argv.
   if (subcommand === 'mychart') {

@@ -27,38 +27,38 @@ export function parseFakeMyChartPort(args: string[]): number {
   return port;
 }
 
-function fail(message: string): never {
-  console.error(`mychart-cli fake-mychart: ${message}`);
-  process.exit(1);
-}
-
-export function runFakeMyChart(args: string[]): void {
-  let port: number;
-  try {
-    port = parseFakeMyChartPort(args);
-  } catch (err) {
-    fail((err as Error).message);
+/** The `next` binary that will serve the staged build in `serverDir`. */
+export function locateFakeMyChart(serverDir: string): string {
+  if (!existsSync(join(serverDir, '.next', 'BUILD_ID'))) {
+    throw new Error('only the published mychart-cli package carries the fake MyChart. In an openrecord checkout run `bun run fake-mychart`.');
   }
-
-  if (!existsSync(join(SERVER_DIR, '.next', 'BUILD_ID'))) {
-    fail('only the published mychart-cli package carries the fake MyChart. In an openrecord checkout run `bun run fake-mychart`.');
-  }
-
   // next, react and react-dom are optional peer dependencies: everyone who
   // installs mychart-cli for the CLI, the library or `mcp` would otherwise pay
   // ~300MB for a server only test suites run.
-  let nextBin: string;
   try {
-    nextBin = createRequire(join(SERVER_DIR, 'noop.js')).resolve('next/dist/bin/next');
+    return createRequire(join(serverDir, 'noop.js')).resolve('next/dist/bin/next');
   } catch {
     const install = Object.entries(peerDependencies).map(([name, range]) => `${name}@${range}`).join(' ');
-    fail(`the fake MyChart needs Next.js beside mychart-cli. Install it with: npm install --save-dev ${install}`);
+    throw new Error(`the fake MyChart needs Next.js beside mychart-cli. Install it with: npm install --save-dev ${install}`);
+  }
+}
+
+/** Resolves with the exit code the CLI should end with. */
+export async function runFakeMyChart(args: string[], serverDir = SERVER_DIR): Promise<number> {
+  let port: number;
+  let nextBin: string;
+  try {
+    port = parseFakeMyChartPort(args);
+    nextBin = locateFakeMyChart(serverDir);
+  } catch (err) {
+    console.error(`mychart-cli fake-mychart: ${(err as Error).message}`);
+    return 1;
   }
 
   console.error(
     `Starting fake MyChart on http://127.0.0.1:${port} — pass hostname '127.0.0.1:${port}' with protocol 'http'.\n` +
-      "  homer / donuts123   no 2FA, has family members to switch to\n" +
-      "  marge / donuts123   2FA on; the code 123456 is always accepted\n" +
+      '  homer / donuts123   no 2FA, has family members to switch to\n' +
+      '  marge / donuts123   2FA on; the code 123456 is always accepted\n' +
       `  resetFakeMyChart('127.0.0.1:${port}') puts every account back to its seed state.`,
   );
 
@@ -66,12 +66,18 @@ export function runFakeMyChart(args: string[]): void {
   // disk relative to its working directory, and keeps all its state in module
   // globals that must not land in the caller's process.
   const child = spawn(process.execPath, [nextBin, 'start', '--hostname', '127.0.0.1', '--port', String(port)], {
-    cwd: SERVER_DIR,
+    cwd: serverDir,
     env: { ...process.env, NODE_ENV: 'production' },
     stdio: 'inherit',
   });
-  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-    process.on(signal, () => child.kill(signal));
-  }
-  child.on('exit', (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
+  const forward = (signal: NodeJS.Signals) => child.kill(signal);
+  process.on('SIGINT', forward);
+  process.on('SIGTERM', forward);
+  return new Promise((resolve) => {
+    child.on('exit', (code, signal) => {
+      process.off('SIGINT', forward);
+      process.off('SIGTERM', forward);
+      resolve(code ?? (signal ? 1 : 0));
+    });
+  });
 }
