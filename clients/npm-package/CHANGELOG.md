@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — `RawResponse` and `RawRequestRecord` are exported, and the envelope is a contract
+
+The types the `fetch…Raw` family returns are now exported, so code that stores or post-processes an
+envelope can name them instead of redeclaring the shape.
+
+With that, the record's shape is a documented contract: **it holds the request and the response
+payload, and nothing else — no transport credentials, and no request or response headers.** An
+envelope written to long-term storage will not start carrying `Cookie` or `set-cookie` on a version
+bump. Every future addition is payload of the same kind and gets a line here. If headers are ever
+wanted for debugging they go behind an explicit opt-in on the call, so the default stays safe.
+
 ## Unreleased — imaging downloads survive a missing `sharp`
 
 `sharp` became optional in the previous release, which left `download_imaging_study` failing
