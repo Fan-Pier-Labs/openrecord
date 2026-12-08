@@ -36,6 +36,17 @@ patient can persist **across processes**.
   every organization and meaningless outside the session that produced them. Confirmed on
   three instances ([#206](https://github.com/Fan-Pier-Labs/openrecord/pull/206), reviving
   [#194](https://github.com/Fan-Pier-Labs/openrecord/pull/194) by @rossenp).
+- **An empty discovery is a fact, not a shrug.** `discoverProxyTargets` returns `[]` only when a
+  surface answered and there is no other chart to reach; when none answered it throws
+  `ProxyDiscoveryFailedError`. The two call for opposite decisions, and while both were `[]` the
+  natural caller check (`targets.some(t => t.isSelected && !t.isSelf)`) read a failure as "not on a
+  family member's record" and carried on
+  ([#646](https://github.com/Fan-Pier-Labs/openrecord/issues/646)). A `/Home` page that comes back
+  healthy with no selector markup at all still answers `[]` — that is what a single-patient account
+  on an instance that does not serve `/ProxySwitch` looks like — but selector markup yielding no
+  record is a failed parse and answers nothing. Response-level failures are classified by
+  `describeResponseFailure` ([`../core/rawResponse.ts`](../core/rawResponse.ts)), which is what
+  catches Epic's 200-HTML error page.
 - **`isSelected: false` means nothing on its own.** The `/Home` script-block discovery
   surface carries no selection flag at all, so targets recovered from it report
   `selectionKnown: false`. A consumer must check `selectionKnown` before reading
