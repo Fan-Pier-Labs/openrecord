@@ -227,7 +227,7 @@ description.
 
 | Capability | What it does | Arguments | `MyChartClient` method |
 | --- | --- | --- | --- |
-| `register_passkey`<br>**account settings** · _less used_ | Register a passkey on this MyChart account so future logins skip the password and the 2FA prompt. | — | `setupPasskey()` |
+| `register_passkey`<br>**account settings** · _less used_ | Register a passkey on this MyChart account so future logins skip the password and the 2FA prompt. It is listed in MyChart's security settings as "OpenRecord" unless a name is given. | `name` _(optional)_ | `setupPasskey(name)` |
 | `list_passkeys`<br>**account settings** · _less used_ | List the passkeys registered on this MyChart account. | — | `listPasskeys()` |
 | `delete_passkey`<br>**account settings** · _less used_ | Delete a passkey from the MyChart account by rawId, or every registered passkey when no id is given. | `raw_id` _(optional)_ | `deletePasskey(rawId)` |
 | `setup_totp`<br>**account settings** · _less used_ | Turn on authenticator-app (TOTP) two-factor authentication and store the secret locally so future logins can generate their own codes. | — | `setupTotp(password)` |

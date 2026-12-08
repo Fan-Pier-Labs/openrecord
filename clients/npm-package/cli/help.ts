@@ -74,6 +74,7 @@ export function renderCliHelp(options: CapabilityListOptions = {}): string {
     '',
     "  The account's own sign-in settings:",
     '    --set-up-passkey           Register a passkey and save it locally',
+    '                               Named "OpenRecord" in MyChart; --arg name="…" overrides',
     '    --use-passkey              Log in with the saved passkey instead of a password',
     '    --list-passkeys            Passkeys registered on the account',
     '    --delete-passkey           Remove every passkey from the account',
