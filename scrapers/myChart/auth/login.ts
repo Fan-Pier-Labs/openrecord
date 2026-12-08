@@ -507,6 +507,11 @@ type SendCodeShape = { body: string; label: string; method: 'email' | 'sms' };
  * `deliveryMethodEmail=false`. The newer one goes first — an instance that takes
  * both would otherwise be sent the legacy shape and, if it merely ignores the
  * unknown parameter, could text the person twice.
+ *
+ * The order costs a legacy-only instance one refused POST before the shape it
+ * takes. That is the deliberate trade: no ordering is best for both populations,
+ * and a refused POST is cheaper than a second text. Don't flip it back without a
+ * capture showing which population is actually larger.
  */
 const EMAIL_SEND_CODE_SHAPES: readonly SendCodeShape[] = [
   { body: 'deliveryMethodEmail=true&resendCode=false&workflow=1', label: 'email', method: 'email' },

@@ -170,6 +170,9 @@ no MRN or PCP (see [`../chart/profile/`](../chart/profile/)).
   its shapes until one is accepted: `deliveryMethodEmail=true…` for email,
   `deliveryMethodSMS=true…` then the legacy `deliveryMethodEmail=false…` for SMS. An
   instance that doesn't take a shape answers `Success: false` rather than erroring.
+  **No shape is ever posted twice**, and the newer SMS shape goes first on purpose: a
+  legacy-only instance pays one refused POST, which beats an instance that takes both
+  being sent the legacy shape and texting the person twice.
   Which channel is asked for comes from the page — see
   [Two-factor delivery detection](#two-factor-delivery-detection).
 - **`Validate` accepts an email code, an SMS code and a TOTP code identically.** The
