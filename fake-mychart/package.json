@@ -44,7 +44,7 @@
     "dev": "next dev -p ${PORT:-$((4000 + RANDOM % 1001))}",
     "build": "next build",
     "build:launcher": "bun build src/launcher.ts --outfile dist/launcher.mjs --target node --format esm && tsc -p tsconfig.launcher.json",
-    "prepack": "next build && rm -rf .next/cache && bun run build:launcher",
+    "prepack": "cp ../LICENSE LICENSE && next build && rm -rf .next/cache && bun run build:launcher",
     "start": "next start",
     "lint": "next lint",
     "deploy": "cd .. && DOCKER_DEFAULT_PLATFORM=linux/amd64 python3 fake-mychart/node_modules/deploy/main.py --config fake-mychart/deploy.yaml"

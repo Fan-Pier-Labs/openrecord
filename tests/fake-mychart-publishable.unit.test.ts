@@ -27,6 +27,8 @@ const PKG_DIR = join(import.meta.dir, '..', 'fake-mychart')
 const manifest = JSON.parse(readFileSync(join(PKG_DIR, 'package.json'), 'utf8')) as {
   name?: string
   private?: boolean
+  license?: string
+  scripts?: Record<string, string>
   main?: string
   types?: string
   files?: string[]
@@ -97,5 +99,18 @@ describe('fake-mychart is publishable', () => {
     expect(isShipped('dist', manifest.files ?? [])).toBe(true)
     // The source those two are compiled from, by `bun run build:launcher`.
     expect(existsSync(join(PKG_DIR, 'src', 'launcher.ts'))).toBe(true)
+  })
+
+  it('builds everything it ships but does not keep in git', () => {
+    // `.next`, `dist` and `LICENSE` are all gitignored here, so `prepack` is the
+    // only thing that puts them in the tarball. Publishing a source-available
+    // package with no licence text in it is the one of those that can't be
+    // fixed after the fact.
+    const prepack = (manifest.scripts?.prepack ?? '')
+    expect(isShipped('LICENSE', manifest.files ?? [])).toBe(true)
+    expect(prepack).toContain('LICENSE')
+    expect(prepack).toContain('next build')
+    expect(prepack).toContain('build:launcher')
+    expect(manifest.license).toBe('SEE LICENSE IN LICENSE')
   })
 })

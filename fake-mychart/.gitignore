@@ -9,3 +9,7 @@ tsconfig.tsbuildinfo
 
 # Published launcher build (bun run build:launcher)
 dist/
+
+# Copied from the repo root by prepack, so the tarball carries the terms
+# without a second copy living in git.
+/LICENSE

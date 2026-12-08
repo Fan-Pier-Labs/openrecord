@@ -402,11 +402,12 @@ process (so `close()` really disposes of its RAM), and its state is global (so
 why installing it pulls `next` and `react` as dependencies.
 
 **Publishing it.** `npm publish` from this directory is the whole release:
-`prepack` runs `next build`, drops `.next/cache`, and builds `dist/launcher.mjs`
-plus its types. The `files` list is what decides the contents — `.next`, `dist`,
-`next.config.ts` and the three fixture directories read off disk at runtime — and
-`tests/fake-mychart-publishable.unit.test.ts` fails the build if a new one of
-those appears without being listed.
+`prepack` copies the repo's `LICENSE` in, runs `next build`, drops `.next/cache`,
+and builds `dist/launcher.mjs` plus its types. All three of those are gitignored
+— the repo keeps one copy of the licence and no build output, and the tarball
+gets its own. The `files` list decides the contents, and
+`tests/fake-mychart-publishable.unit.test.ts` fails the build if a fixture
+directory the server reads at runtime is added without being listed there.
 
 ## Connecting Scrapers
 
