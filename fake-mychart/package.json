@@ -50,6 +50,7 @@
     "deploy": "cd .. && DOCKER_DEFAULT_PLATFORM=linux/amd64 python3 fake-mychart/node_modules/deploy/main.py --config fake-mychart/deploy.yaml"
   },
   "dependencies": {
+    "cbor-x": "^1.6.9",
     "next": "^16.4.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

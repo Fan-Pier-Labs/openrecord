@@ -20,7 +20,8 @@
  */
 
 import { describe, it, expect } from 'bun:test'
-import { coseKeyFromAttestation, parseSignCount, verifyPasskeyAssertion } from '../webauthn'
+import { encode } from 'cbor-x'
+import { publicKeyJwkFromAttestation, parseSignCount, verifyPasskeyAssertion } from '../webauthn'
 
 const ORIGIN = 'http://localhost:41791'
 const RP_ID = 'localhost'
@@ -68,7 +69,7 @@ function verify(
 ) {
   return verifyPasskeyAssertion({
     assertion: fixture.assertion,
-    coseKeyB64: coseKeyFromAttestation(fixture.attestationData) ?? undefined,
+    publicKeyJwk: publicKeyJwkFromAttestation(fixture.attestationData) ?? undefined,
     expectedOrigin: ORIGIN,
     expectedRpId: RP_ID,
     acceptChallenge: () => true,
@@ -76,28 +77,40 @@ function verify(
   })
 }
 
-describe('coseKeyFromAttestation', () => {
+describe('publicKeyJwkFromAttestation', () => {
   it('lifts the public key out of a browser attestation object', () => {
     // The key is the tail of `authData`, past the 16-byte aaguid and the
     // 32-byte credential id; a wrong offset yields junk CBOR, not a short read.
-    const key = coseKeyFromAttestation(ES256.attestationData)
-    expect(key).toBe('pQECAyYgASFYIPJRraY2B1y9F7aGBX9mY/UsYMFzOFAKA37aj7svvf1JIlgg2l+c5wK8fSBKcSJfbb/iRUc4M8joWGC6CwXTplNJ5IE=')
+    // Pinned as the JWK rather than as the COSE blob it came in as: these are
+    // the curve point the signature is actually checked against, so a decoding
+    // slip shows up as wrong coordinates instead of an opaque base64 mismatch.
+    const jwk = publicKeyJwkFromAttestation(ES256.attestationData)
+    expect(jwk).not.toBeNull()
+    expect(JSON.parse(jwk!)).toEqual({
+      kty: 'EC',
+      crv: 'P-256',
+      x: '8lGtpjYHXL0XtoYFf2Zj9SxgwXM4UAoDftqPuy-9_Uk',
+      y: '2l-c5wK8fSBKcSJfbb_iRUc4M8joWGC6CwXTplNJ5IE',
+    })
   })
 
-  it('lifts an RSA public key, which is 256 bytes of modulus longer', () => {
-    const key = coseKeyFromAttestation(RS256.attestationData)
-    expect(key).not.toBeNull()
-    expect(Buffer.from(key!, 'base64').length).toBeGreaterThan(256)
+  it('lifts an RSA public key, whose modulus is 256 bytes', () => {
+    const jwk = publicKeyJwkFromAttestation(RS256.attestationData)
+    expect(jwk).not.toBeNull()
+    const parsed = JSON.parse(jwk!)
+    expect(parsed.kty).toBe('RSA')
+    expect(parsed.e).toBe('AQAB')
+    expect(Buffer.from(parsed.n, 'base64url').length).toBe(256)
   })
 
   it('returns null for an attestation it cannot read', () => {
-    expect(coseKeyFromAttestation(undefined)).toBeNull()
-    expect(coseKeyFromAttestation('')).toBeNull()
-    expect(coseKeyFromAttestation('bm90IGNib3IgYXQgYWxs')).toBeNull()
+    expect(publicKeyJwkFromAttestation(undefined)).toBeNull()
+    expect(publicKeyJwkFromAttestation('')).toBeNull()
+    expect(publicKeyJwkFromAttestation('bm90IGNib3IgYXQgYWxs')).toBeNull()
     // Valid CBOR, but not an attestation object.
-    expect(coseKeyFromAttestation(Buffer.from([0x01]).toString('base64'))).toBeNull()
+    expect(publicKeyJwkFromAttestation(Buffer.from([0x01]).toString('base64'))).toBeNull()
     // The right shape, but authData is too short to hold a credential.
-    expect(coseKeyFromAttestation(ES256.attestationData.slice(0, 40))).toBeNull()
+    expect(publicKeyJwkFromAttestation(ES256.attestationData.slice(0, 40))).toBeNull()
   })
 })
 
@@ -143,7 +156,7 @@ describe('verifyPasskeyAssertion', () => {
     // Same client data, same authenticator data, wrong key — which is what a
     // stolen-and-resigned assertion looks like.
     expect(verify(ES256, {
-      coseKeyB64: coseKeyFromAttestation(RS256.attestationData) ?? undefined,
+      publicKeyJwk: publicKeyJwkFromAttestation(RS256.attestationData) ?? undefined,
     })).toBe('bad-signature')
   })
 
@@ -186,13 +199,28 @@ describe('verifyPasskeyAssertion', () => {
   it('refuses a credential with no stored public key', () => {
     // A registration whose attestation could not be read leaves one of these:
     // there is nothing to check a signature against, so it can never sign in.
-    expect(verify(ES256, { coseKeyB64: undefined })).toBe('no-public-key')
+    expect(verify(ES256, { publicKeyJwk: undefined })).toBe('no-public-key')
+    // And one that will not load as a key is the same dead end.
+    expect(verify(ES256, { publicKeyJwk: 'not json' })).toBe('no-public-key')
   })
 
-  it('refuses a stored key in an algorithm it does not accept', () => {
-    // Ed25519 (-8) is in no instance's `pubKeyCredParams`, so a key claiming
-    // it was never registered here and nothing should verify against it.
+  it('refuses a registration in an algorithm it does not accept', () => {
+    // Ed25519 (-8) is in no instance's `pubKeyCredParams`, so a credential
+    // claiming it was never registered here. The refusal is at registration
+    // now rather than at login: no JWK is stored, which is the `no-public-key`
+    // dead end above. Only the attestation envelope is built here — the COSE
+    // key inside it is a captured Ed25519 key, not one this file derived.
     const ed25519Cose = Buffer.from('a40101032720062158203b6a27bcceb6a42d62a3a8d02a6f0d73653215771de243a63ac048a18b59da29', 'hex')
-    expect(verify(ES256, { coseKeyB64: ed25519Cose.toString('base64') })).toBe('no-public-key')
+    const credentialId = Buffer.alloc(32, 7)
+    const credIdLen = Buffer.alloc(2)
+    credIdLen.writeUInt16BE(credentialId.length)
+    const attestation = encode(new Map<string, unknown>([
+      ['fmt', 'none'],
+      ['attStmt', new Map()],
+      // rpIdHash | flags | signCount, then aaguid, then the credential.
+      ['authData', Buffer.concat([Buffer.alloc(37), Buffer.alloc(16), credIdLen, credentialId, ed25519Cose])],
+    ]))
+
+    expect(publicKeyJwkFromAttestation(attestation.toString('base64'))).toBeNull()
   })
 })

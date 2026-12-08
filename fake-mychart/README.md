@@ -60,7 +60,7 @@ The authenticator-app setup flow is not stubbed:
 Passkey sign-in is a real WebAuthn ceremony, not a `rawId` lookup.
 
 - `POST /api/passkey-management/CreatePasskey` parses the attestation object it is
-  sent and keeps the credential's **COSE public key** with the stored entry
+  sent and keeps the credential's **public key**, as a JWK, with the stored entry
   (`src/lib/webauthn.ts`). ES256 (`-7`) and RS256 (`-257`) are both accepted,
   which are the two algorithms `GenerateCreateRequest` advertises in
   `pubKeyCredParams` — a credential registered under either one has to be able
@@ -79,6 +79,27 @@ Passkey sign-in is a real WebAuthn ceremony, not a `rawId` lookup.
   over `authenticatorData || SHA-256(clientDataJSON)` verifies against the stored
   public key. So a forged, replayed, tampered or absent signature does not get in,
   and neither does an assertion over a challenge the server never handed out.
+
+#### Why not a WebAuthn library
+
+CBOR decoding is [`cbor-x`](https://www.npmjs.com/package/cbor-x), which the repo
+already depends on — it is the decoder `softwareAuthenticator.unit.test.ts` checks
+the scraper's own CBOR *encoder* against, so the fake reads attestations with the
+same library the scraper is held to.
+
+The ceremony checks themselves are this repo's, deliberately. A server-side
+library such as `@simplewebauthn/server` enforces the spec; this server exists to
+imitate one Epic instance, and the two are not the same thing. Tying what the fake
+accepts to a third party's reading of the spec would mean a library upgrade could
+start refusing assertions a real instance takes — the fidelity rule this server is
+built on, stood on its head. It is also ten transitive
+dependencies (`@peculiar/asn1-*`, `@peculiar/x509`, `reflect-metadata`) into a
+server whose entire runtime is Next, React, `uuid` and now `cbor-x`.
+
+What the spec and Epic genuinely share — the signature over
+`authenticatorData || SHA-256(clientDataJSON)` — is thirty lines of Node `crypto`,
+and it is checked against blobs a browser authenticator produced rather than
+against a second copy of our own assumptions.
 
 **Every refusal answers the same `login failed` page a replayed counter gets.**
 That is deliberate, and it is the one thing here that is not modelled on an

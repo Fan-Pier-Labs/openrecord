@@ -77,7 +77,7 @@ export const authPost: ExactRoutes = {
             const { protocol, host } = publicProtocolAndHost(request);
             const failure = verifyPasskeyAssertion({
               assertion: creds.authenticatorAssertion,
-              coseKeyB64: pk.publicKey ?? undefined,
+              publicKeyJwk: pk.publicKey ?? undefined,
               expectedOrigin: `${protocol}://${host}`,
               // The RP id is the origin's hostname, port excluded: both
               // `GetPasskeyGetParams` and `GenerateCreateRequest` send an

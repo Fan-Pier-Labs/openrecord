@@ -3,7 +3,7 @@
 import crypto from 'crypto';
 import * as homer from '@/data/homer';
 import { state } from '@/lib/state';
-import { coseKeyFromAttestation } from '@/lib/webauthn';
+import { publicKeyJwkFromAttestation } from '@/lib/webauthn';
 import { json } from './respond';
 import { currentUser } from './records';
 import type { ExactRoutes } from './types';
@@ -65,7 +65,7 @@ export const passkeysPost: ExactRoutes = {
         // verified against. An attestation we can't read registers a passkey
         // with no key, which is exactly what a real instance would have —
         // nothing to check a signature with, so no sign-in.
-        publicKey: coseKeyFromAttestation(body.attestationData),
+        publicKey: publicKeyJwkFromAttestation(body.attestationData),
         createdOnDevice: 'Software Authenticator',
         creationInstant: new Date().toISOString(),
         lastUsedInstant: null,
