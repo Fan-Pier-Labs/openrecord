@@ -18,6 +18,7 @@
  */
 import type { MyChartRequest } from '../../../../scrapers/myChart/core/myChartRequest';
 import type { FdiContext } from '../../../../scrapers/myChart/eunity/imagingViewer';
+import type { UnsupportedImagingViewer } from '../../../../scrapers/myChart/eunity/imagingViewerVendor';
 import { convertCloToBitmap, type Bitmap } from '../../../../scrapers/myChart/clo-image-parser/clo_to_bitmap';
 import { convertBitmapToJpgPureJs } from '../../../../scrapers/myChart/clo-image-parser/exporters/to_jpg_purejs';
 import {
@@ -40,6 +41,8 @@ export interface DecodedStudy {
   images: DecodedImage[];
   /** Non-fatal errors from the download/decode pipeline. */
   errors: string[];
+  /** Carried through from the download — see {@link StudyImagePayload.unsupportedViewer}. */
+  unsupportedViewer?: UnsupportedImagingViewer;
 }
 
 export interface StudyJpeg {
@@ -92,6 +95,7 @@ export function decodeStudy(payload: StudyImagePayload): DecodedStudy {
     totalImages: payload.totalImages,
     errors,
     images,
+    ...(payload.unsupportedViewer ? { unsupportedViewer: payload.unsupportedViewer } : {}),
   };
 }
 

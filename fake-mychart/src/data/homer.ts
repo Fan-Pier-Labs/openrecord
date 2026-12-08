@@ -2828,7 +2828,7 @@ export const requestedRecords = {
       releaseId: 'REL-EHI-001',
       documentId: 'DOC-EHI-001',
       packageName: 'EHI Export.zip',
-      title: '',
+      title: null,
       description: 'Complete export of all health information',
       type: 'EHI',
       status: '2',
@@ -2838,7 +2838,9 @@ export const requestedRecords = {
       expireDateAndTime: '02/13/2026 11:59 PM',
       isEncrypted: true,
       password: 'KX7F2QJ9',
-      isDownloadable: true,
+      // Real MyChart reports null here even on a package that downloads; the
+      // documentId above is what says there is a file.
+      isDownloadable: null,
     },
   ],
   pastReleases: [

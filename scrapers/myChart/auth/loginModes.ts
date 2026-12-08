@@ -19,6 +19,23 @@
  *
  * Both share one ladder: saved passkey (with WebAuthn signature-counter
  * retry) → username + password → TOTP-secret 2FA. Only the last rung differs.
+ *
+ * ## Which chart a new session starts on
+ *
+ * **Not guaranteed.** A sign-in is believed to land on the account holder's
+ * own record — it is what fake-mychart models, and `core/sessionRenewal.ts`
+ * assumes it when it re-arms a proxy context after a silent re-login — but
+ * that has never been confirmed against a live proxy-capable instance, and
+ * MyChart's active patient is server-side session state we do not control.
+ *
+ * So neither function asks a caller to take it on trust: a `logged_in`
+ * outcome carries `activePatient`, read for free off the page the login
+ * already fetched. A caller whose rule is "only ever read the account
+ * holder's own chart" checks `isAccountHolder === true` and refuses on
+ * `false` *and* on `null` — null being "the portal didn't say". A caller that
+ * needs a null settled spends the request itself: `discoverProxyTargets`
+ * reads `/ProxySwitch`, which marks both the active record and the account
+ * holder's own.
  */
 
 import type { MyChartRequest } from '../core/myChartRequest';
@@ -26,8 +43,11 @@ import { myChartUserPassLogin, myChartPasskeyLogin, complete2faFlow, type TwoFaD
 import { passkeyLoginWithCounterRetry } from './passkeyLoginRetry';
 import { generateTotpCode } from './totp';
 import type { PasskeyCredential } from './softwareAuthenticator';
+import { NO_ACTIVE_PATIENT, type ActivePatient } from './activePatient';
 import { logger } from '../../../shared/logger';
 import { myChartErrorCode, type MyChartErrorCode } from '../../../shared/errorCodes';
+
+export type { ActivePatient } from './activePatient';
 
 /**
  * Every optional here is `| undefined` on purpose: each client reads these out of
@@ -71,7 +91,17 @@ export type StoredLoginParams = {
 };
 
 export type MachineLoginOutcome =
-  | { state: 'logged_in'; mychartRequest: MyChartRequest; termsPresented?: boolean | undefined }
+  | {
+      state: 'logged_in';
+      mychartRequest: MyChartRequest;
+      /**
+       * Which chart this session is on, as the login page said. Always
+       * present, every field nullable — see {@link ActivePatient} for what
+       * each null means.
+       */
+      activePatient: ActivePatient;
+      termsPresented?: boolean | undefined;
+    }
   /** MyChart wants a 2FA code and nothing stored can answer it. Retrying won't help; a person has to sign in. */
   | { state: 'needs_human'; reason: string; code: MyChartErrorCode }
   /**
@@ -83,7 +113,13 @@ export type MachineLoginOutcome =
   | { state: 'failed'; reason: string; code: MyChartErrorCode };
 
 export type HumanLoginOutcome =
-  | { state: 'logged_in'; mychartRequest: MyChartRequest; termsPresented?: boolean | undefined }
+  | {
+      state: 'logged_in';
+      mychartRequest: MyChartRequest;
+      /** See {@link MachineLoginOutcome}. */
+      activePatient: ActivePatient;
+      termsPresented?: boolean | undefined;
+    }
   /**
    * MyChart sent a code. Keep `mychartRequest` — it is the half-finished
    * login — and pass it with the user's code to `complete2faFlow`.
@@ -99,7 +135,12 @@ export type HumanLoginOutcome =
   | { state: 'terms_not_accepted'; reason: string; code: MyChartErrorCode }
   | { state: 'failed'; reason: string; code: MyChartErrorCode };
 
-/** Log in without a person present. Never sends a 2FA code. */
+/**
+ * Log in without a person present. Never sends a 2FA code.
+ *
+ * On success, `activePatient` says which chart the session landed on. Which
+ * chart that is, is not guaranteed — see the note at the top of this file.
+ */
 export async function machineLogin(params: StoredLoginParams): Promise<MachineLoginOutcome> {
   const outcome = await loginLadder(params, false);
   if (outcome.state === 'need_2fa') {
@@ -114,6 +155,10 @@ export async function machineLogin(params: StoredLoginParams): Promise<MachineLo
 /**
  * Log in because a person asked to. May make MyChart text or email a code;
  * on `need_2fa` the caller owns the pending login and must collect the code.
+ *
+ * On success, `activePatient` says which chart the session landed on. Which
+ * chart that is, is not guaranteed — see the note at the top of this file.
+ * A login finished later with `complete2faFlow` carries the same field.
  */
 export async function humanLogin(params: StoredLoginParams): Promise<HumanLoginOutcome> {
   const outcome = await loginLadder(params, true);
@@ -143,7 +188,12 @@ async function loginLadder(
       );
       if (result.state === 'logged_in') {
         await params.onPasskeyUsed?.(credential);
-        return { state: 'logged_in', mychartRequest: result.mychartRequest, termsPresented: result.termsPresented };
+        return {
+          state: 'logged_in',
+          mychartRequest: result.mychartRequest,
+          activePatient: result.activePatient ?? NO_ACTIVE_PATIENT,
+          termsPresented: result.termsPresented,
+        };
       }
       if (result.state === 'terms_not_accepted') {
         // The passkey worked. Falling back to the password would hit the same
@@ -183,7 +233,12 @@ async function loginLadder(
   });
 
   if (userPass.state === 'logged_in') {
-    return { state: 'logged_in', mychartRequest: userPass.mychartRequest, termsPresented: userPass.termsPresented };
+    return {
+      state: 'logged_in',
+      mychartRequest: userPass.mychartRequest,
+      activePatient: userPass.activePatient ?? NO_ACTIVE_PATIENT,
+      termsPresented: userPass.termsPresented,
+    };
   }
 
   if (userPass.state === 'terms_not_accepted') {
@@ -202,7 +257,12 @@ async function loginLadder(
       if (twoFa.state === 'logged_in') {
         // complete2faFlow returns its own request object — that is the one
         // carrying the authenticated cookies.
-        return { state: 'logged_in', mychartRequest: twoFa.mychartRequest, termsPresented: twoFa.termsPresented };
+        return {
+          state: 'logged_in',
+          mychartRequest: twoFa.mychartRequest,
+          activePatient: twoFa.activePatient ?? NO_ACTIVE_PATIENT,
+          termsPresented: twoFa.termsPresented,
+        };
       }
       if (twoFa.state === 'terms_not_accepted') {
         // The code was right; the wall is what stopped us.

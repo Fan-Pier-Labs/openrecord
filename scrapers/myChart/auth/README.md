@@ -7,7 +7,7 @@ enrolling the credentials that make the next login silent.
 | | |
 | --- | --- |
 | **Capabilities** | `register_passkey` · `list_passkeys` · `delete_passkey` · `setup_totp` · `disable_totp` (account-security writes) |
-| **Source** | [`login.ts`](login.ts) · [`loginModes.ts`](loginModes.ts) · [`softwareAuthenticator.ts`](softwareAuthenticator.ts) · [`setupPasskey.ts`](setupPasskey.ts) · [`setupTotp.ts`](setupTotp.ts) · [`totp.ts`](totp.ts) · [`passkeyLoginRetry.ts`](passkeyLoginRetry.ts) · [`termsAndConditions.ts`](termsAndConditions.ts) · [`blockedInstances.ts`](blockedInstances.ts) · [`customPortals.ts`](customPortals.ts) · [`stanford.ts`](stanford.ts) |
+| **Source** | [`login.ts`](login.ts) · [`loginModes.ts`](loginModes.ts) · [`activePatient.ts`](activePatient.ts) · [`softwareAuthenticator.ts`](softwareAuthenticator.ts) · [`setupPasskey.ts`](setupPasskey.ts) · [`setupTotp.ts`](setupTotp.ts) · [`totp.ts`](totp.ts) · [`passkeyLoginRetry.ts`](passkeyLoginRetry.ts) · [`termsAndConditions.ts`](termsAndConditions.ts) · [`blockedInstances.ts`](blockedInstances.ts) · [`customPortals.ts`](customPortals.ts) · [`stanford.ts`](stanford.ts) |
 
 Everything here runs through the **raw** `MyChartRequest.makeRequest`, not
 `makeAuthenticatedRequest` — this is the pre-login world, and it is what makes the session
@@ -166,9 +166,15 @@ no MRN or PCP (see [`../chart/profile/`](../chart/profile/)).
   or `Username`, and which one is read out of the page's own
   `loginpagecontroller.min.js`. `LoginIdentifier` is the default when the script cannot be
   found.
-- **`SendCode` parameter names differ per instance**, so the flow tries the known shapes in
-  order — `deliveryMethodEmail=true…`, `deliveryMethodSMS=true…`, the legacy
-  `deliveryMethodEmail=false…` for SMS — and stops at the first that reports success.
+- **`SendCode` parameter names differ per instance**, so a channel is asked for by trying
+  its shapes until one is accepted: `deliveryMethodEmail=true…` for email,
+  `deliveryMethodSMS=true…` then the legacy `deliveryMethodEmail=false…` for SMS. An
+  instance that doesn't take a shape answers `Success: false` rather than erroring.
+  **No shape is ever posted twice**, and the newer SMS shape goes first on purpose: a
+  legacy-only instance pays one refused POST, which beats an instance that takes both
+  being sent the legacy shape and texting the person twice.
+  Which channel is asked for comes from the page — see
+  [Two-factor delivery detection](#two-factor-delivery-detection).
 - **`Validate` accepts an email code, an SMS code and a TOTP code identically.** The
   6-digit format is the same whatever the delivery method.
 - **"Trust this device"** is sent as `RememberMe=checked`, and stores a cookie that skips
@@ -182,6 +188,72 @@ no MRN or PCP (see [`../chart/profile/`](../chart/profile/)).
   login entry points refuses instead: `resolveTermsAndConditions` returns without making a
   request and the login ends `terms_not_accepted`. Either way the result carries
   `termsPresented: true`. See [docs/login-modes.md](../../../docs/login-modes.md#terms-and-conditions-acceptterms).
+
+## Two-factor delivery detection
+
+Two separate reads, and both have an instance that defeats them.
+
+**Is this the 2FA page?** `secondaryValidationSignal` answers from either of two signals,
+because an instance may carry only one: the page naming its own controller
+(`secondaryvalidationcontroller.min.js` in a script URL, `SecondaryValidationController` in
+the script — hence the case-insensitive match), or the landing URL saying
+`/Authentication/SecondaryValidation`. It returns *which* one fired, and the login log
+prints it, so a report from an instance we have no capture of says something useful.
+
+**Which channel does it offer?** `parse2faDeliveryMethods` reads the buttons
+("Email to me", "Text to my phone") and the masked contact beside them, then falls back to
+scanning the whole document for a masked address or number — the one place a React-rendered
+page's model JSON can be found. Whatever channel the page prints a contact for is a channel
+it offers.
+
+The document scan uses `MASKED_PHONE_IN_DOCUMENT_RE`, not the pattern the DOM pass uses:
+inline minified script is in scope there, and `**` in JavaScript is the exponent operator, so
+`2**1024` otherwise reads as a phone masked to its last four digits.
+
+**When neither read lands**, the flow tries every `SendCode` shape in turn and takes the
+first the instance accepts. That is a fallback and should stay one: trying all of them can
+make an instance send on a channel nobody asked for, so every use fires a
+`scraper_2fa_delivery_undetected` telemetry event with the hostname — that event is the list
+of 2FA pages still needing a capture.
+
+Either way, **the channel the instance accepted is what the caller is told**. If no shape was
+accepted, no code was sent and `twoFaDelivery` is left unset: saying nothing beats sending
+someone to watch a phone that will never buzz.
+
+### The device-check interstitial
+
+`/Authentication/SecondaryValidation` does not always answer with the challenge page. Some
+instances answer with a shell that loads only `devicecheckcontroller.min.js`, whose whole job is:
+
+```js
+// devicecheckcontroller.min.js, verbatim from a live instance
+var deviceId = localStorage.getItem(getDeviceIdKey());
+if (deviceId) $.ajax({type: "POST", url: makeLink("Authentication/SecondaryValidation/DeviceCheck"),
+                      data: {DeviceId: deviceId}, success: onFinalize, error: onFinalize});
+else onFinalize();
+// onFinalize:
+$$WPUtil.TryRedirect(makeLink(backToUri + "?ranDeviceCheck=1"));
+```
+
+That is a remembered-device check, and the redirect at the end of it is where the challenge
+actually lives. It happens in JS, so following HTTP redirects does not get you there.
+`fetchSecondaryValidationPage` makes the hop as a plain GET — we never have a remembered device
+id, which is the branch where MyChart's own controller skips the `DeviceCheck` POST.
+
+Measured on `mychart.tgh.org`, same session, both 200:
+
+| | bytes | `secondaryvalidationcontroller` | `TwoFactorSettings` | masked contact |
+| --- | --- | --- | --- | --- |
+| `/Authentication/SecondaryValidation` | 30,303 | no | no | no |
+| …`?ranDeviceCheck=1` | 114,204 | yes | yes | yes |
+
+Reading the shell as the challenge page is what #670 was: `has_secondaryvalidationcontroller=false`
+and `{"hasEmail":false,"hasSms":false}` because none of it is on the page being read, which left
+brute-forcing `SendCode` as the only way through and made the reported `twoFaDelivery` a guess.
+
+`fake-mychart` does not serve the interstitial yet, so the hop is covered by the scripted-transport
+tests in [`__tests__/loginFlow.unit.test.ts`](__tests__/loginFlow.unit.test.ts) rather than against
+the fake.
 
 ## Custom login portals
 
@@ -359,3 +431,47 @@ has two entry points, split by who asked:
 A code may only be sent by a caller that keeps the pending login and can accept the code. The
 renewal hook (`wireSilentReauthentication`) is always machine mode. Which client path is which:
 [`docs/login-modes.md`](../../../docs/login-modes.md).
+
+### Which chart the session landed on: `activePatient`
+
+A `logged_in` outcome from either entry point carries `activePatient` — `isAccountHolder`,
+`recordId`, and the patient's `name`, `dob` and `mrn`. A caller whose rule is "only ever read
+the account holder's own chart" reads it instead of spending a request on
+`discoverProxyTargets` or `verifyActiveProxyTarget` after every sign-in.
+
+Every field is nullable, and **`null` means "the portal didn't say"** — never "no proxy
+access". `isAccountHolder` is three-valued for the same reason `ProxyTarget.selectionKnown`
+exists: a caller that must not store one person's records against another refuses on `null`
+exactly as it refuses on `false`.
+
+It costs nothing: it is read off the page the login already fetched. When that page is `/Home`
+it carries the print header (`activePatient.ts` reads it with the profile scraper's own
+`parseProfileHtml`) and the patient selector (`../proxy/homeProxyHtml.ts`). A login that ended
+elsewhere — the Terms & Conditions wall, an instance whose post-2FA landing page is not Home —
+yields all nulls.
+
+The login never spends a request to fill a null. A caller that needs one settled calls
+`discoverProxyTargets` itself: `GET /ProxySwitch` is the one patient-list surface captured from
+live instances, and a single-record account answers it with a one-entry list flagged `IsSelf`.
+
+**Whether a new session starts on the account holder is not guaranteed.** It is what
+fake-mychart models and what [`../core/sessionRenewal.ts`](../core/sessionRenewal.ts) assumes
+when it re-arms a proxy context after a re-login, but it has never been confirmed against a
+live proxy-capable instance. That is why the identity is returned rather than documented as a
+promise.
+
+### What one real instance actually served
+
+Probed on one real Epic instance with a passkey (no 2FA code sent), on an account with a
+single record. The host is not named here — it would say whose chart was read. **N = 1
+instance**, and nothing below is evidence about a proxy-capable account.
+
+- **`DoLogin` really does end on the full `/Home` body.** `POST …/Login/DoLogin` answers 302
+  and the chain lands on a 113KB `/Home` — `md_home_index`, print header and all. So the free
+  read returned `name`, `dob` and `mrn`. This was inference before; it is now measured.
+- **`isAccountHolder` still came back `null`** — see [`../proxy/homeProxyHtml.ts`](../proxy/homeProxyHtml.ts)
+  for what that page carries instead of the guessed anchors. On this instance a caller that
+  must know has to call `discoverProxyTargets`.
+- **`/ProxySwitch` answered a single-record account with a one-entry list**, `IsSelf` and
+  `IsSelected` both true, and a 90-character opaque id — confirming on a third instance what
+  `fake-mychart` already models.

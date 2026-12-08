@@ -41,7 +41,11 @@ export {
   SessionExpiredError,
   type AuthenticatedRequestOptions,
 } from '../../../scrapers/myChart/core/makeAuthenticatedRequest';
-export { MyChartResponseError } from '../../../scrapers/myChart/core/rawResponse';
+export {
+  MyChartResponseError,
+  type RawResponse,
+  type RawRequestRecord,
+} from '../../../scrapers/myChart/core/rawResponse';
 export { DetailedError, CodedError, detailedMessage } from '../../../shared/detailedError';
 export {
   MYCHART_ERROR_CODES,
@@ -56,6 +60,7 @@ export {
   type StoredLoginParams,
   type MachineLoginOutcome,
   type HumanLoginOutcome,
+  type ActivePatient,
 } from '../../../scrapers/myChart/auth/loginModes';
 
 export { generateTotpCode, parseTotpUri } from '../../../scrapers/myChart/auth/totp';
@@ -196,6 +201,16 @@ export {
   type DirectDownloadOptions,
   type SeriesInfo,
 } from '../../../scrapers/myChart/eunity/imagingDirectDownload';
+// Which viewer an organization runs, and the terminal "we don't speak it"
+// answer. Branch on `DirectDownloadResult.unsupportedViewer` to fall back to
+// the study's own viewer link instead of retrying.
+export {
+  detectImagingViewerVendor,
+  describeImagingViewerVendor,
+  SUPPORTED_IMAGING_VIEWER_VENDOR,
+  type ImagingViewerVendor,
+  type UnsupportedImagingViewer,
+} from '../../../scrapers/myChart/eunity/imagingViewerVendor';
 
 // ─── CLO image conversion ────────────────────────────────────────────────
 // Two steps, deliberately not one: decode the raw CLO bytes from

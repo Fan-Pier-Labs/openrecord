@@ -1,7 +1,5 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
-import * as cheerio from 'cheerio';
-
 import type { MyChartRequest } from '../core/myChartRequest';
 import { makeAuthenticatedRequest, SessionExpiredError, type AuthenticatedRequestOptions } from '../core/makeAuthenticatedRequest';
 import { describeResponseFailure } from '../core/rawResponse';
@@ -9,6 +7,7 @@ import { getMyChartProfile } from '../chart/profile/profile';
 import { logger } from '../../../shared/logger';
 import { bool, list, rec, text } from '../processors/read';
 import type { ProxySwitch } from './mychart.types';
+import { parseHomeProxyEntries } from './homeProxyHtml';
 import { CodedError, DetailedError } from '../../../shared/detailedError';
 
 export type ProxyTarget = {
@@ -151,65 +150,17 @@ function parseProxyTargetsFromJson(mychartRequest: MyChartRequest, json: ProxySw
 }
 
 function parseProxyTargetsFromHomeHtml(mychartRequest: MyChartRequest, html: string): ProxyTarget[] {
-  const $ = cheerio.load(html);
-  const targets: ProxyTarget[] = [];
-
-  $('.proxySubjectLink').each((_, el) => {
-    const link = $(el);
-    const displayName = link.find('.proxySelectorDropDownNameEllipsis').first().text().trim();
-    const id = (link.attr('data-id') || '').trim();
-    const href = link.attr('href') || '';
-    const isSelected = link.hasClass('currentContext');
-    // Self is NOT "the one without an id" — the account holder's record has a
-    // real id too. What distinguishes it is that its link does not carry the
-    // switch-context query, which is the one thing the confirmed `/ProxySwitch`
-    // payload tells us about link shape: proxies get `mode=proxyswitch&…&eid=`,
-    // self gets a bare page URL.
-    const looksLikeProxySwitch = /mode=proxyswitch|[?&]eid=/i.test(href);
-    const isSelf = href.includes('mode=self')
-      || /access your record/i.test(link.attr('aria-label') || '')
-      || (!!href && !looksLikeProxySwitch);
-
-    if (!displayName) return;
-    targets.push({
-      id,
-      displayName,
-      isSelf,
-      isSelected,
-      // The anchor markup marks the active record with `currentContext`, so the
-      // absence of that class is a real "not selected", not a missing signal.
-      selectionKnown: true,
-      linkUrl: normalizeLinkUrl(mychartRequest, href, id, isSelf),
-      source: 'home-html',
-    });
-  });
-
-  // Last-resort fallback: the React personalization payload. It lists the
-  // records but says nothing about which one is active, hence selectionKnown.
-  const scriptRegex = /EpicPx\.ReactContext\.personalizations\.proxySubjects\.push\((\{[\s\S]*?\})\);/g;
-  let match: RegExpExecArray | null;
-  while ((match = scriptRegex.exec(html)) !== null) {
-    const block = match[1]!; // the regex's one capture group is non-optional
-    const displayName = (/displayName:"([^"]+)"/.exec(block))?.[1] || '';
-    const id = (/\{type:"INTERNAL",value:"([^"]+)"\}/.exec(block))?.[1] || '';
-    if (!displayName) continue;
-    // Prefer an explicit self flag (`isSelf:!0` once minified). Falling back to
-    // "has no id" is a last resort and is known to be wrong wherever the
-    // account holder carries a real id, which is every instance measured so far.
-    const selfFlag = /\bisSelf:\s*(!0|true)/.test(block);
-    const isSelf = selfFlag || !id;
-    targets.push({
-      id,
-      displayName,
-      isSelf,
-      isSelected: false,
-      selectionKnown: false,
-      linkUrl: normalizeLinkUrl(mychartRequest, '', id, isSelf),
-      source: 'home-html',
-    });
-  }
-
-  return dedupeTargets(targets);
+  return dedupeTargets(
+    parseHomeProxyEntries(html).map((entry) => ({
+      id: entry.id,
+      displayName: entry.displayName,
+      isSelf: entry.isSelf,
+      isSelected: entry.isSelected,
+      selectionKnown: entry.selectionKnown,
+      linkUrl: normalizeLinkUrl(mychartRequest, entry.href, entry.id, entry.isSelf),
+      source: 'home-html' as const,
+    }))
+  );
 }
 
 async function followProxySwitchChain(mychartRequest: MyChartRequest, startPathOrUrl: string): Promise<void> {
