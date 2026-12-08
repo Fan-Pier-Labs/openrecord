@@ -437,3 +437,37 @@ describe('MyChartRequest', () => {
     })
   })
 })
+
+describe('onRequest hook', () => {
+  it('fires once per request with status and duration', async () => {
+    const events: Array<{ method: string; url: string; status?: number; ms: number; error?: unknown }> = []
+    const req = new MyChartRequest('mychart.example.com', { onRequest: (e) => events.push(e) })
+    req.transport = mock(async () => new Response('ok', { status: 201 }))
+    await req.makeRequest({ path: '/Home', method: 'GET', followRedirects: false })
+    expect(events).toHaveLength(1)
+    expect(events[0]).toMatchObject({ method: 'GET', status: 201 })
+    expect(events[0]!.url).toContain('/Home')
+    expect(events[0]!.ms).toBeGreaterThanOrEqual(0)
+    expect(events[0]!.error).toBeUndefined()
+  })
+
+  it('fires with the error when the transport throws, and rethrows', async () => {
+    const events: Array<{ status?: number; error?: unknown }> = []
+    const boom = new Error('connection reset')
+    const req = new MyChartRequest('mychart.example.com', { onRequest: (e) => events.push(e) })
+    req.transport = mock(async () => { throw boom })
+    await expect(req.makeRequest({ path: '/Home', followRedirects: false })).rejects.toBe(boom)
+    expect(events).toHaveLength(1)
+    expect(events[0]!.error).toBe(boom)
+    expect(events[0]!.status).toBeUndefined()
+  })
+
+  it('a throwing hook does not fail the request', async () => {
+    const req = new MyChartRequest('mychart.example.com', {
+      onRequest: () => { throw new Error('hook bug') },
+    })
+    req.transport = mock(async () => new Response('ok', { status: 200 }))
+    const res = await req.makeRequest({ path: '/Home', followRedirects: false })
+    expect(res.status).toBe(200)
+  })
+})

@@ -72,6 +72,7 @@ import {
 } from '../../../scrapers/myChart/eunity/imagingDirectDownload';
 
 import { upcomingVisits, pastVisits } from '../../../scrapers/myChart/chart/visits/visits';
+import type { RequestHookEvent } from '../../../scrapers/myChart/core/myChartRequest';
 
 import { listConversations } from '../../../scrapers/myChart/chart/messages/conversations';
 import { getConversationMessages } from '../../../scrapers/myChart/chart/messages/messageThreads';
@@ -165,6 +166,8 @@ export interface MyChartClientOptions {
    * Defaults to accepting.
    */
   acceptTerms?: boolean | undefined;
+  /** Fired once per wire request (endpoint, status, ms, error) — the structured form of the scraper debug log. */
+  onRequest?: ((event: RequestHookEvent) => void) | undefined;
 }
 
 export interface ConnectArgs extends MyChartClientOptions {
@@ -227,6 +230,7 @@ export class MyChartClient {
 
   private constructor(request: MyChartRequest, opts: MyChartClientOptions) {
     this.request = request;
+    if (opts.onRequest) request.onRequest = opts.onRequest;
     if (opts.keepalive === false) {
       // The shared keepalive would otherwise enroll this session on its first
       // authenticated request; honor the opt-out at the source.
@@ -291,7 +295,7 @@ export class MyChartClient {
    */
   static async fromSerialized(
     json: string,
-    opts?: { keepalive?: boolean | undefined }
+    opts?: { keepalive?: boolean | undefined; onRequest?: (event: RequestHookEvent) => void }
   ): Promise<MyChartClient | null> {
     const req = await MyChartRequest.unserialize(json);
     if (!req) return null;
@@ -299,6 +303,7 @@ export class MyChartClient {
       hostname: req.hostname,
       protocol: req.protocol === 'http' ? 'http' : 'https',
       keepalive: opts?.keepalive,
+      onRequest: opts?.onRequest,
     });
   }
 

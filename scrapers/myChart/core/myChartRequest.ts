@@ -15,7 +15,19 @@ import { PLATFORM_OWNS_COOKIES, scraperFetch, type Transport } from '../../http'
  */
 export type MyChartRequestOptions = {
   protocol?: string;
+  /** Observability hook fired once per wire request; see `RequestHookEvent`. */
+  onRequest?: (event: RequestHookEvent) => void;
 };
+
+/** One wire request, as observed by the `onRequest` hook. Redirect hops fire separately. */
+export interface RequestHookEvent {
+  readonly method: string;
+  readonly url: string;
+  /** Present when the transport answered; absent when it threw (`error` then carries why). */
+  readonly status?: number;
+  readonly ms: number;
+  readonly error?: unknown;
+}
 
 // Redirect statuses worth following. 303/307/308 are rare on MyChart but do
 // show up in front of it (SSO stops, load balancers), and dropping them turns
@@ -112,6 +124,9 @@ export class MyChartRequest {
    */
   restoreProxyContext?: () => Promise<void>;
 
+  /** Fired once per wire request with its status or error and duration. A throwing hook is logged and ignored — observability must not fail the request it observed. */
+  onRequest?: (event: RequestHookEvent) => void;
+
   constructor(hostname: string, options?: string | MyChartRequestOptions) {
     // Support old signature: new MyChartRequest(hostname, protocol?)
     const opts: MyChartRequestOptions = typeof options === 'string'
@@ -121,6 +136,7 @@ export class MyChartRequest {
     this.cookieJar = new CookieJar();
     this.hostname = MyChartRequest.normalizeHostname(hostname);
     this.protocol = opts.protocol ?? 'https';
+    if (opts.onRequest) this.onRequest = opts.onRequest;
   }
 
   /**
@@ -136,6 +152,14 @@ export class MyChartRequest {
       return parsed.host;
     } catch {
       return trimmed;
+    }
+  }
+
+  private emitRequest(event: RequestHookEvent): void {
+    try {
+      this.onRequest?.(event);
+    } catch (err) {
+      logger.debug('onRequest hook threw:', err);
     }
   }
 
@@ -251,12 +275,20 @@ export class MyChartRequest {
     const mountPath = this.firstPathPart ? '/' + this.firstPathPart : '';
     const url = config.url ?? (this.protocol + '://' + this.hostname + mountPath + config.path);
 
-    const response = await scraperFetch(url, finalConfig, {
-      // Who keeps the cookies is a property of the runtime, not of the
-      // caller — see PLATFORM_OWNS_COOKIES.
-      cookieJar: PLATFORM_OWNS_COOKIES ? null : this.cookieJar,
-      transport: this.transport ?? undefined,
-    })
+    const startedMs = Date.now();
+    let response: Response;
+    try {
+      response = await scraperFetch(url, finalConfig, {
+        // Who keeps the cookies is a property of the runtime, not of the
+        // caller — see PLATFORM_OWNS_COOKIES.
+        cookieJar: PLATFORM_OWNS_COOKIES ? null : this.cookieJar,
+        transport: this.transport ?? undefined,
+      });
+    } catch (error) {
+      this.emitRequest({ method: config.method ?? 'GET', url, ms: Date.now() - startedMs, error });
+      throw error;
+    }
+    this.emitRequest({ method: config.method ?? 'GET', url, status: response.status, ms: Date.now() - startedMs });
     // Log each request and its status code.
     logger.debug(response.status, url)
 

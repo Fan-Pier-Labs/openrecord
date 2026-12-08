@@ -22,6 +22,7 @@ export {
   type MyChartRequestOptions,
 } from '../../../scrapers/myChart/core/myChartRequest';
 export type { RequestConfig } from '../../../scrapers/myChart/core/types';
+export type { RequestHookEvent } from '../../../scrapers/myChart/core/myChartRequest';
 
 // ─── Auth / login / 2FA / passkeys ─────────────────────────────────────────
 export {
