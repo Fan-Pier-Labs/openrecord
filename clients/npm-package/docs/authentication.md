@@ -45,7 +45,9 @@ From code, register one on a client you already connected:
 ```ts
 import { serializeCredential } from 'mychart-cli';
 
-const credential = await client.setupPasskey();          // null if MyChart refused
+// The name is what the patient sees in MyChart's own security settings, so
+// pass one they will recognise — without it MyChart calls it "Passkey 2".
+const credential = await client.setupPasskey('My App');   // null if MyChart refused
 if (credential) await fs.writeFile(file, serializeCredential(credential));
 ```
 
