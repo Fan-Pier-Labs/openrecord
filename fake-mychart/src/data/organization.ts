@@ -75,23 +75,3 @@ export const insurancePayers = [
     NameUTF8: null,
   },
 ] as const;
-
-/**
- * The EHI export templates this organization publishes —
- * `POST /api/release-of-information/GetEHIETemplates`.
- *
- * Organization-level, not per-patient: `ehieTemplates` and `isNoBuildEhie`
- * are what the instance was *built* with, so every record on it — the account
- * holder's and every proxy record — is offered the same list. Serving these
- * from a per-patient dataset would empty them on a child's record, which is a
- * state real MyChart has no way to be in.
- *
- * `existingEHIE` is the one per-record field in that response, and the route
- * computes it from the record's own releases rather than reading it here.
- */
-export const ehiExportTemplates = {
-  isNoBuildEhie: false,
-  ehieTemplates: [
-    { description: 'Complete export of all health information', hideAdditionalComments: false, name: 'Full Health Record', id: 'EHI-001' },
-  ],
-};

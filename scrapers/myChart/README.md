@@ -31,8 +31,7 @@ token, then `POST` the endpoint(s) below it.
 | [`careTeam/`](chart/careTeam/) | `get_care_team` | legacy `/Clinical/CareTeam` |
 | [`documents/`](chart/documents/) | `get_documents`, `download_document` | React `/app/document-center` |
 | [`educationMaterials/`](chart/educationMaterials/) | `get_education_materials` | React `/app/education` |
-| [`ehiExport/`](chart/ehiExport/) | `get_ehi_export` · `request_ehi_export` | React `/app/release-of-information` |
-| [`requestedRecords/`](chart/requestedRecords/) | `get_requested_records` · `download_requested_record` | React `/app/requested-records` |
+| [`ehiExport/`](chart/ehiExport/) | `get_ehi_export`, `request_ehi_export` | React `/app/release-of-information` |
 | [`emergencyContacts/`](chart/emergencyContacts/) | `get_emergency_contacts` + three writes | React `/app/personal-information` |
 | [`goals/`](chart/goals/) | `get_goals` | React `/app/goals` |
 | [`healthIssues/`](chart/healthIssues/) | `get_health_issues` | legacy `/Clinical/HealthIssues` |
@@ -53,6 +52,7 @@ token, then `POST` the endpoint(s) below it.
 | [`profile/`](chart/profile/) | `get_profile` | `/Home` + legacy `/PersonalInformation` |
 | [`questionnaires/`](chart/questionnaires/) | `get_questionnaires` | React `/app/questionnaires` |
 | [`referrals/`](chart/referrals/) | `get_referrals` | React `/app/referrals` |
+| [`requestedRecords/`](chart/requestedRecords/) | `get_requested_records`, `download_requested_record` | React `/app/requested-records` |
 | [`upcomingOrders/`](chart/upcomingOrders/) | `get_upcoming_orders` | React `/app/upcoming-orders` |
 | [`visits/`](chart/visits/) | `get_past_visits`, `get_upcoming_visits` | legacy `/Visits/VisitsList` |
 | [`vitals/`](chart/vitals/) | `get_vitals` | React `/app/track-my-health` |

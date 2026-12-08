@@ -2800,79 +2800,73 @@ export const educationMaterials = [
   { elementId: 'EDU-002', displayName: 'Managing Your Cholesterol', assignedDate: '01/10/2026', eduKey: 'EDU-KEY-002', numTopics: 2, numPoints: 8, isAdmitted: false, encounterContext: 0, wasAssignedThisVisit: false, canUserTrackUnderstanding: true, numPagesReviewed: 0, numPagesUnderstood: 0, numPagesQuestions: 0, thumbnailImage: '', thumbnailImageBlobToken: '', thumbnailIcon: 0, tvSupported: false, removeThumbnails: false },
 ];
 
-// ─── Requested Records ──────────────────────────────────────────────
-// Where an EHI export is collected once Epic has built it.
+// ─── EHI Export ─────────────────────────────────────────────────────
+// Real envelope is `ehieTemplates` (with the EHIE availability flags), not the
+// `templates` key the fake used to invent.
+export const ehiExport = {
+  isNoBuildEhie: false,
+  existingEHIE: false,
+  ehieTemplates: [
+    { description: 'Complete export of all health information', hideAdditionalComments: false, name: 'Full Health Record', id: 'EHI-001' },
+  ],
+};
+
+// ─── Requested Records ───────────────────────────────
+// `/api/requested-records/GetReleaseRecords`. **Modelled from Epic's shipped
+// client, not from a capture** — no capture archive holds a response for this
+// endpoint, so the field set here is what
+// `epic.px.client.requested-records.js` destructures off the payload, read on
+// 171 real instances. See `scrapers/myChart/chart/requestedRecords/README.md`.
 //
-// Field names and status codes are Epic's own, from
-// `epic.px.client.requested-records.js` on 9 live instances — see
-// `src/data/releaseShapes.ts` for why they are not a capture.
-//
-// Two seeded rows, because they are the two answers a caller has to tell
-// apart: `status: '2'` (Available) with a package behind it, and a past
-// release that `status: '4'` (Expired) means there is nothing to download —
-// which is a 200 on this route, not a 404. A submitted request is added at
-// runtime by `CreateROIRelease` and is NOT promoted to available: how long a
-// real export takes, and which statuses it passes through on the way, has
-// never been observed, and a fake that invented a timeline would be teaching
-// callers to poll against a fiction.
+// One released EHI export, encrypted and downloadable, and one expired VDT
+// package. `pendingReleases` starts empty so a submitted export has somewhere
+// to land.
 export const requestedRecords = {
   pendingReleases: [] as Array<Record<string, unknown>>,
   currentReleases: [
     {
-      releaseId: 'REL-EHI-0001',
-      documentId: 'REL-DOC-0001',
-      packageName: 'Simpson_Homer_EHI_Export.zip',
+      releaseId: 'REL-EHI-001',
+      documentId: 'DOC-EHI-001',
+      packageName: 'EHI Export.zip',
       title: '',
       description: 'Complete export of all health information',
       type: 'EHI',
       status: '2',
-      requestDate: '11/01/2025',
-      expireDateAndTime: '12/31/2026 11:59 PM',
-      isDownloadable: true,
-      isEncrypted: true,
-      password: 'Homer-EHI-9471',
+      requestDate: '01/14/2026',
+      requester: 'Homer Simpson',
       recipient: '',
-      requester: '',
+      expireDateAndTime: '02/13/2026 11:59 PM',
+      isEncrypted: true,
+      password: 'KX7F2QJ9',
+      isDownloadable: true,
     },
   ],
   pastReleases: [
     {
-      releaseId: 'REL-ROI-0002',
-      documentId: 'REL-DOC-0002',
-      packageName: 'Simpson_Homer_Records.zip',
+      releaseId: 'REL-VDT-001',
+      documentId: 'DOC-VDT-001',
+      packageName: 'Visit Records.zip',
       title: '',
-      description: 'Records released to Shelbyville Medical Center',
-      type: '',
+      description: 'Download my record',
+      type: 'VDT',
       status: '4',
-      requestDate: '03/14/2025',
-      expireDateAndTime: '04/13/2025 11:59 PM',
-      isDownloadable: false,
+      requestDate: '09/02/2025',
+      requester: 'Homer Simpson',
+      recipient: '',
+      expireDateAndTime: '10/02/2025 11:59 PM',
       isEncrypted: false,
       password: '',
-      recipient: 'Shelbyville Medical Center',
-      requester: '',
+      isDownloadable: false,
     },
   ],
   isNotify: false,
   hideDownloadWarning: false,
 };
 
-/**
- * The bytes behind a downloadable release, keyed by its `documentId`.
- *
- * A real EHI package is an encrypted ZIP of the whole chart. This is a real
- * ZIP of one text file: the download path has to be exercised against
- * something a caller could actually open, and the fake has no chart to zip.
- * The expired release has no entry, which is how MyChart's own refusal is
- * reachable.
- */
-export const releasePackageFiles: Record<string, { mimeType: string; fileName: string; base64: string }> = {
-  'REL-DOC-0001': {
-    mimeType: 'application/zip',
-    fileName: 'Simpson_Homer_EHI_Export.zip',
-    base64:
-      'UEsDBBQAAAAIANpjh10u65GbbQAAAJIAAAAKAAAAUkVBRE1FLnR4dD2NwQ3CQAwE/6liGyAN8E4HNGAuDrZysU9nIwHVc48o39Hs7FK5ZHfTAmGqKVDbvB+U6gb+NO+JAZDC2Gjn2/EtQgMmR6INjy3n6SEaiCRbYxSuRaOy04uxtHHwfGtd436lIBQwx9lz/LTN0x9QSwECHgMUAAAACADaY4ddLuuRm20AAACSAAAACgAAAAAAAAABAAAApIEAAAAAUkVBRE1FLnR4dFBLBQYAAAAAAQABADgAAACVAAAAAAA=',
-  },
+// The bytes behind a downloadable release, keyed by `releaseId`. Read directly
+// rather than through the per-record dataset, like `documentFiles`.
+export const releasePackages: Record<string, { mimeType: string; fileName: string; base64: string }> = {
+  'REL-EHI-001': { mimeType: 'application/zip', fileName: 'EHI Export.zip', base64: 'UEsDBBQAAAAAAAAAAAB4Bvb0JgAAACYAAAAVAAAAZWhpLWV4cG9ydC9yZWFkbWUudHh0RWxlY3Ryb25pYyBIZWFsdGggSW5mb3JtYXRpb24gZXhwb3J0LgpQSwECFAAUAAAAAAAAAAAAeAb29CYAAAAmAAAAFQAAAAAAAAAAAAAAAAAAAAAAZWhpLWV4cG9ydC9yZWFkbWUudHh0UEsFBgAAAAABAAEAQwAAAFkAAAAAAA==' },
 };
 
 // ─── Upcoming Orders ────────────────────────────────────────────────

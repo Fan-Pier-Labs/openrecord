@@ -1,79 +1,58 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
 import { describe, it, expect, mock } from 'bun:test'
-import { fetchRequestedRecordsRaw, getRequestedRecords } from '../requestedRecords'
-import { requestedRecordsProcessor, statusDescription, RELEASE_STATUS, releasesFrom } from '../requestedRecords.processor'
-import { downloadRequestedRecord } from '../releaseDownload'
+import { fetchRequestedRecordsRaw, getRequestedRecords, requestedRecordsProcessor, isAvailable } from '../requestedRecords'
+import { downloadRequestedRecord } from '../recordDownload'
 import { MyChartRequest } from '../../../core/myChartRequest'
 import { MissingVerificationTokenError } from '../../../core/util'
 import type { RawResponse } from '../../../core/rawResponse'
-import { myChartErrorCode, type MyChartErrorCode } from '../../../../../shared/errorCodes'
 
-type Reply = { body: string | Uint8Array; headers?: Record<string, string>; status?: number }
+type Reply = { body: string | Uint8Array; headers?: Record<string, string> }
 
 function mockRequest(replies: Reply[]) {
   const req = new MyChartRequest('mychart.example.com')
   req.firstPathPart = 'MyChart'
+  const seen: string[] = []
   let i = 0
-  req.transport = mock(async () => {
+  req.transport = mock(async (url: string) => {
+    seen.push(url)
     const r = replies[i++]
-    if (!r) throw new Error(`no mock reply for request ${i}`)
-    return new Response(r.body as BodyInit, {
-      status: r.status ?? 200,
-      headers: r.headers ?? { 'content-type': 'application/json' },
-    })
+    if (!r) throw new Error(`no mock reply for request ${i}: ${url}`)
+    return new Response(r.body as BodyInit, { status: 200, headers: r.headers ?? { 'content-type': 'application/json' } })
   })
-  return req
+  return { req, seen }
 }
 
 const TOKEN_PAGE = '<input name="__RequestVerificationToken" value="t" />'
-const PAGE: Reply = { body: TOKEN_PAGE, headers: { 'content-type': 'text/html' } }
 
-/** An available EHI export with a package behind it. */
-const AVAILABLE = {
-  releaseId: 'REL-1',
-  documentId: 'DOC-1',
-  packageName: 'Export.zip',
-  title: '',
-  description: 'Complete export',
-  type: 'EHI',
-  status: '2',
-  requestDate: '11/01/2025',
-  expireDateAndTime: '12/31/2026 11:59 PM',
-  isDownloadable: true,
-  isEncrypted: true,
-  password: 'pw-1',
-  recipient: '',
-  requester: '',
-}
-
-const PENDING = { releaseId: 'REL-2', type: 'EHI', status: '1', requestDate: '12/01/2026', isDownloadable: false, expireDateAndTime: '' }
-const EXPIRED = { releaseId: 'REL-3', type: '', status: '4', isDownloadable: false, expireDateAndTime: '04/13/2025 11:59 PM' }
-
+/** Shaped to `epic.px.client.requested-records.js` — see the folder README. */
 const BODY = {
-  pendingReleases: [PENDING],
-  currentReleases: [AVAILABLE],
-  pastReleases: [EXPIRED],
+  pendingReleases: [
+    { releaseId: 'REL-2', documentId: '', packageName: '', type: 'EHI', status: '1', requestDate: '02/01/2026', requester: '', recipient: '', expireDateAndTime: '', isEncrypted: false, password: '', isDownloadable: false, title: '', description: 'Complete export' },
+  ],
+  currentReleases: [
+    { releaseId: 'REL-1', documentId: 'DOC-1', packageName: 'EHI Export.zip', type: 'EHI', status: '2', requestDate: '01/14/2026', requester: 'Pat', recipient: '', expireDateAndTime: '02/13/2026 11:59 PM', isEncrypted: true, password: 'KX7F2QJ9', isDownloadable: true, title: '', description: 'Complete export' },
+  ],
+  pastReleases: [
+    { releaseId: 'REL-0', documentId: 'DOC-0', packageName: 'Old.zip', type: 'VDT', status: '4', requestDate: '09/02/2025', requester: '', recipient: '', expireDateAndTime: '', isEncrypted: false, password: '', isDownloadable: false, title: '', description: '' },
+  ],
   isNotify: false,
   hideDownloadWarning: false,
 }
 
 function envelope(body: unknown): RawResponse {
-  return {
-    requests: [
-      { path: '/api/requested-records/GetReleaseRecords', method: 'POST', requestBody: {}, status: 200, contentType: 'application/json', body },
-    ],
-  }
+  return { requests: [{ path: '/api/requested-records/GetReleaseRecords', method: 'POST', requestBody: {}, status: 200, contentType: 'application/json', body }] }
 }
 
 describe('fetchRequestedRecordsRaw', () => {
-  it('throws rather than reporting no releases when the page has no token', async () => {
-    await expect(fetchRequestedRecordsRaw(mockRequest([{ body: '<html></html>', headers: { 'content-type': 'text/html' } }])))
-      .rejects.toBeInstanceOf(MissingVerificationTokenError)
+  it('throws rather than returning no releases when the page has no token', async () => {
+    const { req } = mockRequest([{ body: '<html></html>' }])
+    await expect(fetchRequestedRecordsRaw(req)).rejects.toBeInstanceOf(MissingVerificationTokenError)
   })
 
-  it('records the activity page and the GetReleaseRecords POST', async () => {
-    const raw = await fetchRequestedRecordsRaw(mockRequest([PAGE, { body: JSON.stringify(BODY) }]))
+  it('records the page and the GetReleaseRecords POST', async () => {
+    const { req } = mockRequest([{ body: TOKEN_PAGE }, { body: JSON.stringify(BODY) }])
+    const raw = await fetchRequestedRecordsRaw(req)
     expect(raw.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
       'GET /app/requested-records',
       'POST /api/requested-records/GetReleaseRecords',
@@ -83,147 +62,101 @@ describe('fetchRequestedRecordsRaw', () => {
 })
 
 describe('requestedRecordsProcessor', () => {
-  it('keeps every field MyChart sent and names the status code', () => {
+  it('keeps the three lists and names each status digit', () => {
     const standard = requestedRecordsProcessor.standard(envelope(BODY))
-    expect(standard.currentReleases[0]).toEqual({
-      ...AVAILABLE,
-      statusDescription: 'Available',
-      isEhiExport: true,
-      canDownload: true,
-    })
+    expect(standard.pendingReleases[0]!.statusName).toBe('Submitted')
+    expect(standard.currentReleases[0]!.statusName).toBe('Available')
+    expect(standard.pastReleases[0]!.statusName).toBe('Expired')
+    expect(standard.currentReleases[0]!.password).toBe('KX7F2QJ9')
+    expect(standard.isNotify).toBe(false)
   })
 
-  it('reports an EHI export still being built as not downloadable', () => {
-    const standard = requestedRecordsProcessor.standard(envelope(BODY))
-    const pending = standard.pendingReleases[0]!
-    expect(pending.statusDescription).toBe('Submitted')
-    expect(pending.canDownload).toBe(false)
-    expect(pending.isEhiExport).toBe(true)
-  })
-
-  it('needs an expiry as well as the flag, which is Epic’s own gate', () => {
-    // A release flagged downloadable with no expiry is one Epic's page renders
-    // without a link, so `canDownload` must not say otherwise.
-    const standard = requestedRecordsProcessor.standard(
-      envelope({ currentReleases: [{ ...AVAILABLE, expireDateAndTime: '' }] }),
-    )
-    expect(standard.currentReleases[0]!.isDownloadable).toBe(true)
-    expect(standard.currentReleases[0]!.canDownload).toBe(false)
+  it('leaves statusName null on a digit Epic has not defined', () => {
+    const standard = requestedRecordsProcessor.standard(envelope({ currentReleases: [{ status: '42' }] }))
+    expect(standard.currentReleases[0]!.status).toBe('42')
+    expect(standard.currentReleases[0]!.statusName).toBeNull()
   })
 
   it('emits every field as null on a release with nothing in it', () => {
-    const release = requestedRecordsProcessor.standard(envelope({ currentReleases: [{}] })).currentReleases[0]!
-    expect(release.releaseId).toBeNull()
-    expect(release.status).toBeNull()
-    expect(release.statusDescription).toBeNull()
-    expect(release.password).toBeNull()
-    expect(release.isEhiExport).toBe(false)
-    expect(release.canDownload).toBe(false)
+    const release = requestedRecordsProcessor.standard(envelope({ pendingReleases: [{}] })).pendingReleases[0]!
+    expect(release).toEqual({
+      releaseId: null, documentId: null, packageName: null, title: null, description: null,
+      type: null, status: null, statusName: null, requestDate: null, requester: null,
+      recipient: null, expireDateAndTime: null, isEncrypted: null, password: null, isDownloadable: null,
+    })
   })
 
-  it('reports an empty or missing envelope as three empty lists', () => {
+  it('reports a missing envelope as three empty lists', () => {
     const standard = requestedRecordsProcessor.standard({ requests: [] })
-    expect(standard.pendingReleases).toEqual([])
-    expect(standard.currentReleases).toEqual([])
-    expect(standard.pastReleases).toEqual([])
-    expect(standard.isNotify).toBeNull()
+    expect([standard.pendingReleases, standard.currentReleases, standard.pastReleases]).toEqual([[], [], []])
   })
 
-  it('names a status code it has never seen as null rather than guessing', () => {
-    expect(statusDescription('99')).toBeNull()
-    expect(statusDescription(null)).toBeNull()
-    expect(Object.keys(RELEASE_STATUS)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9'])
-  })
-
-  it('keeps the password in concise, because the package cannot be opened without it', () => {
+  it('keeps the package password out of concise', () => {
     const concise = requestedRecordsProcessor.concise(requestedRecordsProcessor.standard(envelope(BODY))) as {
-      currentReleases: Array<{ password: string | null; releaseId: string | null }>
+      currentReleases: Array<Record<string, unknown>>
     }
-    expect(concise.currentReleases[0]!.password).toBe('pw-1')
-    expect(concise.currentReleases[0]!.releaseId).toBe('REL-1')
+    expect(concise.currentReleases[0]).toEqual({
+      releaseId: 'REL-1', packageName: 'EHI Export.zip', type: 'EHI', statusName: 'Available',
+      requestDate: '01/14/2026', expireDateAndTime: '02/13/2026 11:59 PM', isDownloadable: true, isEncrypted: true,
+    })
   })
+})
 
-  it('flattens all three lists for a lookup by id', () => {
-    expect(releasesFrom(BODY).map((r) => r.releaseId)).toEqual(['REL-2', 'REL-1', 'REL-3'])
+describe('isAvailable', () => {
+  it('is true only for a downloadable release in Epic’s Available state', () => {
+    expect(isAvailable({ status: '2', isDownloadable: true })).toBe(true)
+    // Released but not offered for download, and ready-looking digits that are not Available.
+    expect(isAvailable({ status: '2', isDownloadable: false })).toBe(false)
+    expect(isAvailable({ status: '9', isDownloadable: true })).toBe(false)
   })
 })
 
 describe('getRequestedRecords', () => {
   it('returns the standard object', async () => {
-    const result = await getRequestedRecords(mockRequest([PAGE, { body: JSON.stringify(BODY) }]))
-    expect(result.currentReleases[0]!.releaseId).toBe('REL-1')
+    const { req } = mockRequest([{ body: TOKEN_PAGE }, { body: JSON.stringify(BODY) }])
+    expect((await getRequestedRecords(req)).currentReleases[0]!.releaseId).toBe('REL-1')
   })
 })
 
 describe('downloadRequestedRecord', () => {
-  const ZIP = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4])
+  const list = () => [{ body: TOKEN_PAGE }, { body: JSON.stringify(BODY) }]
 
-  it('downloads the package the release names and reports its password', async () => {
-    const req = mockRequest([
-      PAGE,
-      { body: JSON.stringify(BODY) },
-      { body: ZIP, headers: { 'content-type': 'application/zip', 'content-disposition': 'attachment; filename="Export.zip"' } },
+  it('builds the download link from the row, not from the caller', async () => {
+    const { req, seen } = mockRequest([
+      ...list(),
+      { body: new Uint8Array([80, 75, 3, 4]), headers: { 'content-type': 'application/zip', 'content-disposition': 'attachment; filename="EHI Export.zip"' } },
     ])
-    const calls: string[] = []
-    const transport = req.transport!
-    req.transport = async (url, init) => {
-      calls.push(String(url))
-      return transport(url, init)
-    }
     const file = await downloadRequestedRecord(req, 'REL-1')
-    expect(file.fileName).toBe('Export.zip')
-    expect(file.mimeType).toBe('application/zip')
-    expect(file.bytes).toEqual(ZIP)
-    expect(file.password).toBe('pw-1')
-    expect(file.status).toBe('Available')
-    // Epic's own link: all three parameters, taken from the release rather
-    // than from the caller.
-    expect(calls[2]).toContain('/Documents/Released/Download?releaseId=REL-1&docId=DOC-1&downloadedFileName=Export.zip')
+    expect(seen[2]).toBe(
+      'https://mychart.example.com/MyChart/Documents/Released/Download?releaseId=REL-1&docId=DOC-1&downloadedFileName=EHI%20Export.zip',
+    )
+    expect(file).toMatchObject({ fileName: 'EHI Export.zip', mimeType: 'application/zip', releaseId: 'REL-1', password: 'KX7F2QJ9' })
+    expect(file.bytes).toEqual(new Uint8Array([80, 75, 3, 4]))
   })
 
-  it('says the export is still being prepared rather than failing blankly', async () => {
-    const req = mockRequest([PAGE, { body: JSON.stringify(BODY) }])
-    await expect(downloadRequestedRecord(req, 'REL-2')).rejects.toThrow(/still being prepared/)
+  it('refuses an id the record does not hold, and fetches nothing', async () => {
+    const { req, seen } = mockRequest(list())
+    await expect(downloadRequestedRecord(req, 'REL-9')).rejects.toThrow(/holds no release REL-9/)
+    expect(seen).toHaveLength(2)
   })
 
-  it('says an expired release needs requesting again', async () => {
-    const req = mockRequest([PAGE, { body: JSON.stringify(BODY) }])
-    await expect(downloadRequestedRecord(req, 'REL-3')).rejects.toThrow(/Expired/)
+  it('refuses a release that is still being prepared, naming the state', async () => {
+    const { req } = mockRequest(list())
+    await expect(downloadRequestedRecord(req, 'REL-2')).rejects.toThrow(/is Submitted, so MyChart is holding no file/)
   })
 
-  it('lists the ids it does hold for an id it does not', async () => {
-    const req = mockRequest([PAGE, { body: JSON.stringify(BODY) }])
-    await expect(downloadRequestedRecord(req, 'REL-NOPE')).rejects.toThrow(/lists no record release REL-NOPE/)
+  it('refuses an expired release rather than downloading nothing', async () => {
+    const { req } = mockRequest(list())
+    await expect(downloadRequestedRecord(req, 'REL-0')).rejects.toThrow(/is Expired/)
   })
 
-  it('refuses an empty body rather than saving a zero-byte package', async () => {
-    const req = mockRequest([
-      PAGE,
-      { body: JSON.stringify(BODY) },
-      { body: new Uint8Array(), headers: {} },
-    ])
+  it('treats the empty body MyChart answers for a dead link as a failure', async () => {
+    const { req } = mockRequest([...list(), { body: new Uint8Array(), headers: {} }])
     await expect(downloadRequestedRecord(req, 'REL-1')).rejects.toThrow(/an empty body/)
   })
 
-  it('refuses a web page where the package should be', async () => {
-    const req = mockRequest([
-      PAGE,
-      { body: JSON.stringify(BODY) },
-      { body: '<html><head><title>MyChart - Oops!</title></head></html>', headers: { 'content-type': 'text/html' } },
-    ])
-    await expect(downloadRequestedRecord(req, 'REL-1')).rejects.toThrow(/a web page instead of the package/)
-  })
-
-  it('tells the three refusals apart by code, so no caller has to read the wording', async () => {
-    const cases: [string, Reply[], MyChartErrorCode][] = [
-      ['REL-NOPE', [], 'MYCHART_NO_SUCH_DOCUMENT'],
-      ['REL-2', [], 'MYCHART_DOCUMENT_NOT_RELEASED'],
-      ['REL-1', [{ body: new Uint8Array(), headers: {} }], 'MYCHART_DOWNLOAD_FAILED'],
-    ]
-    for (const [releaseId, extra, code] of cases) {
-      const req = mockRequest([PAGE, { body: JSON.stringify(BODY) }, ...extra])
-      const error = await downloadRequestedRecord(req, releaseId).then(() => null, (e: unknown) => e)
-      expect(myChartErrorCode(error)).toBe(code)
-    }
+  it('falls back to a safe name when MyChart sends no Content-Disposition', async () => {
+    const { req } = mockRequest([...list(), { body: new Uint8Array([1]), headers: { 'content-type': 'application/zip' } }])
+    expect((await downloadRequestedRecord(req, 'REL-1')).fileName).toBe('EHI Export.zip')
   })
 })

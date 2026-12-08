@@ -1,26 +1,28 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
 /**
- * Requested-records processor. Field decisions: `README.md` in this folder.
+ * Requested-records processor: the three release lists, each release's status
+ * spelled out, and the ids a download needs.
  *
- * Nothing is dropped from the standard object: a release has few fields and
- * each one answers a question a patient asks — is it ready, when does it
- * expire, what is the password. `concise` drops the two opaque ids and the
- * identity fields.
+ * `statusName` is derived — MyChart's `status` is a bare digit, and a caller
+ * polling for an export needs to know whether `4` means "ready" or "expired".
+ * The digit stays untouched beside it.
  */
 
 import { bodyOf, type RawResponse } from '../../core/rawResponse';
 import type { Processor } from '../../processors/processor';
-import { bool, boolOrNull, list, rec, text, textOrNull } from '../../processors/read';
+import { boolOrNull, list, rec, textOrNull } from '../../processors/read';
 import type { GetReleaseRecords, ReleaseRecord } from './mychart.types';
-import type { ReleaseRecordStandard, RequestedRecordsStandard } from './standardized.types';
+import type { ReleaseStandard, RequestedRecordsStandard } from './standardized.types';
 
-export type { ReleaseRecordStandard, RequestedRecordsStandard } from './standardized.types';
+export type { ReleaseStandard, RequestedRecordsStandard } from './standardized.types';
 
 /**
- * Epic's own release-status enum, verbatim from
- * `epic.px.client.requested-records.js` — byte-identical on all 9 instances
- * read. The payload carries the code as a string, so these are strings.
+ * Epic's own `ReleaseStatus` enum, as `epic.px.client.requested-records.js`
+ * declares it — identical on all 171 instances read. The client only branches
+ * on `Available`, `Revoked`, `Failed` and `FailedFileSize`; the rest are
+ * carried here because a poll is exactly the caller that needs to tell
+ * `Submitted` from `InProgress`.
  */
 export const RELEASE_STATUS: Readonly<Record<string, string>> = {
   '1': 'Submitted',
@@ -28,18 +30,18 @@ export const RELEASE_STATUS: Readonly<Record<string, string>> = {
   '3': 'Revoked',
   '4': 'Expired',
   '5': 'Failed',
-  '6': 'Failed — the package was too large',
-  '7': 'Pending processing',
-  '8': 'In progress',
+  '6': 'FailedFileSize',
+  '7': 'PendingProcessing',
+  '8': 'InProgress',
   '9': 'Complete',
 };
 
-/** The word Epic's page shows for a status code, or null for one it has no name for. */
-export function statusDescription(status: string | null): string | null {
-  return status === null ? null : RELEASE_STATUS[status] ?? null;
+/** Whether a release in this state has a file to fetch. */
+export function isAvailable(release: Pick<ReleaseStandard, 'status' | 'isDownloadable'>): boolean {
+  return release.isDownloadable === true && release.status === '2';
 }
 
-function standardRelease(value: unknown): ReleaseRecordStandard {
+function releaseOf(value: unknown): ReleaseStandard {
   const r = rec<ReleaseRecord>(value);
   const status = textOrNull(r.status);
   return {
@@ -50,72 +52,54 @@ function standardRelease(value: unknown): ReleaseRecordStandard {
     description: textOrNull(r.description),
     type: textOrNull(r.type),
     status,
+    statusName: status === null ? null : RELEASE_STATUS[status] ?? null,
     requestDate: textOrNull(r.requestDate),
+    requester: textOrNull(r.requester),
+    recipient: textOrNull(r.recipient),
     expireDateAndTime: textOrNull(r.expireDateAndTime),
-    isDownloadable: boolOrNull(r.isDownloadable),
     isEncrypted: boolOrNull(r.isEncrypted),
     password: textOrNull(r.password),
-    recipient: textOrNull(r.recipient),
-    requester: textOrNull(r.requester),
-    statusDescription: statusDescription(status),
-    isEhiExport: text(r.type) === 'EHI',
-    // Both halves of Epic's own gate, not just the flag: its row renders the
-    // download link only when `isDownloadable` AND an `expireDateAndTime` are
-    // there.
-    canDownload: bool(r.isDownloadable) && text(r.expireDateAndTime) !== '',
-  };
-}
-
-function conciseRelease(r: ReleaseRecordStandard) {
-  return {
-    releaseId: r.releaseId,
-    title: r.title,
-    type: r.type,
-    statusDescription: r.statusDescription,
-    requestDate: r.requestDate,
-    expireDateAndTime: r.expireDateAndTime,
-    canDownload: r.canDownload,
-    password: r.password,
-  };
-}
-
-/**
- * The standard object from one `GetReleaseRecords` body.
- *
- * Separate from the processor because the EHI request flow reads this activity
- * twice on one collector — before and after submitting — and `bodyOf` only
- * ever finds the first of the two.
- */
-function standardFromBody(body: unknown): RequestedRecordsStandard {
-  const payload = rec<GetReleaseRecords>(body);
-  return {
-    pendingReleases: list(payload.pendingReleases).map(standardRelease),
-    currentReleases: list(payload.currentReleases).map(standardRelease),
-    pastReleases: list(payload.pastReleases).map(standardRelease),
-    isNotify: boolOrNull(payload.isNotify),
-    hideDownloadWarning: boolOrNull(payload.hideDownloadWarning),
+    isDownloadable: boolOrNull(r.isDownloadable),
   };
 }
 
 export const requestedRecordsProcessor: Processor<RequestedRecordsStandard> = {
   standard(raw: RawResponse): RequestedRecordsStandard {
-    return standardFromBody(bodyOf(raw, 'GetReleaseRecords'));
-  },
-  concise(standard) {
+    const body = rec<GetReleaseRecords>(bodyOf(raw, 'GetReleaseRecords'));
     return {
-      pendingReleases: standard.pendingReleases.map(conciseRelease),
-      currentReleases: standard.currentReleases.map(conciseRelease),
-      pastReleases: standard.pastReleases.map(conciseRelease),
+      pendingReleases: list(body.pendingReleases).map(releaseOf),
+      currentReleases: list(body.currentReleases).map(releaseOf),
+      pastReleases: list(body.pastReleases).map(releaseOf),
+      isNotify: boolOrNull(body.isNotify),
+      hideDownloadWarning: boolOrNull(body.hideDownloadWarning),
+    };
+  },
+  /**
+   * What a caller driving a poll needs: which package, what state it is in,
+   * when it goes away, and the id `download_requested_record` takes. The
+   * package password is not in here — it is a secret that only matters once
+   * the file is in hand, and `json` mode carries it.
+   */
+  concise(standard) {
+    const brief = (r: ReleaseStandard) => ({
+      releaseId: r.releaseId,
+      packageName: r.packageName,
+      type: r.type,
+      statusName: r.statusName,
+      requestDate: r.requestDate,
+      expireDateAndTime: r.expireDateAndTime,
+      isDownloadable: r.isDownloadable,
+      isEncrypted: r.isEncrypted,
+    });
+    return {
+      pendingReleases: standard.pendingReleases.map(brief),
+      currentReleases: standard.currentReleases.map(brief),
+      pastReleases: standard.pastReleases.map(brief),
     };
   },
 };
 
-/** Every release in the envelope, whichever list it was in. */
-function allReleases(standard: RequestedRecordsStandard): ReleaseRecordStandard[] {
+/** Every release in the envelope, pending first — the order the activity shows them in. */
+export function allReleases(standard: RequestedRecordsStandard): ReleaseStandard[] {
   return [...standard.pendingReleases, ...standard.currentReleases, ...standard.pastReleases];
-}
-
-/** Every release in one `GetReleaseRecords` body, whichever list it was in. */
-export function releasesFrom(body: unknown): ReleaseRecordStandard[] {
-  return allReleases(standardFromBody(body));
 }

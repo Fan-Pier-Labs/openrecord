@@ -325,6 +325,93 @@ bun run build
 bun run start  # Production mode → http://localhost:4000
 ```
 
+## Using It From Another Project
+
+This package is published to npm, so a project that depends on `mychart-cli` can
+start a real MyChart in its own test suite instead of writing a mock of the parts
+of the library it uses. A mock encodes what its author believes the library does;
+this server encodes what MyChart does.
+
+```bash
+npm install --save-dev fake-mychart
+```
+
+```ts
+import { startFakeMyChart, type FakeMyChartHandle } from 'fake-mychart';
+import { myChartUserPassLogin, complete2faFlow } from 'mychart-cli';
+
+let srv: FakeMyChartHandle;
+
+beforeAll(async () => { srv = await startFakeMyChart(); });   // ~0.5s, free port
+afterAll(async () => { await srv.close(); });
+beforeEach(async () => { await srv.reset(); });
+
+it('survives the two-step 2FA handoff', async () => {
+  const pending = await myChartUserPassLogin({
+    hostname: srv.host,          // '127.0.0.1:<port>' — no certificate, so
+    protocol: 'http',            // 'http' is required
+    user: 'marge',
+    pass: 'donuts123',
+  });
+  if (pending.state !== 'need_2fa') throw new Error(`expected 2FA, got ${pending.state}`);
+
+  // The code is minted server-side and delivered out of band, exactly as a real
+  // instance texts it. Read it back from the outbox.
+  const delivered = await srv.outbox('marge');
+  const session = await complete2faFlow({
+    mychartRequest: pending.mychartRequest,
+    code: delivered[0]!.code,
+  });
+  expect(session.state).toBe('logged_in');
+});
+```
+
+`startFakeMyChart({ port?, logs?, timeoutMs? })` spawns the prebuilt server as a
+child process and resolves once it answers `/api/health`. With no `port` it takes
+a free one, so test files can run in parallel. The handle carries:
+
+| Member | What it does |
+|---|---|
+| `url` / `host` / `port` | `http://127.0.0.1:<port>`, `127.0.0.1:<port>`, the number |
+| `reset()` | `POST /reset` — back to seed state. Call it between tests; all state is global to the server |
+| `mode(knobs)` | `POST /mode` — any test knob in [Deployment Shape and Discovery Modes](#deployment-shape-and-discovery-modes), e.g. `{ mode: 'root' }`, `{ requireTerms: true }`, `{ failingEndpoints: [...] }`. Returns the new mode |
+| `outbox(username)` | Every 2FA code the server has "sent" that user since the last reset |
+| `close()` | Stops the process. Idempotent |
+
+What you get to test against, and where it is documented here:
+
+- **`homer` / `donuts123`** — signs in with no 2FA, and has family members on his
+  account (Bart, Lisa, Maggie, plus Lisa's record at a second organization) for
+  the proxy/active-patient rules in
+  [Proxy (Multi-Patient) Records](#proxy-multi-patient-records). 30+ chart
+  categories, listed under [Patient Data](#patient-data-homer-jay-simpson).
+- **`marge` / `donuts123`** — always needs 2FA. Accepts the delivered code from
+  `outbox()`, the fixed `123456`, or a live TOTP code for her seeded secret
+  `JBSWY3DPEHPK3PXP`. See [Credentials](#credentials) and
+  [the outbox](#the-outbox-codes-the-fake-sends).
+- **Unhappy paths** — a wrong password answers `invalid_login`; `mode()` turns on
+  Terms & Conditions, flips the mount shape, fails named endpoints and delays
+  responses.
+- **Passkeys** — registration, listing, deletion and the signature-counter rule,
+  with the caveat in
+  [Passkey assertions are not verified](#passkey-assertions-are-not-cryptographically-verified).
+
+Two things the package deliberately does not hide: the server is a separate
+process (so `close()` really disposes of its RAM), and its state is global (so
+`reset()` is not optional). The tarball carries a prebuilt Next server, which is
+why installing it pulls `next` and `react` as dependencies.
+
+**Publishing it.** `npm publish` from this directory is the whole release:
+`prepack` copies the repo's `LICENSE` in, runs `next build`, drops `.next/cache`,
+and builds `dist/launcher.mjs` plus its types — those from `tsconfig.launcher.json`
+rather than `tsconfig.json`, which is Next's: it is `noEmit`, it covers the whole
+app, and the launcher is plain Node glue with no Next types in it. All three of
+those outputs are gitignored
+— the repo keeps one copy of the licence and no build output, and the tarball
+gets its own. The `files` list decides the contents, and
+`tests/fake-mychart-publishable.unit.test.ts` fails the build if a fixture
+directory the server reads at runtime is added without being listed there.
+
 ## Connecting Scrapers
 
 Pass `protocol: 'http'` to `MyChartRequest` or `myChartUserPassLogin`:
@@ -442,8 +529,7 @@ All fake data is shaped to exactly match the JSON/HTML structures that the scrap
 | **Care Journeys** | `careJourneys.ts` | Weight Management Program |
 | **Activity Feed** | `activityFeed.ts` | New lab results, appointment reminders |
 | **Education Materials** | `educationMaterials.ts` | Heart Health, Managing Cholesterol |
-| **EHI Export** | `ehiExport.ts` | Full Health Record template (organization-level, in `data/organization.ts`) |
-| **Requested Records** | `requestedRecords.ts` | One available EHI export with a real ZIP behind it, one expired ROI release |
+| **EHI Export** | `ehiExport.ts` | Full Health Record template |
 | **Upcoming Orders** | `upcomingOrders.ts` | Lipid Panel, HbA1c |
 | **Linked Accounts** | `linkedAccounts.ts` | Shelbyville Medical Center |
 
@@ -716,27 +802,6 @@ exactly like `realShapes.ts` — they live beside the fake data rather than in t
 generated from captures of real *MyChart* instances, and regenerating it must not have to know about
 CMS.
 
-## `src/data/releaseShapes.ts` — shapes with no capture behind them
-
-The Requested Records endpoints (`GetReleaseRecords`, `GetEHIELegalText`) have their skeletons in
-their own module for the opposite reason to the NPI ones: they are not captures at all. No account
-this project can reach has a record release on file, so nothing has ever answered them. What that
-file records instead is the field set Epic's own client bundle reads, taken from
-`epic.px.client.requested-records.js` and `epic.px.client.release-of-information.js` on **9 live
-instances** that agreed field for field — better than invented, and still not a capture, so it must
-not sit in `realShapes.ts` and inherit that file's authority.
-
-Two things it is deliberately honest about, both of which bite a caller that assumes otherwise:
-
-- **No status timeline.** The nine status codes are Epic's; how long a real export sits at each and
-  in what order it moves has never been watched. A request submitted here lands in
-  `pendingReleases` as `Submitted` and **stays there** — nothing promotes it. A test that needs a
-  downloadable release uses the seeded one.
-- **`CreateROIRelease`'s response body is unknown**, so the route answers the minimum and the
-  scraper reads none of it. It confirms the request by re-reading `GetReleaseRecords` instead, which
-  is what lets a write nobody has watched land ship at all
-  (`scrapers/myChart/chart/ehiExport/README.md`).
-
 ## The forms Lambda
 
 `POST /fanpierlabs-forms` stands in for the shared `fanpierlabs-forms` Lambda that
@@ -767,6 +832,26 @@ served as the login shell with the activity's data inlined, the way real instanc
   reCAPTCHA-gated step — is not implemented.
 
 ## What's NOT Implemented
+
+### Passkey assertions are not cryptographically verified
+
+`DoLogin` with `Type: "PasskeyLogin"` matches the credential by `rawId` and
+enforces the WebAuthn signature-counter rule — each assertion must present a
+counter strictly greater than the last one accepted, unless both are zero
+(`src/handlers/auth.ts`). It mints a fresh 32-byte challenge per login attempt,
+as a real instance does — but it does **not** verify the assertion signature
+against the registered public key, and it never checks that the assertion signed
+the challenge it just handed out.
+
+So the fake accepts an assertion whose signature is wrong, absent or forged, and
+a client that signs nothing at all still gets in. Counter handling is testable
+here — replay a count and the login is refused, exactly as on a real instance —
+but signing is not. A client's signing code needs tests of its own; passing here
+is not evidence it produces a signature Epic would accept.
+
+Verifying for real would mean a WebAuthn verifier in the fake and holding the
+challenge against the pending login. Worth doing if a client ever ships a
+signature bug this would have caught.
 
 ### Draft Persistence
 

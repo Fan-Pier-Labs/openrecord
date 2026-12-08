@@ -70,8 +70,7 @@ Connects to any Epic MyChart patient portal and exposes 35+ tools for reading an
 - **Medical History** — past conditions, surgical, family, and social history
 - **Letters** — after-visit summaries and clinical letters
 - **Documents** — clinical documents and visit records
-- **Your whole record in one file** — request an Epic EHI export (the 21st Century Cures Act right-of-access deliverable), watch it build, and download the package
-- **And more** — emergency contacts, goals, care journeys, questionnaires, education materials, linked accounts, medication refill requests
+- **And more** — emergency contacts, goals, care journeys, questionnaires, education materials, EHI export, linked accounts, medication refill requests
 
 ## How It Works
 

@@ -53,15 +53,6 @@ untested module fails the build.
 Currently: `request_refill`. Clearing it means capturing the request the shipped client sends,
 rebuilding the fake's handler around it, and watching one real refill land.
 
-**The way out, where the portal offers one.** This section is about a write whose 200 proves
-nothing. Where the write's own activity *reports* what it did, the capability can check instead of
-hoping: `request_ehi_export` reads Requested Records before and after submitting and reports success
-only for a release that was not there before, so an instance that ignored the request produces a
-throw rather than a payload — on every call, not once at verification time. That is why it ships
-implemented on a contract read from Epic's bundles with no real submission watched. It applies only
-where such a read-back exists; `request_refill` has none (a pharmacy queue is not a MyChart
-activity), which is why it is still here.
-
 This is for capabilities with no trustworthy implementation at all. It is **not** for a
 capability whose envelope is confirmed and whose element shape is merely uncaptured —
 `get_allergies`, `get_care_journeys`, `get_upcoming_orders` all pass elements

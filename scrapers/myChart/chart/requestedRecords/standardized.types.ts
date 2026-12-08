@@ -5,43 +5,35 @@
  * `./mychart.types.ts`.
  */
 
-export interface ReleaseRecordStandard {
+export interface ReleaseStandard {
   releaseId: string | null;
-  /** What `download_requested_record` sends as `docId`. */
   documentId: string | null;
   packageName: string | null;
   title: string | null;
   description: string | null;
-  /** MyChart's own value: `'EHI'`, `'VDT'`, or null/empty for an ROI release. */
+  /** `EHI`, `VDT`, or empty for an ROI release. */
   type: string | null;
-  /** MyChart's own code, `'1'`–`'9'`. {@link statusDescription} names it. */
+  /** MyChart's own status digit. */
   status: string | null;
+  /** Derived: what that digit means (`Submitted`, `Available`, …), or null. */
+  statusName: string | null;
   requestDate: string | null;
-  expireDateAndTime: string | null;
-  isDownloadable: boolean | null;
-  isEncrypted: boolean | null;
-  password: string | null;
-  recipient: string | null;
   requester: string | null;
-  /** Derived: {@link status} as the word Epic's own page shows for it. */
-  statusDescription: string | null;
-  /** Derived: `type === 'EHI'` — this release is a whole-record EHI export. */
-  isEhiExport: boolean;
-  /**
-   * Derived: whether `download_requested_record` would get a file for this
-   * release — Epic offers the download link on `isDownloadable` *and* an
-   * `expireDateAndTime`, and nowhere else.
-   */
-  canDownload: boolean;
+  recipient: string | null;
+  expireDateAndTime: string | null;
+  isEncrypted: boolean | null;
+  /** The package password MyChart generated. Kept out of `concise`. */
+  password: string | null;
+  isDownloadable: boolean | null;
 }
 
 export interface RequestedRecordsStandard {
-  /** Requested, not yet finished. */
-  pendingReleases: ReleaseRecordStandard[];
-  /** Finished and still within their expiry window. */
-  currentReleases: ReleaseRecordStandard[];
-  /** Expired, revoked or otherwise done with. */
-  pastReleases: ReleaseRecordStandard[];
+  /** Still being prepared — Epic has not released a file yet. */
+  pendingReleases: ReleaseStandard[];
+  /** Released and still available to download. */
+  currentReleases: ReleaseStandard[];
+  /** Expired, revoked or failed. */
+  pastReleases: ReleaseStandard[];
   isNotify: boolean | null;
   hideDownloadWarning: boolean | null;
 }

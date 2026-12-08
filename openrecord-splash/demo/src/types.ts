@@ -175,20 +175,18 @@ type ActivityFeedEntry = { date: string; type: string; description: string };
 type EhiExport = { availableFormats: string[]; lastExport: string; note: string };
 
 /**
- * One row of the Requested Records activity: a release of the record the
- * patient asked for. `canDownload` is the real gate — Epic offers the link
- * only on an available, unexpired release.
+ * One release in the Requested Records activity. The demo record starts with
+ * none; `request_ehi_export` files one, so a visitor sees the real flow —
+ * submit, poll, and a package that is not ready yet.
  */
-export type RequestedRecordRelease = {
+type RequestedRecord = {
   releaseId: string;
-  type: 'EHI' | 'ROI';
-  title: string;
-  status: string;
+  packageName: string;
+  type: string;
+  statusName: string;
   requestDate: string;
-  expireDate: string | null;
-  canDownload: boolean;
-  /** The password the package is encrypted with, when there is a package. */
-  password: string | null;
+  isDownloadable: boolean;
+  description: string;
 };
 
 type LinkedAccount = { organization: string; hostname: string; status: string };
@@ -338,7 +336,6 @@ export type PatientRecord = {
   educationMaterials: EducationMaterial[];
   activityFeed: ActivityFeedEntry[];
   ehiExport: EhiExport;
-  requestedRecords: RequestedRecordRelease[];
   linkedAccounts: LinkedAccount[];
   messageRecipients: MessageRecipient[];
   messageTopics: MessageTopic[];
@@ -368,8 +365,8 @@ export type PatientState = {
   emergencyContacts: EmergencyContact[];
   upcomingVisits: Visit[];
   availableAppointments: AppointmentOffer[];
-  /** Mutable: request_ehi_export adds a row here. */
-  requestedRecords: RequestedRecordRelease[];
+  /** Releases filed during this session. Nothing is pre-seeded. */
+  requestedRecords: RequestedRecord[];
 };
 
 /* ── Session ────────────────────────────────────────────────────────── */

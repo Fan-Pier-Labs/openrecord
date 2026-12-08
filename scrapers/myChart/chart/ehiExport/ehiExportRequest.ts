@@ -1,185 +1,130 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
 /**
- * Ask MyChart to build an EHI export: the 21st Century Cures Act
- * "export your whole record" request.
+ * Submit an EHI export request — the write half of the 21st Century Cures Act
+ * "export your whole record" surface.
  *
- * **This write verifies itself.** The rule for a write whose landing nobody
- * has watched is that it ships no scraper
- * (`docs/processor-layer-todo.md` §1a) — an endpoint that ignored the body
- * still answers 200, and the patient then believes their record is on the way.
- * Epic's own activity has a way out of that: submitting navigates to Requested
- * Records, where the new release is a row. So this reads that activity before
- * submitting and again after, and reports success only for a release that was
- * not there before. A `CreateROIRelease` that MyChart ignored leaves the list
- * unchanged, and this throws rather than claiming anything.
+ * This is the one request in the library that asks a human at the hospital to
+ * do work: Epic queues the export, builds it over hours to days, and releases
+ * a package into the Requested Records activity. It cannot be un-submitted
+ * from here, and most instances allow one at a time, so the capability is a
+ * `write` that every client confirmation-gates.
  *
- * The request shape is Epic's, read off `epic.px.client.release-of-information.js`
- * on 9 live instances where it was identical; see
- * [`README.md`](README.md) for every endpoint and every quirk.
+ * **MyChart answering is not proof the export was queued.** The shipped client
+ * treats any truthy payload as success and navigates away; nothing in the
+ * response says what was accepted. So `accepted` reports what MyChart
+ * answered, not what it did, and the receipt is `get_requested_records` — a
+ * submitted export appears in `pendingReleases` with `type: 'EHI'`. That is
+ * the check a caller must make before telling a patient the export is coming.
+ *
+ * The exchange, and the evidence behind every field in it, is in this folder's
+ * README under "Requesting an export".
  */
 
 import type { MyChartRequest } from '../../core/myChartRequest';
-import { RawCollector } from '../../core/rawResponse';
-import { rec, text, list, bool } from '../../processors/read';
-import { DetailedError } from '../../../../shared/detailedError';
-import { collectRequestedRecords } from '../requestedRecords/requestedRecords';
-import { releasesFrom } from '../requestedRecords/requestedRecords.processor';
-import type { ReleaseRecordStandard } from '../requestedRecords/standardized.types';
+import { RawCollector, type RawResponse } from '../../core/rawResponse';
+import { bool, list, rec, text } from '../../processors/read';
+import { CodedError } from '../../../../shared/detailedError';
 import type { GetEhiETemplates } from './mychart.types';
 
-/** The release-of-information activity page, for its antiforgery token. */
-const ROI_PAGE = '/app/release-of-information';
+export interface EhiExportRequestParams {
+  /**
+   * A template `id` from `get_ehi_export`. Omitted, the first template the
+   * instance offers is used — which is what Epic's own form preselects.
+   */
+  templateId?: string;
+  /** Free text filed with the request. Epic's `patientComment`. */
+  comment?: string;
+}
 
 export interface EhiExportRequestResult {
-  /** Always true: anything else throws. */
-  submitted: true;
-  /** The template the export was requested against, or null on a no-build instance. */
-  templateId: string | null;
-  templateName: string | null;
-  /** The row the request became in Requested Records. */
-  release: ReleaseRecordStandard;
-  /**
-   * The consent text MyChart required before the request could be sent, as
-   * MyChart worded it. Recorded because agreeing to it is part of submitting.
-   */
-  legalText: string;
-  message: string;
+  /** The template actually submitted, empty on a no-build instance. */
+  templateID: string;
+  /** Its name, when the instance named it. */
+  templateName: string;
+  /** The instance has no template build and exports its one fixed package. */
+  isNoBuildEhie: boolean;
+  /** Whether MyChart answered the submit with anything at all — see the module note. */
+  accepted: boolean;
+  /** MyChart's own answer, untouched. */
+  response: unknown;
+  /** What a caller must do next to learn whether the export is really queued. */
+  confirmWith: string;
 }
 
-/** Templates, plus the two flags that decide whether a request is possible at all. */
-async function readTemplates(collector: RawCollector, token: string) {
-  const body = rec<GetEhiETemplates>(await collector.postJson('/api/release-of-information/GetEHIETemplates', token, {}));
-  return {
-    isNoBuildEhie: bool(body.isNoBuildEhie),
-    existingEHIE: bool(body.existingEHIE),
-    templates: list(body.ehieTemplates).map((value) => {
-      const t = rec(value);
-      return { id: text(t.id), name: text(t.name), description: text(t.description) };
-    }),
-  };
-}
+const CONFIRM =
+  'Call get_requested_records: a queued export appears in pendingReleases with type "EHI". ' +
+  'Until it does, the request has not been confirmed — do not report the export as submitted.';
 
 /**
- * Request an EHI export of the active patient record.
+ * Ask MyChart for an EHI export of the active patient record.
  *
- * `templateId` is a template `id` from `get_ehi_export`. It may be omitted
- * when the instance offers exactly one template, or none at all with
- * `isNoBuildEhie` set — Epic's own page submits an empty `templateID` in that
- * case, which is the whole record rather than a built subset.
+ * Refuses rather than submitting when the instance offers no export, or when
+ * it already holds one — Epic's own form hides itself on `existingEHIE`, and a
+ * second request is neither wanted nor known to be accepted.
  */
 export async function requestEhiExport(
   mychartRequest: MyChartRequest,
-  options: { templateId?: string | undefined; comment?: string | undefined } = {},
-): Promise<EhiExportRequestResult> {
+  params: EhiExportRequestParams = {},
+): Promise<{ raw: RawResponse; result: EhiExportRequestResult }> {
   const collector = new RawCollector(mychartRequest);
+  const token = await collector.pageToken('/app/release-of-information');
+  const templates = rec<GetEhiETemplates>(await collector.postJson('/api/release-of-information/GetEHIETemplates', token, {}));
 
-  // Before: whatever this record already has, so the new row is identifiable
-  // by its absence here rather than by trusting the submit's own 200.
-  const before = new Set(
-    releasesFrom(await collectRequestedRecords(collector))
-      .map((r) => r.releaseId)
-      .filter((id): id is string => id !== null),
-  );
-
-  const token = await collector.pageToken(ROI_PAGE);
-  const { isNoBuildEhie, existingEHIE, templates } = await readTemplates(collector, token);
-
-  if (existingEHIE) {
-    throw new DetailedError(
-      'This MyChart record already has an EHI export request on file, and MyChart allows only one at a time.',
-      'This MyChart record already has an EHI export request on file, and MyChart allows only one at a time. ' +
-        'Use get_requested_records to see where it is, and download_requested_record once it is available. ' +
-        'Nothing was submitted.',
-      'MYCHART_EHI_EXPORT_ALREADY_REQUESTED',
+  const isNoBuildEhie = bool(templates.isNoBuildEhie);
+  if (bool(templates.existingEHIE)) {
+    throw new CodedError(
+      'MYCHART_EHI_EXPORT_EXISTS',
+      'MyChart already holds an EHI export request for the active patient record, and Epic offers the ' +
+        'request form only when there is none. Nothing was submitted. ' +
+        'get_requested_records shows the existing one and whether it is ready to download.',
     );
   }
 
-  const requested = (options.templateId ?? '').trim();
-  let template = { id: '', name: '', description: '' };
-  if (isNoBuildEhie) {
-    // Epic sends an empty templateID here: there is nothing to pick between.
-    if (requested) {
-      throw new DetailedError(
-        'This MyChart offers no EHI export templates to choose between, so no template_id can be sent.',
-        'This MyChart offers no EHI export templates to choose between (`isNoBuildEhie`), so no template_id ' +
-          `can be sent; it exports the whole record. Call request_ehi_export again with no template_id. ` +
-          'Nothing was submitted.',
-        'MYCHART_NO_SUCH_EHI_TEMPLATE',
-      );
-    }
-  } else if (templates.length === 0) {
-    throw new DetailedError(
-      'This MyChart instance offers no EHI export: it serves the activity but publishes no template.',
-      'This MyChart instance offers no EHI export: it serves the release-of-information activity but ' +
-        'publishes no template and does not export the whole record either. Coverage is uneven per ' +
-        'deployment — the health system\'s medical-records office is the only route to a full export here. ' +
-        'Nothing was submitted.',
+  const offered = list(templates.ehieTemplates).map((value) => {
+    const t = rec(value);
+    return { id: text(t.id), name: text(t.name) };
+  });
+  if (!isNoBuildEhie && offered.length === 0) {
+    throw new CodedError(
       'MYCHART_EHI_EXPORT_UNAVAILABLE',
+      'This MyChart instance offers no EHI export template, so there is nothing to request. ' +
+        'Nothing was submitted. Coverage is per-organization: get_ehi_export reports what this one offers.',
     );
-  } else {
-    const found = requested
-      ? templates.find((t) => t.id === requested)
-      : templates.length === 1
-        ? templates[0]
-        : undefined;
-    if (!found) {
-      const offered = templates.map((t) => `${t.id} (${t.name})`).join(', ');
-      throw new DetailedError(
-        requested
-          ? 'That template id is not one this MyChart offers for an EHI export.'
-          : 'This MyChart offers more than one EHI export template, so one has to be named.',
-        (requested
-          ? `This MyChart offers no EHI export template ${requested}.`
-          : 'This MyChart offers more than one EHI export template, so template_id has to say which.') +
-          ` It offers: ${offered}. get_ehi_export lists them with their descriptions. Nothing was submitted.`,
-        'MYCHART_NO_SUCH_EHI_TEMPLATE',
-      );
-    }
-    template = found;
   }
 
-  // Epic gates its own submit button on this call: the patient agrees to the
-  // text it returns, so a request goes nowhere without it.
-  const legalBody = rec(
-    await collector.postJson('/api/release-of-information/GetEHIELegalText', token, {
-      templateID: template.id,
-      PageNonce: '',
-    }),
-  );
+  // Epic's form preselects the first template; a caller that names one gets it
+  // checked against the list rather than posted blind, because an id MyChart
+  // does not know is a 200 that exports nothing.
+  const chosen = params.templateId
+    ? offered.find((t) => t.id === params.templateId)
+    : offered[0];
+  if (!isNoBuildEhie && !chosen) {
+    throw new CodedError(
+      'MYCHART_EHI_EXPORT_UNAVAILABLE',
+      `This MyChart instance offers no EHI export template with id ${params.templateId}. Nothing was submitted. ` +
+        `It offers ${offered.length === 0 ? 'none' : offered.map((t) => t.id).join(', ')} — take the id from get_ehi_export.`,
+    );
+  }
 
-  await collector.postJson('/api/release-of-information/CreateROIRelease', token, {
-    patientComment: options.comment ?? '',
+  const templateID = isNoBuildEhie ? '' : chosen!.id;
+  const response = await collector.postJson('/api/release-of-information/CreateROIRelease', token, {
+    patientComment: params.comment ?? '',
     isNoBuildEhie,
-    templateID: template.id,
+    templateID,
     isEhie: true,
   });
 
-  // After: the row the request became. This, not the 200 above, is the proof.
-  const after = releasesFrom(await collectRequestedRecords(collector));
-  const created = after.find((r) => r.releaseId !== null && !before.has(r.releaseId));
-
-  if (!created) {
-    throw new DetailedError(
-      'MyChart accepted the EHI export request and then listed no such request, so nothing was submitted.',
-      'MyChart answered the EHI export request with a success and then listed no new request in Requested ' +
-        'Records, which is what an instance that ignored the request looks like. Treat the export as NOT ' +
-        'requested and do not report it as submitted. Requesting it in MyChart directly, or through the ' +
-        'health system\'s medical-records office, is the way through. ' +
-        'Please report this instance so the request can be fixed for it.',
-      'MYCHART_WRITE_NOT_CONFIRMED',
-    );
-  }
-
   return {
-    submitted: true,
-    templateId: template.id || null,
-    templateName: template.name || null,
-    release: created,
-    legalText: text(legalBody.legalText),
-    message:
-      `MyChart has the EHI export request and lists it as "${created.statusDescription ?? created.status}". ` +
-      'Epic assembles the package server-side and gives no estimate; get_requested_records reports when it ' +
-      'is available, and download_requested_record then fetches it.',
+    raw: collector.toRaw(),
+    result: {
+      templateID,
+      templateName: isNoBuildEhie ? '' : chosen!.name,
+      isNoBuildEhie,
+      // The shipped client's own test: a truthy payload means submitted.
+      accepted: Boolean(response),
+      response,
+      confirmWith: CONFIRM,
+    },
   };
 }

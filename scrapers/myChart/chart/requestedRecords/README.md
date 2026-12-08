@@ -1,131 +1,164 @@
 # `requestedRecords`
 
-The Requested Records activity — where a record release the patient asked for is
-collected. The other half of [`ehiExport/`](../ehiExport/): that folder lists the
-EHI export templates an instance offers and submits a request against one, and
-Epic's own flow then navigates here. **This is the only surface that says
-whether a package is ready, and the only one that serves its bytes.**
+Every record release MyChart is preparing or holding for the patient — the
+"Requested Records" activity, and the status-and-download half of the EHI
+export flow. The request half is [`ehiExport/`](../ehiExport/).
 
 | | |
 | --- | --- |
 | **Capabilities** | `get_requested_records` (read, `lessFrequentlyUsed`) · `download_requested_record` (read, returns a file, `lessFrequentlyUsed`) |
-| **Source** | [`requestedRecords.ts`](requestedRecords.ts) · [`requestedRecords.processor.ts`](requestedRecords.processor.ts) · [`releaseDownload.ts`](releaseDownload.ts) |
-| **Activity** | React `/app/requested-records` (Epic's own links call it `Documents/Released`) |
+| **Source** | [`requestedRecords.ts`](requestedRecords.ts) · [`requestedRecords.processor.ts`](requestedRecords.processor.ts) · [`recordDownload.ts`](recordDownload.ts) |
+| **Activity** | React `/app/requested-records` |
 
 ## Endpoints
 
 | Request | Body | Purpose |
 | --- | --- | --- |
 | `GET /app/requested-records` | — | antiforgery token |
-| `POST /api/requested-records/GetReleaseRecords` | `{}` | every release on this record, in three lists |
-| `GET /Documents/Released/Download` | `?releaseId=…&docId=…&downloadedFileName=…` | the package bytes |
+| `POST /api/requested-records/GetReleaseRecords` | `{}` | the three release lists |
+| `GET /Documents/Released/Download` | `?releaseId=…&docId=…&downloadedFileName=…` | the package itself |
 
-Not implemented, documented so nobody has to read the bundle again:
-`POST /api/requested-records/CancelRelease`, body `{ releaseId, isEhi }` — Epic's
-"cancel request" button. Nothing needs it yet.
+Epic's own activity has a third endpoint, `POST /api/requested-records/CancelRelease`
+(`{ releaseId, isEhi }`), which withdraws a pending release. Nothing here calls it —
+see [Not implemented](#not-implemented).
 
-## Provenance — read this before trusting the field list
+## Where this contract comes from
 
-**No response from these endpoints has ever been captured.** No account this
-project can reach has a record release on file, so there is nothing to capture.
+**Epic's shipped client, plus five signed-in reads.** No capture archive holds
+a `GetReleaseRecords` response. What *has* been verified is the client that Epic
+serves, and then the endpoint itself: the
+activity's React bundle is public at
+`/<mount>/scripts/lib/pxbuild/epic.px.client.requested-records.js`, and
+`bun dev-scripts/probe-roi-surface.ts` reads it from the instance directory.
 
-Everything here instead comes from Epic's own client bundle,
-`epic.px.client.requested-records.js`, read on **9 live instances** where it was
-identical in every respect recorded below: the endpoint paths, the download
-link's three parameters, the nine status codes, the envelope's five keys, and
-every field name the row reads. The bundles are fetchable without credentials
-(see [`SCRAPING.md`](../../SCRAPING.md)), which is what made a 9-instance sample
-cheap; the ninth agreed with the first byte for byte.
+Sampling 200 hosts evenly from the 1,448 in
+`list-all-mycharts/mychart-instances.json`, **171 served both bundles** — the
+other 29 are gone, blocked, or directory URLs that point at a login path rather
+than a mount. **All 171 agree** on:
 
-So the **names** are Epic's and the **shape** is Epic's. What is unknown is each
-value's type, whether an instance ever omits one, and — most importantly — the
-*timeline*: how long a real export sits at each status and in what order it
-moves. Nothing here models one, and `fake-mychart` deliberately does not either
-(`fake-mychart/src/data/releaseShapes.ts` says why).
+- the two endpoint paths above, and no others in this activity
+- the download URL and its three query parameters
+- the status enum below, character for character
+- the `EHI` and `VDT` type strings
 
-## Notes and behaviours that bite
+Three Epic build hashes are represented among them, so this is not one build
+seen 171 times. The one difference found: 5 of those 171 (an older build) post
+`CancelRelease` without `isEhi` — an endpoint nothing here calls.
 
-- **Three lists, not one.** `pendingReleases` (asked for, not finished),
-  `currentReleases` (finished and unexpired), `pastReleases` (expired, revoked,
-  done with). A lookup by id has to search all three — `releasesFrom()` does.
-- **`status` is a string, `'1'`–`'9'`**, and it is Epic's own enum:
-  Submitted, Available, Revoked, Expired, Failed, FailedFileSize,
-  PendingProcessing, InProgress, Complete. `statusDescription` names it;
-  a code Epic has never published comes out `null` rather than guessed at.
-- **The download gate is two fields, not one.** Epic's row renders the link on
-  `isDownloadable` **and** a non-empty `expireDateAndTime`, and nowhere else.
-  `canDownload` is both halves, so a release flagged downloadable with no
-  expiry — which Epic itself would not offer — is not reported as downloadable
-  here either.
-- **`type` discriminates three flows**: `'EHI'` is a whole-record export,
-  `'VDT'` is a downloaded visit record, and **absent or empty is an ordinary
-  release of information**. Epic's own heading logic is
-  `title || (type === 'EHI' ? <ehie string> : type ? '' : <roi string>)`, which
-  is why an empty `type` is meaningful rather than missing.
-- **An EHI package is an encrypted ZIP and `password` is how it opens.** MyChart
-  shows it to the patient on this page, so it is in `standard`, in `json` **and
-  in `concise`**: a caller handed the bytes without it cannot read the record.
-  It rides on the downloaded file too (`ReleaseFile.password`).
-- **`download_requested_record` takes one id and looks the other two up.** Epic
-  builds the link from three fields of the row it is rendering. Asking a caller
-  for `releaseId`, `documentId` and `packageName` verbatim buys one saved
-  request and pays for it by silently serving the wrong release, or nothing, if
-  any of the three is wrong. It also means the refusal can say *why* there is no
-  file — still being prepared, failed, expired are three different answers to
-  "where is my record", and **all of them are 200s on this route**.
-- **No download is a 200, not a 404** (modelled on the DCS route, which was
-  measured doing exactly this for an id it will not serve). Both plausible
-  refusals are checked on the payload: an empty body, and an HTML page where the
-  package should be. Unlike the Document Center, `text/html` is never a real
-  package here, so it needs no exception.
-- **The three download refusals are told apart by code**, not by their wording:
-  `MYCHART_NO_SUCH_DOCUMENT` (no such release on this record),
-  `MYCHART_DOCUMENT_NOT_RELEASED` (listed, no file — still building, failed or
-  expired) and `MYCHART_DOWNLOAD_FAILED`
-  ([`docs/error-codes.md`](../../../../docs/error-codes.md)).
+### Signed in, on five instances
+
+`GetReleaseRecords` has since been called on **five real instances, on real
+accounts, and answered 200 on all five** with exactly the envelope above:
+`pendingReleases`, `currentReleases`, `pastReleases`, `isNotify`,
+`hideDownloadWarning`, and no other key. So the envelope is observed, not
+inferred.
+
+### A real record, on three instances
+
+An EHI export was then requested on the three instances that offer one, and all
+three filed a release. What they answered, identically, is worth stating because
+the fixtures had guessed four of these wrong:
+
+| Field | What real Epic filed |
+| --- | --- |
+| `status` / `statusName` | **`8` / `InProgress`** — not `1` / `Submitted`. Nothing observed has ever sat in Submitted, so do not poll for it |
+| `packageName` | **`Requested Record.zip` already set**, hours before any file exists — so it is not a signal that one does |
+| `title`, `expireDateAndTime`, `isDownloadable` | literal **`null`**, not `''` or `false`. This is why `isAvailable` tests `=== true` and every field here is optional |
+| `requestDate` | zero-padded `MM/DD/YYYY` |
+| `releaseId` | an opaque token, already escaped by Epic in its own scheme (`-2F`, `-3D`, `-24` for `/`, `=`, `$`). Pass it through untouched — `encodeURIComponent` leaves it alone, which is why the download URL is built with it |
+| `documentId`, `requester`, `recipient`, `description`, `password` | empty strings |
+
+`isEncrypted` was `false` on all three, so **an encrypted package and its
+`password` are still unobserved**, as is a release in `currentReleases`, a
+`VDT` type, and the download itself. Those remain the client's field names only.
+
+The request side is where organizations differ, and the sample is small but
+unanimous in being uneven — of the same five instances, `GetEHIETemplates`
+answered **three** with templates (one offering two of them, split by whether
+certain sensitive data is included), refused **one with a 403** while serving
+the activity's own page 200, and on **one** was intercepted by the web
+application firewall in front of MyChart, which answered 200 with a block page.
+So `MYCHART_EHI_EXPORT_UNAVAILABLE` is a real state a caller meets, and a 403
+here means the organization has the activity but withholds the API — not that
+the request shape is wrong.
+
+So the **field names** are Epic's own, read off the code that consumes them.
+Nothing about the **values** is verified, which is why every field on
+[`mychart.types.ts`](mychart.types.ts) is optional, read through `rec<T>()`,
+and emitted as `null` rather than guessed at. `fake-mychart` models these
+routes from the same source and says so in its handler; `conformToShape` is
+deliberately not used for them, because there is no capture skeleton to conform
+to and borrowing one would dress a model in a capture's authority.
+
+## Notes and research
+
+- **Three lists, not a status field on one list.** `pendingReleases` is what
+  Epic is still preparing, `currentReleases` what is released and fetchable,
+  `pastReleases` what expired, was revoked or failed. A caller polling an EHI
+  export watches an entry move from the first to the second.
+- **`status` is a bare digit**, so the processor derives `statusName` beside it
+  (never over it — the digit is MyChart's field). Epic's own enum:
+
+  | | | | |
+  | --- | --- | --- | --- |
+  | `1` Submitted | `2` Available | `3` Revoked | `4` Expired |
+  | `5` Failed | `6` FailedFileSize | `7` PendingProcessing | `8` InProgress |
+  | `9` Complete | | | |
+
+  Epic's UI branches on four of them and shows a download button on
+  `isDownloadable` alone. `isAvailable()` here requires **both** `status === '2'`
+  and `isDownloadable`, because a download link built for anything else gets a
+  200 with an empty body, not an error.
+- **`FailedFileSize` is its own state.** An export too large to package fails
+  differently from one that errored, and Epic distinguishes them; so does
+  `statusName`, rather than flattening both to "failed".
+- **The download needs the row, not just the id.** `docId` and
+  `downloadedFileName` come off the release — a caller cannot supply them — so
+  `download_requested_record` reads the list first. That extra POST is also
+  what lets it refuse with a reason ("is Submitted, so MyChart is holding no
+  file for it yet") instead of saving a zero-byte medical record.
+- **An encrypted package's password comes back with the file.** MyChart
+  generates one per release and shows it beside the download button;
+  `RequestedRecordFile.password` carries it, because the archive cannot be
+  opened without it. It is in `json` mode and kept out of `concise`.
+- **A `VDT` release is not an EHI export.** The same activity lists "download
+  my record" packages and ROI releases sent to a third party. A caller after
+  the export has to read `type`.
+
+## Not implemented
+
+**`CancelRelease`** — withdrawing a pending release. It is a write whose
+response nobody has seen, and the only way to verify it is to submit a real
+export and then cancel it, which is not something to do speculatively on
+someone's chart. The endpoint and body are recorded above so that whoever
+implements it does not start from nothing; the bar a write has to clear is the
+one in [`medications/REFILL.md`](../medications/REFILL.md).
 
 ## Modes: what each mode carries
 
-Part of the processor layer. The rules (never rename a MyChart field, membership
-by field name, markup only in `raw`, never invent a shape) are in
+Part of the processor layer. The rules (never rename a MyChart field,
+membership by field name, markup only in `raw`, never invent a shape) and the
+drop-reason tags are in
 [`docs/processor-layer-proposal.md`](../../../../docs/processor-layer-proposal.md).
-
-Columns: **Field** (MyChart's name, or the derived name), **What it is**,
-**Derived** (✓ when the processor computes it; such a field is never in `raw`),
-**Standard / JSON**, **Concise**, **Reasoning**.
 
 ### `get_requested_records`
 
-`POST /api/requested-records/GetReleaseRecords`. The three lists are projected
-identically; the table describes one release.
+`POST /api/requested-records/GetReleaseRecords`.
 
 | Field | What it is | Derived | Standard / JSON | Concise | Reasoning |
 | --- | --- | :-: | :-: | :-: | --- |
-| `releaseId` | The release's id | — | ✓ | ✓ | What `download_requested_record` takes. |
-| `title`, `description` | What the release is | — | ✓ | title | `description` can be long; the title is the row. |
-| `type` | `EHI` / `VDT` / empty (ROI) | — | ✓ | ✓ | Which flow this came from. |
-| `status` | Epic's code, `'1'`–`'9'` | — | ✓ | — | The code itself; `statusDescription` is the readable half. |
-| `statusDescription` | The word Epic's page shows | ✓ | ✓ | ✓ | "is my export ready" is the question this activity exists for. |
-| `requestDate`, `expireDateAndTime` | When it was asked for / when it goes | — | ✓ | ✓ | The download window. |
-| `isDownloadable` | Epic's flag | — | ✓ | — | Half of the gate; `canDownload` is the usable answer. |
-| `canDownload` | `isDownloadable` **and** an expiry | ✓ | ✓ | ✓ | Epic's own gate, both halves. |
-| `password`, `isEncrypted` | How the package opens | — | ✓ | `password` | Without it the bytes are unreadable. |
-| `isEhiExport` | `type === 'EHI'` | ✓ | ✓ | — | `type` already carries it in concise. |
-| `documentId`, `packageName` | The download link's other two parameters | — | ✓ | — | Opaque; the capability reads them itself. |
-| `recipient`, `requester` | Who it went to / who asked | — | ✓ | — | Detail, and usually empty for a self-request. |
-| `isNotify`, `hideDownloadWarning` | Page config | — | ✓ | — | Envelope flags, not a release. |
+| `pendingReleases`, `currentReleases`, `pastReleases` | The three lists | — | ✓ | ✓ | The whole point of the endpoint. |
+| `…[].releaseId` | Release id | — | ✓ | ✓ | What `download_requested_record` takes. |
+| `…[].packageName`, `.type`, `.requestDate`, `.expireDateAndTime`, `.isDownloadable`, `.isEncrypted` | Which package, when, until when, fetchable or not | — | ✓ | ✓ | What a poll is for. |
+| `…[].statusName` | What `status` means | ✓ | ✓ | ✓ | `status` is a digit; this is the answer the caller wants. |
+| `…[].status` | MyChart's status digit | — | ✓ | — | Kept so nothing shadows MyChart's own field. |
+| `…[].documentId` | The document behind the package | — | ✓ | — | Link material, not an answer. |
+| `…[].title`, `.description`, `.requester`, `.recipient` | Labels off the row | — | ✓ | — | Detail. |
+| `…[].password` | The encrypted package's password | — | ✓ | — | A secret that only matters once the file is in hand; `download_requested_record` returns it with the bytes. |
+| `isNotify`, `hideDownloadWarning` | UI flags | — | ✓ | — | Detail. |
 
 ### `download_requested_record`
 
-Returns a `FilePayload` (bytes, a safe `fileName`, `mimeType`), not JSON, plus
-`releaseId`, `packageName`, `password` and the `status` the release had when it
-was fetched. `mode` does not apply.
-
-## Verified
-
-The contract on **9 live instances'** own client bundles (above). The *scrapers*
-are covered end to end against `fake-mychart`
-(`scrapers/myChart/__tests__/fake-mychart/capabilities.integration.test.ts`):
-request → listed → download, plus the refusals for a pending release, an expired
-one, and an id the record does not hold. **No download of a real EHI package has
-been watched**, and no release has ever been seen changing status.
+`GET /Documents/Released/Download`. Returns a file, so it has no output modes:
+`fileName`, `mimeType`, `bytes`, plus `releaseId`, `packageName` and
+`password`.

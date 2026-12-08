@@ -1,42 +1,37 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
 /**
- * The Requested Records activity — where a record release the patient asked
- * for is collected.
+ * Every record release MyChart is preparing or holding for the patient — the
+ * "Requested Records" activity, and the status half of the EHI export flow.
  *
- * This is the other half of `chart/ehiExport/`. That folder lists the EHI
- * export templates an instance offers and submits a request against one;
- * Epic's own flow then navigates here, and this is the only surface that says
- * whether the package is ready and the only one that serves its bytes.
+ * An EHI export takes hours to days to build, so this is the poll a caller
+ * drives: `request_ehi_export` submits, this says what state the package is
+ * in, and `download_requested_record` fetches it once `status` is `2`
+ * (`Available`).
  *
- * Endpoints and the research behind them: [`README.md`](README.md).
+ * The same activity lists the other two kinds of release — a `VDT` "download
+ * my record" package and a plain ROI release sent to a third party — so a
+ * caller after the export has to read `type`.
+ *
+ * Endpoints and the evidence behind them: this folder's README.
  */
 
 import type { MyChartRequest } from '../../core/myChartRequest';
 import { RawCollector, type RawResponse } from '../../core/rawResponse';
 import { requestedRecordsProcessor, type RequestedRecordsStandard } from './requestedRecords.processor';
 
-export type { RequestedRecordsStandard } from './standardized.types';
-export { requestedRecordsProcessor } from './requestedRecords.processor';
+export type { ReleaseStandard, RequestedRecordsStandard } from './requestedRecords.processor';
+export { requestedRecordsProcessor, RELEASE_STATUS, isAvailable } from './requestedRecords.processor';
 
-/** The activity page, for its antiforgery token. */
-const REQUESTED_RECORDS_PAGE = '/app/requested-records';
+/** The activity page, which is also where the download link is rooted. */
+export const REQUESTED_RECORDS_PAGE = '/app/requested-records';
 
 /** `GET /app/requested-records` for the token, then `POST /api/requested-records/GetReleaseRecords`. */
 export async function fetchRequestedRecordsRaw(mychartRequest: MyChartRequest): Promise<RawResponse> {
   const collector = new RawCollector(mychartRequest);
-  await collectRequestedRecords(collector);
-  return collector.toRaw();
-}
-
-/**
- * The same exchange on a caller's own collector, so the EHI request flow can
- * read this activity before and after submitting and still hand back one
- * envelope. Returns the `GetReleaseRecords` body.
- */
-export async function collectRequestedRecords(collector: RawCollector): Promise<unknown> {
   const token = await collector.pageToken(REQUESTED_RECORDS_PAGE);
-  return collector.postJson('/api/requested-records/GetReleaseRecords', token, {});
+  await collector.postJson('/api/requested-records/GetReleaseRecords', token, {});
+  return collector.toRaw();
 }
 
 /** The standard object — what `mode: 'json'` returns. */

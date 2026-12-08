@@ -318,11 +318,6 @@ export const bartRecord: PatientRecord = {
     note: 'Electronic Health Information export available per 21st Century Cures Act. Proxy access covers this record.',
   },
 
-  // Nothing requested on this record yet, which is what makes
-  // request_ehi_export exercisable here: Homer's own already has one, and
-  // MyChart allows only one outstanding request per record.
-  requestedRecords: [],
-
   linkedAccounts: [],
 
   messageRecipients: [

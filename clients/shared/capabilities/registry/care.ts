@@ -19,11 +19,8 @@ import { fetchActivityFeedRaw, activityFeedProcessor } from '../../../../scraper
 import { fetchEducationMaterialsRaw, educationMaterialsProcessor } from '../../../../scrapers/myChart/chart/educationMaterials/educationMaterials';
 import { fetchEhiExportRaw, ehiExportProcessor } from '../../../../scrapers/myChart/chart/ehiExport/ehiExport';
 import { requestEhiExport } from '../../../../scrapers/myChart/chart/ehiExport/ehiExportRequest';
-import {
-  fetchRequestedRecordsRaw,
-  requestedRecordsProcessor,
-} from '../../../../scrapers/myChart/chart/requestedRecords/requestedRecords';
-import { downloadRequestedRecord } from '../../../../scrapers/myChart/chart/requestedRecords/releaseDownload';
+import { fetchRequestedRecordsRaw, requestedRecordsProcessor } from '../../../../scrapers/myChart/chart/requestedRecords/requestedRecords';
+import { downloadRequestedRecord } from '../../../../scrapers/myChart/chart/requestedRecords/recordDownload';
 import { fetchLinkedAccountsRaw, linkedAccountsProcessor } from '../../../../scrapers/myChart/chart/otherMyCharts/otherMyCharts';
 import { optStr, requireStr } from '../args';
 import type { CapabilityImpl } from '../types';
@@ -167,40 +164,35 @@ export const CARE_CAPABILITIES: readonly CapabilityImpl[] = [
     id: 'request_ehi_export',
     title: 'Request an EHI export',
     description:
-      'Ask MyChart to build an EHI export — the 21st Century Cures Act "give me my whole record" request, ' +
-      'which produces one package holding far more than the portal\u2019s own activities show. ' +
-      'Name a template `id` from get_ehi_export, or omit it where the instance offers exactly one. ' +
-      'MyChart allows one outstanding request per record, assembles the package server-side with no estimate, ' +
-      'and the request cannot be withdrawn here \u2014 ask the patient before calling this. ' +
-      'get_requested_records then reports when it is ready and download_requested_record fetches it.',
+      'Ask this MyChart for an Electronic Health Information export — the whole chart in one package, built by Epic ' +
+      'itself. Pick a template id from get_ehi_export (omit it to take the one Epic\u2019s own form preselects). ' +
+      'This files a real request that staff at the organization process over hours to days and that cannot be ' +
+      'withdrawn from here, and most instances allow only one at a time. MyChart answering is not proof it was ' +
+      'queued: confirm with get_requested_records, where a queued export appears in pendingReleases with type "EHI".',
     kind: 'write',
     group: 'Care',
     lessFrequentlyUsed: true,
     params: [
-      {
-        name: 'template_id',
-        type: 'string',
-        description:
-          'The `id` of the chosen template from get_ehi_export, copied verbatim. Omit when the instance ' +
-          'offers one template, or none at all (it then exports the whole record).',
-      },
-      {
-        name: 'comment',
-        type: 'string',
-        description: 'Optional note to the medical-records office, sent with the request.',
-      },
+      { name: 'template_id', type: 'string', description: 'An `id` from get_ehi_export. Defaults to the first template the instance offers.' },
+      { name: 'comment', type: 'string', description: 'Free text filed with the request, where the instance accepts comments.' },
     ],
-    run: (request, args) =>
-      requestEhiExport(request, { templateId: optStr(args, 'template_id'), comment: optStr(args, 'comment') }),
+    run: async (request, args) => {
+      const templateId = optStr(args, 'template_id');
+      const comment = optStr(args, 'comment');
+      const { result } = await requestEhiExport(request, {
+        ...(templateId !== undefined ? { templateId } : {}),
+        ...(comment !== undefined ? { comment } : {}),
+      });
+      return result;
+    },
   },
   {
     id: 'get_requested_records',
     title: 'Requested records',
     description:
-      'Record releases this chart has asked for and where each one is: EHI exports, releases of information, ' +
-      'and downloaded visit records. Carries each release\u2019s status, when it expires, the password its ' +
-      'package is encrypted with, and whether it can be downloaded yet. This is how to tell whether a ' +
-      'request_ehi_export has finished.',
+      'Record releases MyChart is preparing or holding for the patient: EHI exports (type "EHI"), ' +
+      '"download my record" packages (type "VDT") and releases sent to a third party. This is the status poll for ' +
+      'request_ehi_export — read statusName, and download it with download_requested_record once it is Available.',
     kind: 'read',
     group: 'Care',
     lessFrequentlyUsed: true,
@@ -210,23 +202,18 @@ export const CARE_CAPABILITIES: readonly CapabilityImpl[] = [
   },
   {
     id: 'download_requested_record',
-    title: 'Download a requested record',
+    title: 'Download a released record package',
     description:
-      'Download a finished record release as the file MyChart serves for it \u2014 for an EHI export, the ' +
-      'whole chart in one package. Identify it with the `releaseId` of a release from get_requested_records. ' +
-      'The package is usually an encrypted ZIP; get_requested_records carries its `password`. ' +
-      'The file is saved on the user\u2019s own device and the path returned.',
+      'Download one released record package — an EHI export, a "download my record" bundle or an ROI release — as ' +
+      'the file MyChart serves for it, usually a zip. Identify it with a `releaseId` from get_requested_records. ' +
+      'The file is saved on the user\u2019s own device and the path returned; an encrypted package also carries the ' +
+      'password MyChart generated for it.',
     kind: 'read',
     group: 'Care',
     lessFrequentlyUsed: true,
     returnsFile: true,
     params: [
-      {
-        name: 'release_id',
-        type: 'string',
-        required: true,
-        description: 'The `releaseId` of the chosen release from get_requested_records. Copy it verbatim.',
-      },
+      { name: 'release_id', type: 'string', required: true, description: 'The `releaseId` of the chosen release from get_requested_records. Copy it verbatim.' },
     ],
     run: (request, args) => downloadRequestedRecord(request, requireStr(args, 'release_id')),
   },
