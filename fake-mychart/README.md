@@ -431,9 +431,13 @@ What you get to test against, and where it is documented here:
 - **Unhappy paths** — a wrong password answers `invalid_login`; `mode()` turns on
   Terms & Conditions, flips the mount shape, fails named endpoints and delays
   responses.
-- **Passkeys** — registration, listing, deletion and the signature-counter rule,
-  with the caveat in
-  [Passkey assertions are not verified](#passkey-assertions-are-not-cryptographically-verified).
+- **Passkeys** — registration, listing, deletion, the signature-counter rule,
+  and a real WebAuthn assertion check at sign-in: challenge, origin, `rpIdHash`
+  and signature against the registered key, so a client's signing code is
+  genuinely exercised. See
+  [Passkey assertions are cryptographically verified](#passkey-assertions-are-cryptographically-verified)
+  for the one thing that is still unmodelled — how a real instance *reports* a
+  bad assertion.
 
 Two things the package deliberately does not hide: the server is a separate
 process (so `close()` really disposes of its RAM), and its state is global (so
@@ -872,25 +876,14 @@ served as the login shell with the activity's data inlined, the way real instanc
 
 ## What's NOT Implemented
 
-### Passkey assertions are not cryptographically verified
+### How a real instance refuses a passkey assertion
 
-`DoLogin` with `Type: "PasskeyLogin"` matches the credential by `rawId` and
-enforces the WebAuthn signature-counter rule — each assertion must present a
-counter strictly greater than the last one accepted, unless both are zero
-(`src/handlers/auth.ts`). It mints a fresh 32-byte challenge per login attempt,
-as a real instance does — but it does **not** verify the assertion signature
-against the registered public key, and it never checks that the assertion signed
-the challenge it just handed out.
-
-So the fake accepts an assertion whose signature is wrong, absent or forged, and
-a client that signs nothing at all still gets in. Counter handling is testable
-here — replay a count and the login is refused, exactly as on a real instance —
-but signing is not. A client's signing code needs tests of its own; passing here
-is not evidence it produces a signature Epic would accept.
-
-Verifying for real would mean a WebAuthn verifier in the fake and holding the
-challenge against the pending login. Worth doing if a client ever ships a
-signature bug this would have caught.
+Assertions are verified — challenge, origin, `rpIdHash` and signature, see
+[Passkey assertions are cryptographically verified](#passkey-assertions-are-cryptographically-verified).
+What is **not** modelled is what a real instance *says* when one fails: no probe
+has ever sent a live instance a bad signature to find out, so every refusal here
+answers the same `login failed` page a replayed counter gets. A client can learn
+from this server that Epic refuses a bad assertion, never how Epic reports it.
 
 ### Draft Persistence
 
