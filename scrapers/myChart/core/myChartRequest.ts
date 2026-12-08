@@ -74,6 +74,18 @@ export class MyChartRequest {
   reauthenticate?: () => Promise<boolean>;
 
   /**
+   * Set once `/Home/CSRFToken` has answered this session with nothing usable.
+   *
+   * Some instances (`mychart.tgh.org`) serve it as an empty 200, and `csrf.ts`
+   * recovers the token from `/Home` instead. That is a property of the
+   * deployment, not of the request, so the next flow in this session — TOTP,
+   * passkey, the imaging handoff — skips the dead endpoint and reads `/Home`
+   * directly. Scoped to the session rather than the process so a stale reading
+   * can never outlive it.
+   */
+  csrfEndpointHasNoToken?: boolean;
+
+  /**
    * Opt out of the automatic keepalive enrollment makeAuthenticatedRequest
    * performs after successful requests. Set by clients that explicitly asked
    * for no background pings (MyChartClient's `keepalive: false`).
