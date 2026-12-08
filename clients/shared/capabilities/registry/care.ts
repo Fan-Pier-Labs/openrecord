@@ -18,8 +18,11 @@ import { fetchCareJourneysRaw, careJourneysProcessor } from '../../../../scraper
 import { fetchActivityFeedRaw, activityFeedProcessor } from '../../../../scrapers/myChart/chart/activityFeed/activityFeed';
 import { fetchEducationMaterialsRaw, educationMaterialsProcessor } from '../../../../scrapers/myChart/chart/educationMaterials/educationMaterials';
 import { fetchEhiExportRaw, ehiExportProcessor } from '../../../../scrapers/myChart/chart/ehiExport/ehiExport';
+import { requestEhiExport } from '../../../../scrapers/myChart/chart/ehiExport/ehiExportRequest';
+import { fetchRequestedRecordsRaw, requestedRecordsProcessor } from '../../../../scrapers/myChart/chart/requestedRecords/requestedRecords';
+import { downloadRequestedRecord } from '../../../../scrapers/myChart/chart/requestedRecords/recordDownload';
 import { fetchLinkedAccountsRaw, linkedAccountsProcessor } from '../../../../scrapers/myChart/chart/otherMyCharts/otherMyCharts';
-import { requireStr } from '../args';
+import { optStr, requireStr } from '../args';
 import type { CapabilityImpl } from '../types';
 
 export const CARE_CAPABILITIES: readonly CapabilityImpl[] = [
@@ -156,6 +159,67 @@ export const CARE_CAPABILITIES: readonly CapabilityImpl[] = [
     params: [],
     run: (request) => fetchEhiExportRaw(request),
     processor: ehiExportProcessor,
+  },
+  {
+    id: 'request_ehi_export',
+    title: 'Request an EHI export',
+    description:
+      'Ask this MyChart for an Electronic Health Information export — the whole chart in one package, built by Epic ' +
+      'itself. Pick a template id from get_ehi_export; omit it only where the instance offers exactly one, because ' +
+      'where it offers several they are not interchangeable (one may hold sensitive data another leaves out) and ' +
+      'this refuses rather than choose for you. ' +
+      '**Submitting emails the patient.** MyChart notifies them that a records request was filed on their account, ' +
+      'so do not call this to find out whether it would work — ask them first. It files a real request that staff ' +
+      'at the organization process over hours to days, it cannot be withdrawn from here, and most instances allow ' +
+      'only one at a time. The release this returns is read back out of get_requested_records, so it is proof the ' +
+      'request was filed; MyChart answering the submit on its own is not.',
+    kind: 'write',
+    group: 'Care',
+    lessFrequentlyUsed: true,
+    params: [
+      { name: 'template_id', type: 'string', description: 'An `id` from get_ehi_export. Defaults to the first template the instance offers.' },
+      { name: 'comment', type: 'string', description: 'Free text filed with the request, where the instance accepts comments.' },
+    ],
+    run: async (request, args) => {
+      const templateId = optStr(args, 'template_id');
+      const comment = optStr(args, 'comment');
+      const { result } = await requestEhiExport(request, {
+        ...(templateId !== undefined ? { templateId } : {}),
+        ...(comment !== undefined ? { comment } : {}),
+      });
+      return result;
+    },
+  },
+  {
+    id: 'get_requested_records',
+    title: 'Requested records',
+    description:
+      'Record releases MyChart is preparing or holding for the patient: EHI exports (type "EHI"), ' +
+      '"download my record" packages (type "VDT") and releases sent to a third party. This is the status poll for ' +
+      'request_ehi_export — read statusName, and download it with download_requested_record once it is Available.',
+    kind: 'read',
+    group: 'Care',
+    lessFrequentlyUsed: true,
+    params: [],
+    run: (request) => fetchRequestedRecordsRaw(request),
+    processor: requestedRecordsProcessor,
+  },
+  {
+    id: 'download_requested_record',
+    title: 'Download a released record package',
+    description:
+      'Download one released record package — an EHI export, a "download my record" bundle or an ROI release — as ' +
+      'the file MyChart serves for it, usually a zip. Identify it with a `releaseId` from get_requested_records. ' +
+      'The file is saved on the user\u2019s own device and the path returned; an encrypted package also carries the ' +
+      'password MyChart generated for it.',
+    kind: 'read',
+    group: 'Care',
+    lessFrequentlyUsed: true,
+    returnsFile: true,
+    params: [
+      { name: 'release_id', type: 'string', required: true, description: 'The `releaseId` of the chosen release from get_requested_records. Copy it verbatim.' },
+    ],
+    run: (request, args) => downloadRequestedRecord(request, requireStr(args, 'release_id')),
   },
   {
     id: 'get_linked_accounts',
