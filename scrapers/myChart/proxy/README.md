@@ -8,7 +8,7 @@ makes that visible at the call site.
 | | |
 | --- | --- |
 | **Capabilities** | `list_proxy_targets` (read) · `switch_proxy_target` (write — it mutates session state) |
-| **Source** | [`proxyContext.ts`](proxyContext.ts) · [`proxyTools.ts`](proxyTools.ts) |
+| **Source** | [`proxyContext.ts`](proxyContext.ts) · [`proxyTools.ts`](proxyTools.ts) · [`homeProxyHtml.ts`](homeProxyHtml.ts) |
 
 ## The invariant
 
@@ -47,6 +47,14 @@ patient can persist **across processes**.
   record is a failed parse and answers nothing. Response-level failures are classified by
   `describeResponseFailure` ([`../core/rawResponse.ts`](../core/rawResponse.ts)), which is what
   catches Epic's 200-HTML error page.
+
+- **The `/Home` selector parsing is pure, and the login flow reuses it.**
+  [`homeProxyHtml.ts`](homeProxyHtml.ts) holds both HTML discovery surfaces — the
+  `.proxySubjectLink` anchors and the script-block payload — with no request machinery, so
+  [`../auth/activePatient.ts`](../auth/activePatient.ts) can read whose chart a login landed on
+  off the page the login already fetched. Neither surface has been captured live (the
+  `/ProxySwitch` JSON has), so an unrecognised page must read as "no opinion", never as "no
+  proxy access".
 - **`isSelected: false` means nothing on its own.** The `/Home` script-block discovery
   surface carries no selection flag at all, so targets recovered from it report
   `selectionKnown: false`. A consumer must check `selectionKnown` before reading

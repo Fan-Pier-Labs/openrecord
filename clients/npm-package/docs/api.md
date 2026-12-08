@@ -159,6 +159,16 @@ keeps refusing. Either way `machineLogin` / `humanLogin` report `termsPresented:
 appeared, so a caller that accepted still knows it happened. More:
 [login modes](../../../docs/login-modes.md#terms-and-conditions-acceptterms).
 
+**Whose chart you landed on.** `machineLogin` / `humanLogin` report `activePatient` on a
+`logged_in` outcome — `isAccountHolder`, the record's id, and the patient's name, DOB and MRN —
+so an unattended pull that must only ever store the account holder's own records can check
+before it writes anything, without a second request. `null` means the portal didn't say, not
+"no proxy access"; a caller that needs it settled calls `discoverProxyTargets`, and on the one
+instance probed it has to — that instance's `/Home` names the records without saying which is
+active.
+`MyChartClient.connect*` does not surface it yet. More:
+[login modes](../../../docs/login-modes.md#which-chart-the-session-landed-on).
+
 **Restoring a saved session.** `fromSerialized` revives a session saved with `serialize()`
 without logging in. It has no credentials to renew with, so an expired session throws
 `SessionExpiredError`. Check it first:

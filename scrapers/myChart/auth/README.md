@@ -7,7 +7,7 @@ enrolling the credentials that make the next login silent.
 | | |
 | --- | --- |
 | **Capabilities** | `register_passkey` · `list_passkeys` · `delete_passkey` · `setup_totp` · `disable_totp` (account-security writes) |
-| **Source** | [`login.ts`](login.ts) · [`loginModes.ts`](loginModes.ts) · [`softwareAuthenticator.ts`](softwareAuthenticator.ts) · [`setupPasskey.ts`](setupPasskey.ts) · [`setupTotp.ts`](setupTotp.ts) · [`totp.ts`](totp.ts) · [`passkeyLoginRetry.ts`](passkeyLoginRetry.ts) · [`termsAndConditions.ts`](termsAndConditions.ts) · [`blockedInstances.ts`](blockedInstances.ts) · [`customPortals.ts`](customPortals.ts) · [`stanford.ts`](stanford.ts) |
+| **Source** | [`login.ts`](login.ts) · [`loginModes.ts`](loginModes.ts) · [`activePatient.ts`](activePatient.ts) · [`softwareAuthenticator.ts`](softwareAuthenticator.ts) · [`setupPasskey.ts`](setupPasskey.ts) · [`setupTotp.ts`](setupTotp.ts) · [`totp.ts`](totp.ts) · [`passkeyLoginRetry.ts`](passkeyLoginRetry.ts) · [`termsAndConditions.ts`](termsAndConditions.ts) · [`blockedInstances.ts`](blockedInstances.ts) · [`customPortals.ts`](customPortals.ts) · [`stanford.ts`](stanford.ts) |
 
 Everything here runs through the **raw** `MyChartRequest.makeRequest`, not
 `makeAuthenticatedRequest` — this is the pre-login world, and it is what makes the session
@@ -352,3 +352,47 @@ has two entry points, split by who asked:
 A code may only be sent by a caller that keeps the pending login and can accept the code. The
 renewal hook (`wireSilentReauthentication`) is always machine mode. Which client path is which:
 [`docs/login-modes.md`](../../../docs/login-modes.md).
+
+### Which chart the session landed on: `activePatient`
+
+A `logged_in` outcome from either entry point carries `activePatient` — `isAccountHolder`,
+`recordId`, and the patient's `name`, `dob` and `mrn`. A caller whose rule is "only ever read
+the account holder's own chart" reads it instead of spending a request on
+`discoverProxyTargets` or `verifyActiveProxyTarget` after every sign-in.
+
+Every field is nullable, and **`null` means "the portal didn't say"** — never "no proxy
+access". `isAccountHolder` is three-valued for the same reason `ProxyTarget.selectionKnown`
+exists: a caller that must not store one person's records against another refuses on `null`
+exactly as it refuses on `false`.
+
+It costs nothing: it is read off the page the login already fetched. When that page is `/Home`
+it carries the print header (`activePatient.ts` reads it with the profile scraper's own
+`parseProfileHtml`) and the patient selector (`../proxy/homeProxyHtml.ts`). A login that ended
+elsewhere — the Terms & Conditions wall, an instance whose post-2FA landing page is not Home —
+yields all nulls.
+
+The login never spends a request to fill a null. A caller that needs one settled calls
+`discoverProxyTargets` itself: `GET /ProxySwitch` is the one patient-list surface captured from
+live instances, and a single-record account answers it with a one-entry list flagged `IsSelf`.
+
+**Whether a new session starts on the account holder is not guaranteed.** It is what
+fake-mychart models and what [`../core/sessionRenewal.ts`](../core/sessionRenewal.ts) assumes
+when it re-arms a proxy context after a re-login, but it has never been confirmed against a
+live proxy-capable instance. That is why the identity is returned rather than documented as a
+promise.
+
+### What one real instance actually served
+
+Probed on one real Epic instance with a passkey (no 2FA code sent), on an account with a
+single record. The host is not named here — it would say whose chart was read. **N = 1
+instance**, and nothing below is evidence about a proxy-capable account.
+
+- **`DoLogin` really does end on the full `/Home` body.** `POST …/Login/DoLogin` answers 302
+  and the chain lands on a 113KB `/Home` — `md_home_index`, print header and all. So the free
+  read returned `name`, `dob` and `mrn`. This was inference before; it is now measured.
+- **`isAccountHolder` still came back `null`** — see [`../proxy/homeProxyHtml.ts`](../proxy/homeProxyHtml.ts)
+  for what that page carries instead of the guessed anchors. On this instance a caller that
+  must know has to call `discoverProxyTargets`.
+- **`/ProxySwitch` answered a single-record account with a one-entry list**, `IsSelf` and
+  `IsSelected` both true, and a 90-character opaque id — confirming on a third instance what
+  `fake-mychart` already models.
