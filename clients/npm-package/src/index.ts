@@ -42,7 +42,12 @@ export {
   type AuthenticatedRequestOptions,
 } from '../../../scrapers/myChart/core/makeAuthenticatedRequest';
 export { MyChartResponseError } from '../../../scrapers/myChart/core/rawResponse';
-export { DetailedError, detailedMessage } from '../../../shared/detailedError';
+export { DetailedError, CodedError, detailedMessage } from '../../../shared/detailedError';
+export {
+  MYCHART_ERROR_CODES,
+  myChartErrorCode,
+  type MyChartErrorCode,
+} from '../../../shared/errorCodes';
 export { setLogSink, resetLogSink, silenceLogger, type LogSink } from '../../../shared/logger';
 export {
   machineLogin,
@@ -63,7 +68,9 @@ export {
   setupPasskey,
   listPasskeys,
   deletePasskey,
+  renamePasskey,
   passkeyRawId,
+  PASSKEY_NAME_MAX_LENGTH,
 } from '../../../scrapers/myChart/auth/setupPasskey';
 export {
   serializeCredential,
@@ -500,6 +507,23 @@ export {
   type EhiExportStandard,
   type EhiTemplateStandard,
 } from '../../../scrapers/myChart/chart/ehiExport/ehiExport';
+export {
+  requestEhiExport,
+  type EhiExportRequestParams,
+  type EhiExportRequestResult,
+} from '../../../scrapers/myChart/chart/ehiExport/ehiExportRequest';
+export {
+  getRequestedRecords,
+  fetchRequestedRecordsRaw,
+  requestedRecordsProcessor,
+  RELEASE_STATUS,
+  type RequestedRecordsStandard,
+  type ReleaseStandard,
+} from '../../../scrapers/myChart/chart/requestedRecords/requestedRecords';
+export {
+  downloadRequestedRecord,
+  type RequestedRecordFile,
+} from '../../../scrapers/myChart/chart/requestedRecords/recordDownload';
 
 // ─── Visit notes ─────────────────────────────────────────────────────────
 export {

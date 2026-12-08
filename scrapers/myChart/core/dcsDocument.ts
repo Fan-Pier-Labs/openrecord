@@ -40,7 +40,8 @@ import { makeAuthenticatedRequest } from './makeAuthenticatedRequest';
 import type { MyChartRequest } from './myChartRequest';
 import type { RequestConfig } from './types';
 import { describeResponseFailure, type RawCollector } from './rawResponse';
-import { safeFileName } from './safeFileName';
+import type { MyChartErrorCode } from '../../../shared/errorCodes';
+import { dispositionFileName, safeFileName } from './safeFileName';
 import { rec, text } from '../processors/read';
 import type { GetDocumentDetailsLegacy } from './mychart.types';
 
@@ -62,10 +63,25 @@ export interface DcsFile {
   displayName: string;
 }
 
+/** The stable code for each refusal, so a caller need not match on `reason` either. */
+const DCS_CODES: Record<DcsFailure['reason'], MyChartErrorCode> = {
+  no_such_document: 'MYCHART_NO_SUCH_DOCUMENT',
+  not_released: 'MYCHART_DOCUMENT_NOT_RELEASED',
+  download_failed: 'MYCHART_DOWNLOAD_FAILED',
+};
+
 export class DcsDocumentError extends Error {
-  constructor(readonly failure: DcsFailure, message: string) {
+  readonly code: MyChartErrorCode;
+
+  /**
+   * `code` overrides the one `failure.reason` implies, for a download whose
+   * answer was classified more precisely than "not the file" — a 500, a WAF
+   * block page.
+   */
+  constructor(readonly failure: DcsFailure, message: string, code?: MyChartErrorCode) {
     super(message);
     this.name = 'DcsDocumentError';
+    this.code = code ?? DCS_CODES[failure.reason];
   }
 }
 
@@ -78,17 +94,6 @@ export interface DcsRequest {
   useOldMobileLink: boolean;
   /** `true` picks `GetDocumentDetailsLegacy`, as the message viewer does. */
   legacy: boolean;
-}
-
-/**
- * `Content-Disposition: attachment; filename="Visit Summary.pdf"` — the name a
- * browser would save, extension included. Preferred over building one from
- * `displayName`, whose extension is inconsistent: it carried `.pdf` on some
- * documents and nothing on others, while the header had it every time.
- */
-function dispositionFileName(header: string): string {
-  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(header);
-  return match ? decodeURIComponent(match[1]!.trim()) : '';
 }
 
 /** `?dcsExt=PDF` off the download link, lower-cased, for the fallback name. */
@@ -139,11 +144,11 @@ export async function fetchDcsFile(
   const contentType = response.headers.get('content-type') ?? '';
   const declaredMime = text(body.mimeType);
 
-  const fail = (detail: string) => {
-    throw new DcsDocumentError({ reason: 'download_failed', displayName, detail }, detail);
+  const fail = (detail: string, code?: MyChartErrorCode) => {
+    throw new DcsDocumentError({ reason: 'download_failed', displayName, detail }, detail, code);
   };
   const failure = describeResponseFailure(response, new TextDecoder().decode(bytes.subarray(0, 4096)), config);
-  if (failure) fail(failure);
+  if (failure) fail(failure.reason, failure.code);
   if (bytes.length === 0) fail('an empty body');
   // A web page where a file should be. `text/html` is a real document type —
   // an e-signed document is HTML, 8 of 42 on the captured account — so this
