@@ -153,9 +153,15 @@ account holder's own chart is unknown, so nothing may be read on the assumption 
 | Code | Means | Retry? |
 | --- | --- | --- |
 | `MYCHART_NO_SUCH_RELEASE` | The record holds no release under that `releaseId` | Never |
-| `MYCHART_RELEASE_NOT_READY` | Held, but no file yet — being prepared, expired, revoked or failed | Only while it is being prepared |
-| `MYCHART_EHI_EXPORT_UNAVAILABLE` | This instance offers no EHI export, or none under that template id | Never |
+| `MYCHART_RELEASE_NOT_READY` | Held, but no `documentId` yet — still being built, or MyChart says outright it is not downloadable | Only while it is being built |
+| `MYCHART_EHI_EXPORT_UNAVAILABLE` | This instance serves the activity but publishes no EHI export template | Never |
+| `MYCHART_NO_SUCH_EHI_TEMPLATE` | The template named is not offered, or several are and none was named | No — name one it offers |
 | `MYCHART_EHI_EXPORT_EXISTS` | A request is already on file, so a second was not submitted | Never |
+| `MYCHART_WRITE_NOT_CONFIRMED` | A write answered success and the read-back does not list what it created | Not usefully |
+
+`MYCHART_WRITE_NOT_CONFIRMED` is the code for what makes an unwatched write dangerous: an endpoint
+that ignored the body still answers 200. `request_ehi_export` reads Requested Records before and
+after submitting, and raises this rather than reporting an export that is not coming.
 
 ### Before login
 

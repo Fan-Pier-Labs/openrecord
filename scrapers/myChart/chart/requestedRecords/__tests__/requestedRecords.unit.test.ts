@@ -28,10 +28,12 @@ const TOKEN_PAGE = '<input name="__RequestVerificationToken" value="t" />'
 /** Shaped to `epic.px.client.requested-records.js` — see the folder README. */
 const BODY = {
   pendingReleases: [
-    { releaseId: 'REL-2', documentId: '', packageName: '', type: 'EHI', status: '1', requestDate: '02/01/2026', requester: '', recipient: '', expireDateAndTime: '', isEncrypted: false, password: '', isDownloadable: false, title: '', description: 'Complete export' },
+    // A real in-flight export: status 8, no documentId, and the three nulls.
+    { releaseId: 'REL-2', documentId: '', packageName: 'Requested Record.zip', type: 'EHI', status: '8', requestDate: '02/01/2026', requester: '', recipient: '', expireDateAndTime: null, isEncrypted: false, password: '', isDownloadable: null, title: null, description: 'Complete export' },
   ],
   currentReleases: [
-    { releaseId: 'REL-1', documentId: 'DOC-1', packageName: 'EHI Export.zip', type: 'EHI', status: '2', requestDate: '01/14/2026', requester: 'Pat', recipient: '', expireDateAndTime: '02/13/2026 11:59 PM', isEncrypted: true, password: 'KX7F2QJ9', isDownloadable: true, title: '', description: 'Complete export' },
+    // A real available package reports isDownloadable as null, not true.
+    { releaseId: 'REL-1', documentId: 'DOC-1', packageName: 'EHI Export.zip', type: 'EHI', status: '2', requestDate: '01/14/2026', requester: 'Pat', recipient: '', expireDateAndTime: '02/13/2026 11:59 PM', isEncrypted: true, password: 'KX7F2QJ9', isDownloadable: null, title: null, description: 'Complete export' },
   ],
   pastReleases: [
     { releaseId: 'REL-0', documentId: 'DOC-0', packageName: 'Old.zip', type: 'VDT', status: '4', requestDate: '09/02/2025', requester: '', recipient: '', expireDateAndTime: '', isEncrypted: false, password: '', isDownloadable: false, title: '', description: '' },
@@ -64,7 +66,7 @@ describe('fetchRequestedRecordsRaw', () => {
 describe('requestedRecordsProcessor', () => {
   it('keeps the three lists and names each status digit', () => {
     const standard = requestedRecordsProcessor.standard(envelope(BODY))
-    expect(standard.pendingReleases[0]!.statusName).toBe('Submitted')
+    expect(standard.pendingReleases[0]!.statusName).toBe('InProgress')
     expect(standard.currentReleases[0]!.statusName).toBe('Available')
     expect(standard.pastReleases[0]!.statusName).toBe('Expired')
     expect(standard.currentReleases[0]!.password).toBe('KX7F2QJ9')
@@ -97,17 +99,27 @@ describe('requestedRecordsProcessor', () => {
     }
     expect(concise.currentReleases[0]).toEqual({
       releaseId: 'REL-1', packageName: 'EHI Export.zip', type: 'EHI', statusName: 'Available',
-      requestDate: '01/14/2026', expireDateAndTime: '02/13/2026 11:59 PM', isDownloadable: true, isEncrypted: true,
+      requestDate: '01/14/2026', expireDateAndTime: '02/13/2026 11:59 PM', isDownloadable: null, isEncrypted: true,
     })
   })
 })
 
 describe('isAvailable', () => {
-  it('is true only for a downloadable release in Epic’s Available state', () => {
-    expect(isAvailable({ status: '2', isDownloadable: true })).toBe(true)
-    // Released but not offered for download, and ready-looking digits that are not Available.
-    expect(isAvailable({ status: '2', isDownloadable: false })).toBe(false)
-    expect(isAvailable({ status: '9', isDownloadable: true })).toBe(false)
+  it('reads the documentId, because a real Available release reports isDownloadable as null', () => {
+    // Observed on a real instance: status 2, an expiry a month out, a package
+    // that downloads — and `isDownloadable: null`. Requiring `=== true` here
+    // refused every real package.
+    expect(isAvailable({ documentId: 'WP-doc', isDownloadable: null })).toBe(true)
+    expect(isAvailable({ documentId: 'WP-doc', isDownloadable: true })).toBe(true)
+  })
+
+  it('has nothing to fetch without a documentId: the download URL is built from it', () => {
+    expect(isAvailable({ documentId: '', isDownloadable: null })).toBe(false)
+    expect(isAvailable({ documentId: null, isDownloadable: null })).toBe(false)
+  })
+
+  it('still honours an explicit refusal, which is not the same as saying nothing', () => {
+    expect(isAvailable({ documentId: 'WP-doc', isDownloadable: false })).toBe(false)
   })
 })
 
@@ -142,7 +154,7 @@ describe('downloadRequestedRecord', () => {
 
   it('refuses a release that is still being prepared, naming the state', async () => {
     const { req } = mockRequest(list())
-    await expect(downloadRequestedRecord(req, 'REL-2')).rejects.toThrow(/is Submitted, so MyChart is holding no file/)
+    await expect(downloadRequestedRecord(req, 'REL-2')).rejects.toThrow(/is InProgress and MyChart holds no file for it yet/)
   })
 
   it('refuses an expired release rather than downloading nothing', async () => {
