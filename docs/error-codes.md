@@ -88,7 +88,7 @@ rest, keeps working across minors.
 | `MYCHART_PASSKEY_CHALLENGE_FAILED` | MyChart would not issue a WebAuthn challenge — signing in, or registering | Yes |
 | `MYCHART_PASSKEY_REJECTED` | The stored passkey itself was rejected, after the counter retries | No — register a new one |
 | `MYCHART_2FA_ENROLLMENT_REQUIRED` | The account must finish two-step enrollment in the portal first | No |
-| `MYCHART_CREDENTIAL_SETUP_UNSUPPORTED` | This MyChart will not register a passkey or an authenticator from the portal | Never for this host |
+| `MYCHART_CREDENTIAL_SETUP_UNSUPPORTED` | The health system signs in through its own portal, so an enrolled credential would never be used | Never for this host |
 | `MYCHART_TOTP_ALREADY_ENABLED` | TOTP is on, so MyChart will not show the secret again | No — turn it off in the portal first |
 | `MYCHART_UNEXPECTED_PAGE` | The sign-in ended somewhere this library does not recognise | Not usefully |
 
@@ -109,7 +109,7 @@ had failed (issue #669). The codes they use:
 | The session expired and could not be renewed | `MYCHART_SESSION_EXPIRED` |
 | An endpoint answered a non-200 (`status` and `path` are on the error) | `MYCHART_HTTP_ERROR` |
 | 200, but no WebAuthn creation options to sign | `MYCHART_PASSKEY_CHALLENGE_FAILED` |
-| A host behind its own login portal; an instance with no authenticator enrollment | `MYCHART_CREDENTIAL_SETUP_UNSUPPORTED` |
+| A host behind its own login portal, where a credential would never be used | `MYCHART_CREDENTIAL_SETUP_UNSUPPORTED` |
 | The password MyChart was re-asked for was rejected | `MYCHART_INVALID_LOGIN` |
 | TOTP is already on | `MYCHART_TOTP_ALREADY_ENABLED` |
 | MyChart rejected the code generated from the new secret | `MYCHART_TOTP_REJECTED` |
@@ -118,6 +118,12 @@ had failed (issue #669). The codes they use:
 **Nothing here says the instance disables passkey registration.** No instance has been observed
 doing so, and no answer from `GenerateCreateRequest` says it — so the library reports what it
 actually saw (a status, or no challenge) and leaves the rest unclaimed.
+
+A 500 from `GetTwoFactorInfo` is `MYCHART_HTTP_ERROR` for the same reason. This library read it as
+"the authenticator feature is switched off" from April 2026, on no recorded instance, and that
+reading made the failure permanent for the host — when a 500 is the status for a server that broke
+and is worth retrying. The hint that the instance may not offer authenticator setup now lives in
+the message, where a consumer shows it and does not branch on it.
 
 ### Documents and files
 

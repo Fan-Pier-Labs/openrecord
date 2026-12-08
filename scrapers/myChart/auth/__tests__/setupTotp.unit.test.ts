@@ -245,10 +245,12 @@ describe('setupTotp — successful setup', () => {
 // ---------------------------------------------------------------------------
 
 describe('setupTotp — failure paths', () => {
-  it('reports a 500 from GetTwoFactorInfo as "instance does not support it"', async () => {
-    // Instances with the authenticator-app feature switched off 500 here
-    // rather than answering; that is not a session problem and the message
-    // must not tell the user to log in again.
+  it('reports a 500 from GetTwoFactorInfo as the status, not as a verdict on the host', async () => {
+    // This used to be read as proof the authenticator feature is switched off,
+    // which made it `MYCHART_CREDENTIAL_SETUP_UNSUPPORTED` — a code documented
+    // as never worth retrying. No instance was ever recorded doing it, and a
+    // 500 is the status for a server that broke, so it stays retryable and the
+    // feature-is-off reading lives in the prose instead.
     const { req } = createMockRequest(
       happyRoutes({ '/api/secondary-validation/GetTwoFactorInfo': () => jsonResponse({}, 500) }),
     )
@@ -256,8 +258,9 @@ describe('setupTotp — failure paths', () => {
     const result = await setupTotp(req, PASSWORD)
 
     expect(result.secret).toBeNull()
-    expect(result.code).toBe('MYCHART_CREDENTIAL_SETUP_UNSUPPORTED')
-    expect(result.error).toContain('does not support authenticator app setup')
+    expect(result.code).toBe('MYCHART_HTTP_ERROR')
+    expect(result.error).toContain('HTTP 500')
+    expect(result.error).toContain('may not offer authenticator-app setup')
     expect(result.error).not.toContain('session may have expired')
   })
 

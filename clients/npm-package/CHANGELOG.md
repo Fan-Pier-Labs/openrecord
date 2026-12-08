@@ -32,8 +32,10 @@ So `setupPasskey` now returns `PasskeyCredential` and **throws** a coded error i
 for a non-200, `MYCHART_PASSKEY_CHALLENGE_FAILED` for a 200 with nothing to sign,
 `MYCHART_CREDENTIAL_SETUP_UNSUPPORTED` for a host behind its own login portal. `SetupTotpResult`
 gains `code`, set on every failure, including the new `MYCHART_TOTP_ALREADY_ENABLED`; its 403-is-a-
-dead-session guess is gone. Nothing claims the instance disables registration — no instance has
-been observed doing so. [docs/error-codes.md](../../docs/error-codes.md#credential-setup).
+dead-session guess is gone, and a 500 from the 2FA-settings read is now a retryable
+`MYCHART_HTTP_ERROR` rather than a permanent verdict that the host offers no authenticator setup.
+Nothing claims the instance disables registration — no instance has been observed doing so.
+[docs/error-codes.md](../../docs/error-codes.md#credential-setup).
 
 Callers that checked `setupPasskey()` for null should catch instead; `myChartErrorCode(err)` reads
 the cause.

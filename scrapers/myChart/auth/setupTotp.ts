@@ -78,18 +78,19 @@ export async function setupTotp(mychartRequest: MyChartRequest, password: string
     body: '{}',
   });
   if (twoFactorInfoResp.status !== 200) {
-    // The 500-means-the-feature-is-off reading is this module's from the
-    // start and is kept as it was. What changes is everything else: any other
-    // status is reported as the status it was, where it used to be reported as
-    // a session that may have expired.
-    if (twoFactorInfoResp.status === 500) {
-      logUnexpectedResponse('GetTwoFactorInfo', twoFactorInfoResp);
-      return fail(
-        'MYCHART_CREDENTIAL_SETUP_UNSUPPORTED',
-        'This MyChart instance does not support authenticator app setup. You can still use SMS/email 2FA codes.',
-      );
-    }
-    return failedWithStatus('GetTwoFactorInfo', twoFactorInfoResp, 'The 2FA settings could not be read.');
+    // Every status reads the same way: as the status it was. This module used
+    // to call a 500 here proof that the instance has authenticator setup
+    // switched off, and a 403 a session that may have expired — neither was
+    // observed, and a 500 is the status for a server that broke, so calling it
+    // a permanent verdict on the host told a caller never to retry something
+    // that may well work next time. The hint below is prose, which a caller
+    // shows and never branches on.
+    return failedWithStatus(
+      'GetTwoFactorInfo',
+      twoFactorInfoResp,
+      'The 2FA settings could not be read. If it keeps answering the same way, this instance may not ' +
+        'offer authenticator-app setup; SMS and email codes still work.',
+    );
   }
   const twoFactorInfo = await twoFactorInfoResp.json();
   logger.debug('  2FA info keys:', Object.keys(twoFactorInfo).join(', '));

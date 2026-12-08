@@ -64,9 +64,9 @@ export const MYCHART_ERROR_CODES = [
   /** MyChart rejected the code generated from a TOTP secret — a stored one, or one setup just issued. */
   'MYCHART_TOTP_REJECTED',
   /**
-   * This MyChart will not register a passkey or an authenticator app from the
-   * portal, so there is nothing to retry: a host behind its own login portal,
-   * or an instance that answers the 2FA-settings read with a 500.
+   * A passkey or authenticator registered here would never be used, so there
+   * is nothing to retry: the health system signs in through its own login
+   * portal. This library's own determination, never a reading of a status.
    */
   'MYCHART_CREDENTIAL_SETUP_UNSUPPORTED',
   /** TOTP is already on, so MyChart will not show the secret again. Turn it off in the portal first. */
