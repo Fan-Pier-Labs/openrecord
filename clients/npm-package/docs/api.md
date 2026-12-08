@@ -248,8 +248,8 @@ Every method returns the capability's **standard object**, which is the same thi
 
 | Method | Returns | Capability |
 | --- | --- | --- |
-| `listLabResults()` | `LabResultsStandard`: `{ orders[] }`, each with `results[]` and `historicalResults` for trending | `get_lab_results` |
-| `getImagingResults()` | `ImagingResultsStandard`: `{ orders[] }`, each with `image_id` when it has pictures | `get_imaging_results` |
+| `listLabResults(options?: LabResultsOptions)` | `LabResultsStandard`: `{ orders[] }`, each with `results[]` and `historicalResults` for trending | `get_lab_results` |
+| `getImagingResults(options?: LabResultsOptions & { followSaml?: boolean })` | `ImagingResultsStandard`: `{ orders[] }`, each with `image_id` when it has pictures | `get_imaging_results` |
 | `downloadImagingStudy(fdiContext, studyName, outputDir, opts?)` | `DirectDownloadResult` | `download_imaging_study`. See [imaging](#imaging-and-clo-image-conversion) |
 
 **Visits and notes**

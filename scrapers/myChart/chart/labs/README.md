@@ -106,6 +106,15 @@ list for 0 and 1; a 500 for the rest, faithfully). Then per unique order key:
 `raw` is the envelope. Joining the trend and report onto the order, and deleting
 the abnormal flag, become processor work.
 
+`listLabResults` / `fetchLabResultsRaw` (and `getImagingResults`, which runs the
+same collect) accept `LabResultsOptions` to make a refresh pull cheap:
+`orderKeys` collects only the named orders (list call still runs); `since`
+(ISO instant) skips the report and history calls for orders whose results all
+predate it — GetDetails still runs, because the list carries no per-order date;
+`includeReports` / `includeHistory` (default true) skip those calls outright.
+Skipped calls are absent from `raw`, so the processor sees orders without
+report text or trends for them — that absence is the point of the option.
+
 **`reportID` names a report template, not a report.** Every result of the same
 kind posts the same one — on Mass General Brigham three procedure results years
 apart, from different providers, all carried one `reportID` and came back as

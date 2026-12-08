@@ -193,6 +193,7 @@ export {
   type ScanStandard,
   type HistoricalPointStandard,
   type HistoricalComponentStandard,
+  type LabResultsOptions,
 } from '../../../scrapers/myChart/chart/labs/labResults';
 export {
   downloadImagingStudyDirect,

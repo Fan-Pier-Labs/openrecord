@@ -104,12 +104,34 @@ async function fetchHistoricalResults(collector: RawCollector, orderKey: string,
 }
 
 /**
+ * Which orders the collect walks in full. Defaults collect everything, as
+ * before. A second pull is where these pay: the list call is one request,
+ * while each order costs a GetDetails plus a report and history call per
+ * result, so skipping orders the caller already has is most of the run.
+ */
+export interface LabResultsOptions {
+  /** Only collect these order keys. Orders the list names but the caller did not ask for are skipped entirely — no GetDetails, report or history call. */
+  orderKeys?: readonly string[];
+  /**
+   * ISO instant. Orders whose results all predate it skip their report and
+   * history calls. GetDetails still runs for them: the list carries no
+   * per-order date (only the encounter's), and the instant lives on the
+   * details response (`prioritizedInstantISO`).
+   */
+  since?: string;
+  /** Skip the per-report LoadReportContent calls. Default true. */
+  includeReports?: boolean;
+  /** Skip the per-order historical-trend call. Default true. */
+  includeHistory?: boolean;
+}
+
+/**
  * Every request behind `get_lab_results`, recorded on `collector`: the page
  * token, `GetList` for group types 0-3, then per unique order key
  * `GetDetails`, `LoadReportContent` for each result that names a report, and
  * `GetMultipleHistoricalResultComponents`. The join is the processor's.
  */
-async function collectLabResults(collector: RawCollector): Promise<void> {
+async function collectLabResults(collector: RawCollector, options?: LabResultsOptions): Promise<void> {
   const token = await collector.pageToken(TEST_RESULTS_PAGE);
   const seenKeys = new Set<string>();
   // The accepted group types answer the same list, so one of them answering
@@ -134,40 +156,55 @@ async function collectLabResults(collector: RawCollector): Promise<void> {
       const key = text(rec(group).key);
       if (!key || seenKeys.has(key)) continue;
       seenKeys.add(key);
+      if (options?.orderKeys && !options.orderKeys.includes(key)) continue;
 
       const details = rec<TestResultDetails>(await collector.postJson('/api/test-results/GetDetails', token, { orderKey: key, organizationID: '', PageNonce: '' }));
       logger.debug('got detail back:', details.orderName);
 
+      // Reports and history are the per-result round trips; an order whose
+      // results all predate `since` needs neither on a refresh pull.
+      const sinceMs = options?.since ? Date.parse(options.since) : Number.NaN;
+      let latestMs = Number.NaN;
       for (const result of list(details.results)) {
-        const reportDetails = rec(rec(result).reportDetails);
-        const reportID = text(reportDetails.reportID);
-        if (!reportID) continue;
-        const vars = rec(reportDetails.reportVars);
-        await collector.postJson('/api/report-content/LoadReportContent', token, {
-          reportID,
-          assumedVariables: { ordId: vars.ordId ?? '', ordDat: vars.ordDat ?? '' },
-          isFullReportPage: false,
-          uniqueClass: 'EID-4',
-          nonce: '',
-        });
+        const ms = Date.parse(text(rec(rec(result).orderMetadata).prioritizedInstantISO));
+        if (!Number.isNaN(ms)) latestMs = Number.isNaN(latestMs) ? ms : Math.max(latestMs, ms);
+      }
+      const beforeSince = !Number.isNaN(sinceMs) && !Number.isNaN(latestMs) && latestMs < sinceMs;
+
+      if (options?.includeReports !== false && !beforeSince) {
+        for (const result of list(details.results)) {
+          const reportDetails = rec(rec(result).reportDetails);
+          const reportID = text(reportDetails.reportID);
+          if (!reportID) continue;
+          const vars = rec(reportDetails.reportVars);
+          await collector.postJson('/api/report-content/LoadReportContent', token, {
+            reportID,
+            assumedVariables: { ordId: vars.ordId ?? '', ordDat: vars.ordDat ?? '' },
+            isFullReportPage: false,
+            uniqueClass: 'EID-4',
+            nonce: '',
+          });
+        }
       }
 
-      await fetchHistoricalResults(collector, key, token);
+      if (options?.includeHistory !== false && !beforeSince) {
+        await fetchHistoricalResults(collector, key, token);
+      }
     }
   }
 
   if (acceptedFailures.length === ACCEPTED_GROUP_TYPES.length) throw acceptedFailures[0]!;
 }
 
-export async function fetchLabResultsRaw(mychartRequest: MyChartRequest): Promise<RawResponse> {
+export async function fetchLabResultsRaw(mychartRequest: MyChartRequest, options?: LabResultsOptions): Promise<RawResponse> {
   const collector = new RawCollector(mychartRequest);
-  await collectLabResults(collector);
+  await collectLabResults(collector, options);
   return collector.toRaw();
 }
 
 /** The standard object — what `mode: 'json'` returns. */
-export async function listLabResults(mychartRequest: MyChartRequest): Promise<LabResultsStandard> {
-  return labResultsProcessor.standard(await fetchLabResultsRaw(mychartRequest));
+export async function listLabResults(mychartRequest: MyChartRequest, options?: LabResultsOptions): Promise<LabResultsStandard> {
+  return labResultsProcessor.standard(await fetchLabResultsRaw(mychartRequest, options));
 }
 
 /**
@@ -179,10 +216,10 @@ export async function listLabResults(mychartRequest: MyChartRequest): Promise<La
  */
 export async function fetchImagingResultsRaw(
   mychartRequest: MyChartRequest,
-  options?: { followSaml?: boolean },
+  options?: LabResultsOptions & { followSaml?: boolean },
 ): Promise<RawResponse> {
   const collector = new RawCollector(mychartRequest);
-  await collectLabResults(collector);
+  await collectLabResults(collector, options);
 
   const labs = labResultsProcessor.standard(collector.toRaw());
   for (const order of labs.orders) {
@@ -212,7 +249,7 @@ export async function fetchImagingResultsRaw(
 /** The standard object — what `mode: 'json'` returns. */
 export async function getImagingResults(
   mychartRequest: MyChartRequest,
-  options?: { followSaml?: boolean },
+  options?: LabResultsOptions & { followSaml?: boolean },
 ): Promise<ImagingResultsStandard> {
   return imagingResultsProcessor.standard(await fetchImagingResultsRaw(mychartRequest, options));
 }
