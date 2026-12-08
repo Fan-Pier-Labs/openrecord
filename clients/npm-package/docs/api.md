@@ -266,7 +266,7 @@ Every method returns the capability's **standard object**, which is the same thi
 
 | Method | Returns | Capability |
 | --- | --- | --- |
-| `listConversations()` | `ConversationsStandard`: `{ conversations[] }`, each keyed by `hthId` | `get_messages` |
+| `listConversations(options?: ConversationsOptions)` | `ConversationsStandard`: `{ conversations[] }`, each keyed by `hthId` | `get_messages` |
 | `getConversationMessages(conversationId)` | `ConversationThreadStandard \| null` | `get_message_thread` |
 | `getMessageAttachment(conversationId, dcsId)` | `MessageAttachmentFile` (`{ fileName, mimeType, bytes, … }`) | `get_message_attachment` |
 | `getMessageRecipients(token)` / `getMessageTopics(token)` | `MessageRecipient[]` / `MessageTopic[]` | `get_message_recipients` / `get_message_topics` |
