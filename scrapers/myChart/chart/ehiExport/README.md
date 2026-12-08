@@ -64,11 +64,30 @@ structured — and all three then filed a release that
 [`requestedRecords/README.md`](../requestedRecords/README.md#a-real-record-on-three-instances)
 sets out field by field.
 
-So `accepted` is observed. **What the package looks like is not**: none had
-finished building, so no export has been downloaded, and how long one takes is
-still unmeasured — the "hours to days" in this code's own wording is the common
-guidance, not something timed here. Submitting is also not reversible from here
-and most instances allow one at a time, so it stays a deliberate act.
+So `accepted` is observed, and one of those exports has since finished and been
+downloaded — see
+[`requestedRecords/README.md`](../requestedRecords/README.md#the-package-and-why-isdownloadable-is-not-the-gate).
+
+Two things follow, and both are in the code now:
+
+- **The submit's own answer proves nothing.** Epic answers `CreateROIRelease`
+  with a bare `true` — no id, no echo of the body — so an instance that ignored
+  the request is indistinguishable from one that took it. That is precisely how
+  `request_refill` came to report submissions that never happened. Epic's own
+  page navigates to Requested Records after submitting; so does this, reading
+  the activity before and after and reporting only a release that was not there
+  before. Nothing to confirm means `MYCHART_WRITE_NOT_CONFIRMED`, not a result.
+- **A template is never chosen on the caller's behalf.** Epic's form preselects
+  the first, but a person reading that form sees the others. One real instance
+  offers exactly two — a record *with* certain sensitive data (drug and STI
+  results, genetics, behavioural health, psych visits) and one without — so
+  picking either silently is wrong in both directions. With more than one on
+  offer and none named, this refuses and lists them. A `template_id` sent to a
+  `isNoBuildEhie` instance is refused too, rather than quietly dropped.
+
+Submitting is still not reversible from here and most instances allow one at a
+time, so it stays a deliberate act. How long an export takes is one
+measurement, not a rule: the figure this code quotes is common guidance.
 
 **And not every organization will take one.** Signed in on five real instances,
 `GetEHIETemplates` answered three with templates, refused one with a 403 while
@@ -86,12 +105,13 @@ onSuccess: (e) => (e ? navigateTo('Documents/Released') : showSubmissionError())
 ```
 
 A truthy payload means submitted; no field in it is inspected. `accepted` on
-the result is that test and is labelled as such. **The receipt is the poll** —
-`get_requested_records` shows a filed export in `pendingReleases` with
-`type: 'EHI'`, and the capability's own `confirmWith` tells callers to check it
-before telling a patient the export is coming. That is what makes this write
+the result is that test and is labelled as such — but it is not what this
+reports success on. **The receipt is the poll, and this scraper does the
+polling itself**: it reads Requested Records before and after the submit and
+returns the release that was not there before, throwing
+`MYCHART_WRITE_NOT_CONFIRMED` when there is none. That is what makes this write
 shippable where [`request_refill`](../medications/REFILL.md) was not: a refill
-that silently failed was invisible, and this one is not.
+that silently failed was invisible, and this one cannot be.
 
 ## Not implemented
 
@@ -151,7 +171,8 @@ members are all listed so nothing is implied.
 
 ## `request_ehi_export`
 
-`POST /api/release-of-information/CreateROIRelease`. A write, so it has no
-output modes: it returns `templateID`, `templateName`, `isNoBuildEhie`,
-`accepted`, MyChart's own `response`, and `confirmWith` — the sentence telling
-the caller to confirm with `get_requested_records`.
+`POST /api/release-of-information/CreateROIRelease`, between two reads of
+Requested Records. A write, so it has no output modes: it returns `templateID`,
+`templateName`, `isNoBuildEhie`, `accepted`, MyChart's own `response`, and
+`release` — the row the request became, read back out of the activity. Anything
+that cannot produce that `release` throws instead of returning.

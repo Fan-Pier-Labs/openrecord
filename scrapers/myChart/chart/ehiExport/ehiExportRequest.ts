@@ -25,6 +25,9 @@ import type { MyChartRequest } from '../../core/myChartRequest';
 import { RawCollector, type RawResponse } from '../../core/rawResponse';
 import { bool, list, rec, text } from '../../processors/read';
 import { CodedError } from '../../../../shared/detailedError';
+import { getRequestedRecords } from '../requestedRecords/requestedRecords';
+import { allReleases } from '../requestedRecords/requestedRecords.processor';
+import type { ReleaseStandard } from '../requestedRecords/standardized.types';
 import type { GetEhiETemplates } from './mychart.types';
 
 export interface EhiExportRequestParams {
@@ -46,15 +49,14 @@ export interface EhiExportRequestResult {
   isNoBuildEhie: boolean;
   /** Whether MyChart answered the submit with anything at all — see the module note. */
   accepted: boolean;
-  /** MyChart's own answer, untouched. */
+  /** MyChart's own answer, untouched. A bare `true` on every instance seen. */
   response: unknown;
-  /** What a caller must do next to learn whether the export is really queued. */
-  confirmWith: string;
+  /**
+   * The release the request became, read back out of Requested Records. This,
+   * not `accepted`, is the proof: anything else throws.
+   */
+  release: ReleaseStandard;
 }
-
-const CONFIRM =
-  'Call get_requested_records: a queued export appears in pendingReleases with type "EHI". ' +
-  'Until it does, the request has not been confirmed — do not report the export as submitted.';
 
 /**
  * Ask MyChart for an EHI export of the active patient record.
@@ -68,6 +70,16 @@ export async function requestEhiExport(
   params: EhiExportRequestParams = {},
 ): Promise<{ raw: RawResponse; result: EhiExportRequestResult }> {
   const collector = new RawCollector(mychartRequest);
+
+  // What this record holds before anything is submitted, so the new release is
+  // identifiable by its absence here rather than by trusting the submit's 200.
+  // Its own envelope, not this collector's: two reads of one path in one
+  // envelope are indistinguishable to `bodyOf`, which answers with the first.
+  const before = new Set(
+    allReleases(await getRequestedRecords(mychartRequest))
+      .map((r) => r.releaseId)
+      .filter((id): id is string => id !== null),
+  );
   const token = await collector.pageToken('/app/release-of-information');
   const templates = rec<GetEhiETemplates>(await collector.postJson('/api/release-of-information/GetEHIETemplates', token, {}));
 
@@ -96,14 +108,35 @@ export async function requestEhiExport(
   // Epic's form preselects the first template; a caller that names one gets it
   // checked against the list rather than posted blind, because an id MyChart
   // does not know is a 200 that exports nothing.
-  const chosen = params.templateId
-    ? offered.find((t) => t.id === params.templateId)
-    : offered[0];
-  if (!isNoBuildEhie && !chosen) {
+  // Epic's form preselects the first template, but a person reading that form
+  // sees the others; an API caller does not. One real instance offers exactly
+  // two — a record *with* certain sensitive data (drug and STI results,
+  // genetics, behavioural health, psych visits) and one without — so picking
+  // either silently is the wrong answer in both directions. Ask instead.
+  if (isNoBuildEhie && params.templateId) {
     throw new CodedError(
-      'MYCHART_EHI_EXPORT_UNAVAILABLE',
-      `This MyChart instance offers no EHI export template with id ${params.templateId}. Nothing was submitted. ` +
-        `It offers ${offered.length === 0 ? 'none' : offered.map((t) => t.id).join(', ')} — take the id from get_ehi_export.`,
+      'MYCHART_NO_SUCH_EHI_TEMPLATE',
+      'This MyChart instance offers no EHI export templates to choose between, so template_id cannot be ' +
+        'sent; it exports the whole record. Nothing was submitted — call request_ehi_export again with no ' +
+        'template_id.',
+    );
+  }
+  const chosen = isNoBuildEhie
+    ? undefined
+    : params.templateId
+      ? offered.find((t) => t.id === params.templateId)
+      : offered.length === 1
+        ? offered[0]
+        : undefined;
+  if (!isNoBuildEhie && !chosen) {
+    const list_ = offered.map((t) => `${t.id} (${t.name})`).join(', ');
+    throw new CodedError(
+      'MYCHART_NO_SUCH_EHI_TEMPLATE',
+      (params.templateId
+        ? `This MyChart instance offers no EHI export template with id ${params.templateId}.`
+        : 'This MyChart instance offers more than one EHI export template, so template_id has to say ' +
+          'which — they are not interchangeable; one may hold sensitive data another leaves out.') +
+        ` It offers: ${list_}. Nothing was submitted — get_ehi_export lists them with their descriptions.`,
     );
   }
 
@@ -115,16 +148,33 @@ export async function requestEhiExport(
     isEhie: true,
   });
 
+  // The 200 above is not the proof. Epic answers this endpoint with a bare
+  // `true` — no id, no echo of the body — so an instance that ignored the
+  // request is indistinguishable from one that took it, which is exactly how
+  // `request_refill` came to report submissions that never happened. Epic's
+  // own page navigates to Requested Records after submitting; so do we, and
+  // the row that was not there before is the receipt.
+  const after = allReleases(await getRequestedRecords(mychartRequest));
+  const created = after.find((r) => r.releaseId !== null && !before.has(r.releaseId));
+  if (!created) {
+    throw new CodedError(
+      'MYCHART_WRITE_NOT_CONFIRMED',
+      'MyChart answered the EHI export request with a success and then listed no new request in Requested ' +
+        'Records, which is what an instance that ignored it looks like. Treat the export as NOT requested ' +
+        'and do not tell the patient it is coming. Asking in MyChart directly, or through the health ' +
+        "system's medical-records office, is the way through.",
+    );
+  }
+
   return {
     raw: collector.toRaw(),
     result: {
       templateID,
       templateName: isNoBuildEhie ? '' : chosen!.name,
       isNoBuildEhie,
-      // The shipped client's own test: a truthy payload means submitted.
       accepted: Boolean(response),
       response,
-      confirmWith: CONFIRM,
+      release: created,
     },
   };
 }

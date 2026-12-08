@@ -63,14 +63,38 @@ the fixtures had guessed four of these wrong:
 | --- | --- |
 | `status` / `statusName` | **`8` / `InProgress`** — not `1` / `Submitted`. Nothing observed has ever sat in Submitted, so do not poll for it |
 | `packageName` | **`Requested Record.zip` already set**, hours before any file exists — so it is not a signal that one does |
-| `title`, `expireDateAndTime`, `isDownloadable` | literal **`null`**, not `''` or `false`. This is why `isAvailable` tests `=== true` and every field here is optional |
+| `title`, `expireDateAndTime`, `isDownloadable` | literal **`null`**, not `''` or `false` — which is why every field here is optional |
 | `requestDate` | zero-padded `MM/DD/YYYY` |
 | `releaseId` | an opaque token, already escaped by Epic in its own scheme (`-2F`, `-3D`, `-24` for `/`, `=`, `$`). Pass it through untouched — `encodeURIComponent` leaves it alone, which is why the download URL is built with it |
 | `documentId`, `requester`, `recipient`, `description`, `password` | empty strings |
 
-`isEncrypted` was `false` on all three, so **an encrypted package and its
-`password` are still unobserved**, as is a release in `currentReleases`, a
-`VDT` type, and the download itself. Those remain the client's field names only.
+`isEncrypted` was `false` on all three, and `password` empty, so **an encrypted
+package is still unobserved**, as is a `VDT` type release. Those remain the
+client's field names only.
+
+### The package, and why `isDownloadable` is not the gate
+
+One of those exports finished. The Available release it became, and the 11.6 MB
+archive that came out of it, settle the one question the field names could not:
+
+| Field | On a real Available release |
+| --- | --- |
+| `status` / `statusName` | `2` / `Available` |
+| `documentId` | **set** — it was `''` while the export was building |
+| `expireDateAndTime` | set, a month out |
+| `isDownloadable` | **`null`** |
+
+**`isDownloadable` is `null` on a package that downloads.** It is `null` while
+the export is building too, so it never separates the two states, and any gate
+requiring `=== true` refuses every real package there is. `isAvailable` reads
+`documentId` instead: empty while Epic is building, set once there is a file,
+and the download URL is built from it anyway. An explicit `isDownloadable:
+false` is still honoured — MyChart saying no is not MyChart saying nothing.
+
+The download itself is a plain authenticated GET, and it answered in about 5
+seconds with `application/zip`: 11,583 files, 46.8 MB uncompressed, Epic's
+`EHITables/*.tsv` dump plus rich-text documents and a readme. No form, no
+browser, no second request shape.
 
 The request side is where organizations differ, and the sample is small but
 unanimous in being uneven — of the same five instances, `GetEHIETemplates`
