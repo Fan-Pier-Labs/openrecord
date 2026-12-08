@@ -15,10 +15,12 @@ import { setupPasskey, listPasskeys, deletePasskey, renamePasskey, passkeyRawId 
 import { createAssertion, type MyChartCreationOptions } from '../softwareAuthenticator'
 import { silenceLogger, resetLogSink } from '../../../../shared/logger'
 import { myChartErrorCode } from '../../../../shared/errorCodes'
+import { SessionExpiredError } from '../../core/makeAuthenticatedRequest'
 import {
   createMockRequest,
   jsonResponse,
   htmlResponse,
+  SIGNED_OUT_LOGIN_PAGE,
   type RouteHandler,
 } from './mockMyChartRequest'
 
@@ -352,6 +354,19 @@ describe('setupPasskey — failure paths', () => {
     }
     throw new Error('setupPasskey resolved where it should have thrown')
   }
+
+  it('propagates a dead session as such, not as a missing CSRF token', async () => {
+    // The CSRF fetch is the first call of the flow and goes through
+    // makeAuthenticatedRequest, so an expired session surfaces right there —
+    // and must not arrive as MYCHART_NO_VERIFICATION_TOKEN, which is marked
+    // retryable. There is no token because nobody is signed in; the fix is to
+    // sign in. No reauthenticate hook is wired here, so renewal fails without
+    // a further request, which is the unrenewable case the code names.
+    const { req } = createMockRequest({ '*': () => htmlResponse(SIGNED_OUT_LOGIN_PAGE) })
+
+    await expect(setupPasskey(req)).rejects.toBeInstanceOf(SessionExpiredError)
+    expect(await codeFrom(setupPasskey(req))).toBe('MYCHART_SESSION_EXPIRED')
+  })
 
   it('reports a missing CSRF token as a token failure, not as an unsupported instance', async () => {
     // The failure behind issue #669: the only one of these seen in the field,
