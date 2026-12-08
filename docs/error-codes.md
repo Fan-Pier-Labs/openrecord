@@ -80,19 +80,55 @@ rest, keeps working across minors.
 | `MYCHART_INVALID_LOGIN` | MyChart rejected the username and password | No — ask again |
 | `MYCHART_NO_CREDENTIALS` | Nothing stored can sign in | No |
 | `MYCHART_2FA_REQUIRED` | A code is wanted and nothing stored can answer it | No — a person must sign in |
-| `MYCHART_TOTP_REJECTED` | MyChart rejected the code from the stored TOTP secret | No |
+| `MYCHART_TOTP_REJECTED` | MyChart rejected the code from a TOTP secret, stored or just issued | No |
 | `MYCHART_INVALID_2FA_CODE` | MyChart rejected the 2FA code it was given | No — ask for it again |
 | `MYCHART_TERMS_NOT_ACCEPTED` | Terms & Conditions are up and this login was told not to accept them | No — a person must read them |
 | `MYCHART_TERMS_ACCEPT_FAILED` | Terms blocked the sign-in and the attempt to accept them failed | Yes |
 | `MYCHART_PASSKEY_UNAVAILABLE` | The instance does not offer passkey sign-in | Never for this host |
-| `MYCHART_PASSKEY_CHALLENGE_FAILED` | It offers passkeys but would not issue a challenge | Yes |
+| `MYCHART_PASSKEY_CHALLENGE_FAILED` | MyChart would not issue a WebAuthn challenge — signing in, or registering | Yes |
 | `MYCHART_PASSKEY_REJECTED` | The stored passkey itself was rejected, after the counter retries | No — register a new one |
 | `MYCHART_2FA_ENROLLMENT_REQUIRED` | The account must finish two-step enrollment in the portal first | No |
+| `MYCHART_CREDENTIAL_SETUP_UNSUPPORTED` | The health system signs in through its own portal, so an enrolled credential would never be used | Never for this host |
+| `MYCHART_TOTP_ALREADY_ENABLED` | TOTP is on, so MyChart will not show the secret again | No — turn it off in the portal first |
 | `MYCHART_UNEXPECTED_PAGE` | The sign-in ended somewhere this library does not recognise | Not usefully |
 
 `MYCHART_UNEXPECTED_PAGE` is honest rather than useful, and that is deliberate: it is the code to
 count in a dashboard and grep for when a host needs new work, instead of a plausible-looking cause
 we made up.
+
+### Credential setup
+
+`setupPasskey` throws for every failure and `setupTotp` returns a `code` beside its null secret —
+both used to hand the caller a bare null, which is how `register_passkey` came to tell patients
+their instance disables portal passkey registration whenever the CSRF step at the top of the flow
+had failed (issue #669). The codes they use:
+
+| Cause | Code |
+| --- | --- |
+| No antiforgery token for the session | `MYCHART_NO_VERIFICATION_TOKEN` |
+| The session expired and could not be renewed (a throw from both, see below) | `MYCHART_SESSION_EXPIRED` |
+| An endpoint answered a non-200 (`status` and `path` are on the error) | `MYCHART_HTTP_ERROR` |
+| 200, but no WebAuthn creation options to sign | `MYCHART_PASSKEY_CHALLENGE_FAILED` |
+| A host behind its own login portal, where a credential would never be used | `MYCHART_CREDENTIAL_SETUP_UNSUPPORTED` |
+| The password MyChart was re-asked for was rejected | `MYCHART_INVALID_LOGIN` |
+| TOTP is already on | `MYCHART_TOTP_ALREADY_ENABLED` |
+| MyChart rejected the code generated from the new secret | `MYCHART_TOTP_REJECTED` |
+| An answer carrying no secret field this library knows | `MYCHART_NOT_IMPLEMENTED` |
+
+**Nothing here says the instance disables passkey registration.** No instance has been observed
+doing so, and no answer from `GenerateCreateRequest` says it — so the library reports what it
+actually saw (a status, or no challenge) and leaves the rest unclaimed.
+
+`MYCHART_SESSION_EXPIRED` is the one cause `setupTotp` does not return beside a null secret.
+`makeAuthenticatedRequest` throws for a session it cannot renew and neither flow catches it, so
+both surface it as a throw — including from the CSRF fetch that opens both flows, which is where a
+dead session is met first. A `setup_totp` caller therefore catches as well as checking `code`.
+
+A 500 from `GetTwoFactorInfo` is `MYCHART_HTTP_ERROR` for the same reason. This library read it as
+"the authenticator feature is switched off" from April 2026, on no recorded instance, and that
+reading made the failure permanent for the host — when a 500 is the status for a server that broke
+and is worth retrying. The hint that the instance may not offer authenticator setup now lives in
+the message, where a consumer shows it and does not branch on it.
 
 ### Documents and files
 
@@ -101,6 +137,15 @@ we made up.
 | `MYCHART_NO_SUCH_DOCUMENT` | The lookup answered with a literal `null` | Never |
 | `MYCHART_DOCUMENT_NOT_RELEASED` | Listed, but MyChart serves no file for it | Not usefully |
 | `MYCHART_DOWNLOAD_FAILED` | The download answered with an empty body or a web page | Yes |
+
+### EHI export and record releases
+
+| Code | Means | Retry? |
+| --- | --- | --- |
+| `MYCHART_NO_SUCH_RELEASE` | The record holds no release under that `releaseId` | Never |
+| `MYCHART_RELEASE_NOT_READY` | Held, but no file yet — being prepared, expired, revoked or failed | Only while it is being prepared |
+| `MYCHART_EHI_EXPORT_UNAVAILABLE` | This instance offers no EHI export, or none under that template id | Never |
+| `MYCHART_EHI_EXPORT_EXISTS` | A request is already on file, so a second was not submitted | Never |
 
 ### Before login
 

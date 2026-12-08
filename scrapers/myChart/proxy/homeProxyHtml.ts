@@ -7,11 +7,31 @@
  * `../auth/activePatient.ts`) without pulling in the post-login request
  * machinery that `proxyContext.ts` needs.
  *
- * ⚠️ Neither surface here has been captured from a live instance — the class
- * names and the minified payload shape are inferred, and fake-mychart models
- * what we guessed. The confirmed surface is the `/ProxySwitch` JSON. An
- * unrecognised page therefore has to read as "no opinion", never as
- * "no proxy access".
+ * ⚠️ What a live instance actually serves, probed on one real Epic instance
+ * (a US health system, on an account with a single record; the host is not
+ * named here — it would say whose chart was read):
+ *
+ * - **The anchors were not there at all** — no `proxySubjectLink`, no
+ *   `currentContext`, no `data-id`, no `switchcontext` href, anywhere in a
+ *   113KB `/Home`. Their class names are still inferred from an old PR's
+ *   guesses, and are now known to be absent on one instance.
+ * - **The script payload is real**, but its shape is not the one guessed: it
+ *   carries `ids:` — an array of 18 typed identifiers, several of them per-site
+ *   MRNs — where this parser looks for a singular `id:`, and it carries **no
+ *   `isSelf` flag and no selection flag of any kind**. The `id` regex below
+ *   matches the `INTERNAL` element inside that array, so it works, but by luck.
+ *
+ * So `selectionKnown: false` on a script-block entry is confirmed right, and
+ * the `isSelf` fallback is confirmed wrong — with no flag and an `INTERNAL` id
+ * present it answers `false` for the account holder's own record. Nothing
+ * reading `activePatient` sees that (an entry with `selectionKnown: false` is
+ * ignored), but `discoverProxyTargets`' HTML fallback does, which is why
+ * resolving "self" off this surface fails closed rather than resolving. Fixing
+ * that means changing the payload fake-mychart serves too, so it is not in
+ * this change.
+ *
+ * The confirmed surface remains the `/ProxySwitch` JSON. An unrecognised page
+ * has to read as "no opinion", never as "no proxy access".
  */
 
 import * as cheerio from 'cheerio';
@@ -74,9 +94,10 @@ export function parseHomeProxyEntries(html: string): HomeProxyEntry[] {
     const displayName = (/displayName:"([^"]+)"/.exec(block))?.[1] || '';
     const id = (/\{type:"INTERNAL",value:"([^"]+)"\}/.exec(block))?.[1] || '';
     if (!displayName) continue;
-    // Prefer an explicit self flag (`isSelf:!0` once minified). Falling back to
-    // "has no id" is a last resort and is known to be wrong wherever the
-    // account holder carries a real id, which is every instance measured so far.
+    // Prefer an explicit self flag (`isSelf:!0` once minified) — which the one
+    // instance probed does not emit at all. Falling back to "has no id" is a
+    // last resort and is known to be wrong wherever the account holder carries
+    // a real id, which is every instance measured so far.
     const selfFlag = /\bisSelf:\s*(!0|true)/.test(block);
     const isSelf = selfFlag || !id;
     entries.push({ id, displayName, isSelf, isSelected: false, selectionKnown: false, href: '' });

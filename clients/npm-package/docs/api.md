@@ -181,13 +181,16 @@ read as all-nulls. So a caller that must not write one person's records against 
 `null` exactly as it does on `false`. Which chart a fresh session starts on is not confirmed
 against a live proxy-capable instance, which is why this is reported rather than promised.
 
-`confirmActivePatient: true` spends two extra requests after the login — `/ProxySwitch` and
-`/Home`, in parallel — on the surfaces that *have* been captured from live instances, and sets
-`source: 'confirmed'`. It never fails a good login: a confirmation that errors leaves the free
-read in place. Silent re-logins inherit the choice, so they pay the two requests too.
+`confirmActivePatient: true` settles it against `/ProxySwitch` — the surface that *has* been
+captured from a live instance — and sets `source: 'confirmed'`. That is one extra request where
+the login already read `/Home`'s print header, and two where it ended somewhere else and the
+header has to be fetched too. On the one instance probed it is needed: that instance's `/Home`
+names the records without saying which one is active. It never fails a good login — a
+confirmation that errors leaves the free read in place. Silent re-logins inherit the choice, so
+they pay for it too.
 
 ```ts
-// Scheduled sync: pay two requests rather than guess whose chart this is.
+// Scheduled sync: pay the extra request rather than guess whose chart this is.
 const result = await MyChartClient.connect({ hostname, user, pass, confirmActivePatient: true });
 ```
 
@@ -349,6 +352,9 @@ and count limits are checked before anything is sent.
 | `getEducationMaterials()` | `EducationMaterialsStandard` | `get_education_materials` |
 | `getLinkedMyChartAccounts()` | `LinkedAccountsStandard` | `get_linked_accounts` |
 | `getEhiExportTemplates()` | `EhiExportStandard` | `get_ehi_export` |
+| `requestEhiExport(params?)` | `EhiExportRequestResult` | `request_ehi_export` |
+| `getRequestedRecords()` | `RequestedRecordsStandard` | `get_requested_records` |
+| `downloadRequestedRecord(releaseId)` | `RequestedRecordFile` | `download_requested_record` |
 
 **Emergency contacts**
 
@@ -405,11 +411,12 @@ they return (the passkey, the TOTP secret) is up to you.
 
 | Method | Returns |
 | --- | --- |
-| `setupPasskey()` | `PasskeyCredential \| null`. Save it with `serializeCredential` |
+| `setupPasskey(name?)` | `PasskeyCredential`, or throws with a [code](../../../docs/error-codes.md#credential-setup). Save it with `serializeCredential`. `name` is what the patient sees in MyChart's security settings — up to `PASSKEY_NAME_MAX_LENGTH` (50) characters; omitted, MyChart names it itself ("Passkey 2") and the patient cannot tell it from their own |
 | `listPasskeys()` | `unknown[] \| null`, the passkeys MyChart reports |
 | `deletePasskey(rawId)` | `boolean` |
+| `renamePasskey(rawId, newName)` | `boolean`. Renames one already registered — registration itself accepts no name, so this is how a name is set. `true` only means the request was accepted: MyChart reports success for a `rawId` the account does not have, and truncates past 50 characters |
 | `passkeyRawId(passkey)` | `string \| undefined`, the id `deletePasskey` wants from one `listPasskeys` entry, whichever casing the instance used |
-| `setupTotp(password)` | `{ secret: string \| null, error? }` |
+| `setupTotp(password)` | `{ secret: string \| null, error?, code? }`. A null secret always carries a [code](../../../docs/error-codes.md#credential-setup) — branch on that, never on `error`. A dead session throws `MYCHART_SESSION_EXPIRED` instead of returning, so catch as well |
 | `disableTotp(password, totpSecret)` | `boolean` |
 | `MyChartClient.totpCode(secret)` | `Promise<string>`, the current 6-digit code |
 
@@ -519,6 +526,11 @@ Encoding (from `sharp`, except the pure-JS ones):
 
 The `sharp`-based encoders return a `Buffer` and also write to `path` when you give one.
 
+`sharp` is an optional dependency, loaded on the first of these calls rather than when you import
+the package: importing `mychart-cli` costs nothing if you never convert an image, and a `sharp`
+that can't load on your platform fails on the imaging call, with what to install, rather than at
+import. Decoding and the pure-JS encoders need no native module.
+
 ## Lower level: raw scraper functions
 
 Every scraper is also exported as a plain function whose first argument is a `MyChartRequest`.
@@ -543,7 +555,7 @@ const meds = await getMedications(req);
 | --- | --- |
 | Sign-in | `myChartUserPassLogin`, `myChartPasskeyLogin`, `complete2faFlow`, `areCookiesValid`, `parse2faDeliveryMethods` |
 | Sessions | `MyChartRequest` (`serialize()`, `MyChartRequest.unserialize(json)`), `makeAuthenticatedRequest`, `machineLogin`, `humanLogin`, `wireSilentReauthentication`, `renewMyChartSession` |
-| Passkeys | `setupPasskey`, `listPasskeys`, `deletePasskey`, `passkeyRawId`, `serializeCredential`, `deserializeCredential` |
+| Passkeys | `setupPasskey`, `listPasskeys`, `deletePasskey`, `renamePasskey`, `passkeyRawId`, `PASSKEY_NAME_MAX_LENGTH`, `serializeCredential`, `deserializeCredential` |
 | TOTP | `setupTotp`, `disableTotp`, `generateTotpCode(secret, timestamp?)`, `parseTotpUri(uri)` |
 | Profile and proxy | `getMyChartProfile`, `getProfile`, `getEmail`, `discoverProxyTargets`, `switchProxyTarget`, `verifyActiveProxyTarget`, `compareProfileNames` |
 | Chart reads | `getHealthSummary`, `getVitals`, `getMedications`, `getAllergies`, `getHealthIssues`, `getMedicalHistory`, `getImmunizations`, `listLabResults`, `getImagingResults`, `upcomingVisits`, `pastVisits`, `getVisitNotes`, `getNoteContent`, `getVisitAVS`, `getBillingHistory`, `getCareTeam`, `getReferrals`, `getInsurance`, `getInsuranceBenefits`, `getInsurancePayers`, `getDocuments`, `getGoals`, `getCareJourneys`, `getUpcomingOrders`, `getPreventiveCare`, `getEducationMaterials`, `getQuestionnaires`, `getActivityFeed`, `getLetters`, `getLetterDetails`, `getEmergencyContacts`, `getNotificationPreferences`, `getAccountSettings`, `getLinkedMyChartAccounts`, `getEhiExportTemplates` |

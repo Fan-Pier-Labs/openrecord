@@ -33,7 +33,7 @@
  * already fetched. A caller whose rule is "only ever read the account
  * holder's own chart" checks `isAccountHolder === true` and refuses on
  * `false` *and* on `null` — null being "the portal didn't say", which
- * `confirmActivePatient` clears up with two parallel requests.
+ * `confirmActivePatient` clears up with one more request.
  */
 
 import type { MyChartRequest } from '../core/myChartRequest';
@@ -85,20 +85,21 @@ export type StoredLoginParams = {
    */
   acceptTerms?: boolean | undefined;
   /**
-   * True spends two parallel requests after a successful login — `/ProxySwitch`
-   * and `/Home` — to settle `activePatient` from the surface that has been
-   * captured from live instances, instead of accepting what the login page
-   * gave away for free.
+   * True reads `GET /ProxySwitch` after a successful login — one request, and
+   * `/Home` as a second only when the login page carried no print header — to
+   * settle `activePatient` from the JSON surface captured from live instances,
+   * instead of accepting what the login page gave away for free.
    *
    * Off by default, so the ordinary login stays exactly as many round trips as
    * it was. Worth turning on for an unattended pull that must refuse to store
-   * records unless it knows whose they are: the free read reports
-   * `isAccountHolder: null` whenever a login ends somewhere other than `/Home`
-   * or an instance writes its patient selector in markup we don't recognise.
+   * records unless it knows whose they are: **the one instance probed needs
+   * it.** Its `/Home` advertises the records only through the React
+   * personalization payload, which carries no selection flag, so the free read
+   * there returns the patient's name, DOB and MRN but `isAccountHolder: null`.
    *
    * It never fails a login — a confirmation that errors leaves the free values
    * in place and logs. And `wireSilentReauthentication` re-reads these params
-   * at renewal time, so a client that sets this pays the two requests on every
+   * at renewal time, so a client that sets this pays the request on every
    * silent re-login too.
    */
   confirmActivePatient?: boolean | undefined;
@@ -115,8 +116,8 @@ export type MachineLoginOutcome =
       /**
        * Which chart this session is on. Always present, every field nullable —
        * see {@link ActivePatient} for what each null means and
-       * {@link StoredLoginParams.confirmActivePatient} for spending two
-       * requests to remove them.
+       * {@link StoredLoginParams.confirmActivePatient} for spending a request
+       * to remove them.
        */
       activePatient: ActivePatient;
       termsPresented?: boolean | undefined;
@@ -191,9 +192,16 @@ export async function humanLogin(params: StoredLoginParams): Promise<HumanLoginO
 }
 
 /**
- * Settle `activePatient` against `/ProxySwitch` and `/Home` — the two surfaces
- * captured from live instances — instead of trusting the login page's free
- * read. `fallback` is that free read, and it is what comes back if either
+ * Settle `activePatient` against `/ProxySwitch`, and against `/Home` only if
+ * `fallback` did not already carry that page's print header.
+ *
+ * Only the record list is reliably missing: a login that landed on `/Home` has
+ * already read the header, and it is the same header `getMyChartProfile` would
+ * fetch — so re-reading it would be a duplicate request. `/Home` is fetched
+ * only for a login that ended elsewhere (the Terms & Conditions wall, an
+ * instance whose post-2FA landing page is not Home).
+ *
+ * `fallback` is that free read, and it is what comes back whole if either
  * request fails, because a login that worked must not be failed over this.
  *
  * `autoRenew: false` because a login does not re-enter itself: a session this
@@ -201,7 +209,7 @@ export async function humanLogin(params: StoredLoginParams): Promise<HumanLoginO
  * hook yet.
  *
  * Exported for `MyChartClient`, which logs in through `myChartUserPassLogin`
- * rather than through the modes here and so has to spend the two requests
+ * rather than through the modes here and so has to spend these requests
  * itself.
  */
 export async function readConfirmedActivePatient(
@@ -211,9 +219,16 @@ export async function readConfirmedActivePatient(
   try {
     const [targets, profile] = await Promise.all([
       discoverProxyTargets(mychartRequest, { autoRenew: false }),
-      getMyChartProfile(mychartRequest, { autoRenew: false }),
+      fallback.name === null ? getMyChartProfile(mychartRequest, { autoRenew: false }) : null,
     ]);
-    return activePatientFrom(targets, profile, 'confirmed');
+    const confirmed = activePatientFrom(targets, profile, 'confirmed');
+    return {
+      ...confirmed,
+      // Null whenever the header was not re-fetched, because we already had it.
+      name: confirmed.name ?? fallback.name,
+      dob: confirmed.dob ?? fallback.dob,
+      mrn: confirmed.mrn ?? fallback.mrn,
+    };
   } catch (error) {
     // Never fail a good login over this. The free read stands, nulls and all.
     logger.warn(`Could not confirm which patient ${mychartRequest.hostname} signed in as: ${(error as Error).message}`);
