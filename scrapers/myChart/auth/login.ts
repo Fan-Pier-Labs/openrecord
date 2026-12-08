@@ -11,6 +11,7 @@ import { isBlockedInstance } from "./blockedInstances";
 import { MASKED_EMAIL_RE, MASKED_PHONE_RE } from "./maskedContact";
 import { customPortalFor, completeCustomPortal2fa } from "./customPortals";
 import { createAssertion, type PasskeyCredential } from "./softwareAuthenticator";
+import { looksLikeSignedOutPage, SIGNED_OUT_URL_RE } from '../core/signedOutPage';
 import { logger } from '../../../shared/logger';
 import { CodedError } from '../../../shared/detailedError';
 import type { MyChartErrorCode } from '../../../shared/errorCodes';
@@ -1163,9 +1164,23 @@ export async function myChartPasskeyLogin({hostname, credential, protocol, accep
   return { state: 'error', error: 'Passkey login ended on unexpected page', code: 'MYCHART_UNEXPECTED_PAGE', mychartRequest };
 }
 
+/**
+ * Whether a cached cookie jar still has a live session.
+ *
+ * A 200 on its own proves nothing: an expired session gets the login page with
+ * a 200 rather than a redirect on some instances, and on iOS the platform
+ * fetch follows the 302 itself, so `followRedirects: false` still yields a 200
+ * whose final URL is the login page. Accepting those adopts a dead cookie, and
+ * the run then dies mid-operation with `SessionExpiredError` instead of just
+ * logging in again — so this applies the same signals `requestDetectingSignOut`
+ * uses, via the one shared detector.
+ */
 export async function areCookiesValid(mychartRequest: MyChartRequest): Promise<boolean> {
   const res = await mychartRequest.makeRequest({path: '/Home', followRedirects: false})
-  logger.debug("are cookies valid?", res.status === 200, res.headers.get('Location'))
-  return res.status === 200
+  const signedOut = res.status !== 200
+    || SIGNED_OUT_URL_RE.test(res.url ?? '')
+    || looksLikeSignedOutPage(await res.text())
+  logger.debug("are cookies valid?", !signedOut, res.status, res.headers.get('Location'))
+  return !signedOut
 }
 
