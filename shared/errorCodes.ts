@@ -49,7 +49,7 @@ export const MYCHART_ERROR_CODES = [
   'MYCHART_TERMS_ACCEPT_FAILED',
   /** The instance does not offer passkey sign-in. Permanent for this host. */
   'MYCHART_PASSKEY_UNAVAILABLE',
-  /** The instance offers passkeys but would not issue a challenge. */
+  /** MyChart would not issue a WebAuthn challenge — signing in, or registering a new passkey. */
   'MYCHART_PASSKEY_CHALLENGE_FAILED',
   /** MyChart rejected the stored passkey itself, after the signature-counter retries. Register a new one. */
   'MYCHART_PASSKEY_REJECTED',
@@ -61,8 +61,16 @@ export const MYCHART_ERROR_CODES = [
   'MYCHART_NO_CREDENTIALS',
   /** MyChart wants a 2FA code and nothing stored can answer it. A person has to sign in. */
   'MYCHART_2FA_REQUIRED',
-  /** MyChart rejected the code generated from the stored TOTP secret. */
+  /** MyChart rejected the code generated from a TOTP secret — a stored one, or one setup just issued. */
   'MYCHART_TOTP_REJECTED',
+  /**
+   * A passkey or authenticator registered here would never be used, so there
+   * is nothing to retry: the health system signs in through its own login
+   * portal. This library's own determination, never a reading of a status.
+   */
+  'MYCHART_CREDENTIAL_SETUP_UNSUPPORTED',
+  /** TOTP is already on, so MyChart will not show the secret again. Turn it off in the portal first. */
+  'MYCHART_TOTP_ALREADY_ENABLED',
   /** MyChart rejected the 2FA code it was given. Ask for it again. */
   'MYCHART_INVALID_2FA_CODE',
   /**

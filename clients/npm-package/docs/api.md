@@ -363,12 +363,12 @@ they return (the passkey, the TOTP secret) is up to you.
 
 | Method | Returns |
 | --- | --- |
-| `setupPasskey(name?)` | `PasskeyCredential \| null`. Save it with `serializeCredential`. `name` is what the patient sees in MyChart's security settings — up to `PASSKEY_NAME_MAX_LENGTH` (50) characters; omitted, MyChart names it itself ("Passkey 2") and the patient cannot tell it from their own |
+| `setupPasskey(name?)` | `PasskeyCredential`, or throws with a [code](../../../docs/error-codes.md#credential-setup). Save it with `serializeCredential`. `name` is what the patient sees in MyChart's security settings — up to `PASSKEY_NAME_MAX_LENGTH` (50) characters; omitted, MyChart names it itself ("Passkey 2") and the patient cannot tell it from their own |
 | `listPasskeys()` | `unknown[] \| null`, the passkeys MyChart reports |
 | `deletePasskey(rawId)` | `boolean` |
 | `renamePasskey(rawId, newName)` | `boolean`. Renames one already registered — registration itself accepts no name, so this is how a name is set. `true` only means the request was accepted: MyChart reports success for a `rawId` the account does not have, and truncates past 50 characters |
 | `passkeyRawId(passkey)` | `string \| undefined`, the id `deletePasskey` wants from one `listPasskeys` entry, whichever casing the instance used |
-| `setupTotp(password)` | `{ secret: string \| null, error? }` |
+| `setupTotp(password)` | `{ secret: string \| null, error?, code? }`. A null secret always carries a [code](../../../docs/error-codes.md#credential-setup) — branch on that, never on `error` |
 | `disableTotp(password, totpSecret)` | `boolean` |
 | `MyChartClient.totpCode(secret)` | `Promise<string>`, the current 6-digit code |
 
