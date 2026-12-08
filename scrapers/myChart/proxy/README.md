@@ -47,6 +47,7 @@ patient can persist **across processes**.
   record is a failed parse and answers nothing. Response-level failures are classified by
   `describeResponseFailure` ([`../core/rawResponse.ts`](../core/rawResponse.ts)), which is what
   catches Epic's 200-HTML error page.
+
 - **The `/Home` selector parsing is pure, and the login flow reuses it.**
   [`homeProxyHtml.ts`](homeProxyHtml.ts) holds both HTML discovery surfaces — the
   `.proxySubjectLink` anchors and the script-block payload — with no request machinery, so
