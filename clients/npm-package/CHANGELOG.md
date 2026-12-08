@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased — `RawResponse` and `RawRequestRecord` are exported, and the envelope is a contract
+
+The types the `fetch…Raw` family returns are now exported, so code that stores or post-processes an
+envelope can name them instead of redeclaring the shape.
+
+With that, the record's shape is a documented contract: **it holds the request and the response
+payload, and nothing else — no transport credentials, and no request or response headers.** An
+envelope written to long-term storage will not start carrying `Cookie` or `set-cookie` on a version
+bump. Every future addition is payload of the same kind and gets a line here. If headers are ever
+wanted for debugging they go behind an explicit opt-in on the call, so the default stays safe.
+
+## Unreleased — imaging downloads survive a missing `sharp`
+
+`sharp` became optional in the previous release, which left `download_imaging_study` failing
+outright on an install without it. The CLI now picks its JPEG encoder once per study: sharp when
+it loads, `jpeg-js` when it doesn't, with a warning saying which. Both encode at quality 100, so
+the fallback costs no image quality; the file sizes differ only because the encoders do.
+
+Only JPEG has a pure-JS encoder; PNG, TIFF, WebP and AVIF still need sharp. The MCP server and the
+Expo app already encoded with `jpeg-js` unconditionally and are unchanged; a new test fails the
+build if anything under the MCP server starts reaching a sharp-backed exporter, which would bake a
+native binary into the `.mcpb` bundle.
+
 ## Unreleased — a registered passkey is named, so the patient can find it
 
 `setupPasskey(req, name)` takes the name the patient sees in MyChart's own security settings, and
