@@ -37,7 +37,10 @@ describe('EHI export: request, poll and download', () => {
   it('lists the seeded releases with their status spelled out', async () => {
     const records = await getRequestedRecords(session)
     const available = records.currentReleases.find((r) => r.releaseId === 'REL-EHI-001')
-    expect(available).toMatchObject({ type: 'EHI', status: '2', statusName: 'Available', isDownloadable: true, isEncrypted: true })
+    // isDownloadable is null on a real available package too — the documentId
+    // is what says there is a file to fetch.
+    expect(available).toMatchObject({ type: 'EHI', status: '2', statusName: 'Available', isDownloadable: null, isEncrypted: true })
+    expect(available!.documentId).not.toBe('')
     expect(records.pastReleases[0]).toMatchObject({ statusName: 'Expired', isDownloadable: false })
   }, 30_000)
 
