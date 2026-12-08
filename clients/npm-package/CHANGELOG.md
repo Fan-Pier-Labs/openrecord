@@ -25,6 +25,29 @@ and nothing here has ever talked to a NilRead server — what it would take is w
 carries the full viewer URL: that URL is a single-use credential and can carry an accession number
 and an MRN, and these strings reach logs.
 
+## Unreleased — `RawResponse` and `RawRequestRecord` are exported, and the envelope is a contract
+
+The types the `fetch…Raw` family returns are now exported, so code that stores or post-processes an
+envelope can name them instead of redeclaring the shape.
+
+With that, the record's shape is a documented contract: **it holds the request and the response
+payload, and nothing else — no transport credentials, and no request or response headers.** An
+envelope written to long-term storage will not start carrying `Cookie` or `set-cookie` on a version
+bump. Every future addition is payload of the same kind and gets a line here. If headers are ever
+wanted for debugging they go behind an explicit opt-in on the call, so the default stays safe.
+
+## Unreleased — imaging downloads survive a missing `sharp`
+
+`sharp` became optional in the previous release, which left `download_imaging_study` failing
+outright on an install without it. The CLI now picks its JPEG encoder once per study: sharp when
+it loads, `jpeg-js` when it doesn't, with a warning saying which. Both encode at quality 100, so
+the fallback costs no image quality; the file sizes differ only because the encoders do.
+
+Only JPEG has a pure-JS encoder; PNG, TIFF, WebP and AVIF still need sharp. The MCP server and the
+Expo app already encoded with `jpeg-js` unconditionally and are unchanged; a new test fails the
+build if anything under the MCP server starts reaching a sharp-backed exporter, which would bake a
+native binary into the `.mcpb` bundle.
+
 ## Unreleased — a registered passkey is named, so the patient can find it
 
 `setupPasskey(req, name)` takes the name the patient sees in MyChart's own security settings, and
@@ -105,6 +128,32 @@ Also exported: `checkProxyContext(req, patient?)` and `MyChartClient.checkProxyC
 which answer *which record is the portal on* directly — `{ current, active, determinedBy }`, where
 `determinedBy: 'unknown'` says `active` is not evidence — rather than leaving a caller to infer it
 from `isSelected` over a list that carries no selection flag at all on one discovery surface.
+
+## Unreleased — a login outcome says whose chart the session is on
+
+`machineLogin` / `humanLogin` now report `activePatient` on every `logged_in` outcome, and the new
+`ActivePatient` type is exported. A consumer whose rule is "only ever store the account holder's
+own records" had to spend a second request — `discoverProxyTargets` or `verifyActiveProxyTarget` —
+after every single login to find out whether it was allowed to write what it had just read.
+MyChart's active patient is server-side session state, so there was nothing on the session object
+to consult. The login's own landing page already carries the answer, and we were throwing it away.
+
+Every field is nullable and the nulls are load-bearing: `isAccountHolder: null` means the portal
+did not say which record is active, **not** that there is no proxy access. A caller that must
+not read the wrong family member's chart treats `null` as "don't know" and checks, rather than as
+"it's fine". The login spends no request beyond itself to fill a null: a caller that needs one
+settled calls `discoverProxyTargets`, whose `/ProxySwitch` JSON marks the active record and the
+account holder's own.
+
+What one real instance actually served, probed rather than inferred: `POST …/Login/DoLogin`
+redirects to `/Home` and the full page comes back, print header included, so `name`, `dob` and
+`mrn` populate for free. But that instance names the accessible records in a script payload with
+**no selection flag and no self flag of any kind** — so `isAccountHolder` and `recordId` came back
+`null`, and a caller there has to call `discoverProxyTargets` to settle them.
+
+Additive for anyone reading an outcome. Breaking only for code that *constructs* a `logged_in`
+outcome — the field is required, not optional, because a caller silently receiving `undefined`
+would read it as "no proxy access" and write the file.
 
 ## Unreleased — `getMyChartSite(hostname)`: exact host lookup
 
