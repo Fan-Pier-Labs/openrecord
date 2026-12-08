@@ -304,6 +304,9 @@ and count limits are checked before anything is sent.
 | `getEducationMaterials()` | `EducationMaterialsStandard` | `get_education_materials` |
 | `getLinkedMyChartAccounts()` | `LinkedAccountsStandard` | `get_linked_accounts` |
 | `getEhiExportTemplates()` | `EhiExportStandard` | `get_ehi_export` |
+| `requestEhiExport(params?)` | `EhiExportRequestResult` | `request_ehi_export` |
+| `getRequestedRecords()` | `RequestedRecordsStandard` | `get_requested_records` |
+| `downloadRequestedRecord(releaseId)` | `RequestedRecordFile` | `download_requested_record` |
 
 **Emergency contacts**
 
@@ -334,7 +337,8 @@ server**, and every read returns that record.
 | `listProxyTargets()` | `{ count, patients[], active_patient, profile_name, message }`. `count: 0` means no proxy access |
 | `switchToPatient(name)` | `{ switched_to, is_self, verified_profile_name, verified_dob, message }`. Pass `'me'` to go back |
 | `assertProxyReadContext(patient?)` | Resolves if the active record is `patient` (default: the account holder). Throws with the fix if not |
-| `discoverProxyTargets()` | `ProxyTarget[]`, the lower-level list: `{ id, displayName, isSelf, isSelected, selectionKnown, … }` |
+| `discoverProxyTargets()` | `ProxyTarget[]`, the lower-level list: `{ id, displayName, isSelf, isSelected, selectionKnown, … }`. `[]` means no other record is reachable; a discovery that could not tell throws `ProxyDiscoveryFailedError` (`MYCHART_PROXY_DISCOVERY_FAILED`) |
+| `checkProxyContext(patient?)` | `{ targets, wanted, current, active, determinedBy }` — which record the portal is on, reported rather than thrown. `determinedBy: 'unknown'` means `active` is not evidence |
 | `switchProxyTarget({ id } \| { displayName })` | Lower-level switch, verified against the profile page |
 | `verifyActiveProxyTarget()` | What the profile page says is active |
 
@@ -506,7 +510,7 @@ const meds = await getMedications(req);
 | Sessions | `MyChartRequest` (`serialize()`, `MyChartRequest.unserialize(json)`), `makeAuthenticatedRequest`, `machineLogin`, `humanLogin`, `wireSilentReauthentication`, `renewMyChartSession` |
 | Passkeys | `setupPasskey`, `listPasskeys`, `deletePasskey`, `renamePasskey`, `passkeyRawId`, `PASSKEY_NAME_MAX_LENGTH`, `serializeCredential`, `deserializeCredential` |
 | TOTP | `setupTotp`, `disableTotp`, `generateTotpCode(secret, timestamp?)`, `parseTotpUri(uri)` |
-| Profile and proxy | `getMyChartProfile`, `getProfile`, `getEmail`, `discoverProxyTargets`, `switchProxyTarget`, `verifyActiveProxyTarget`, `compareProfileNames` |
+| Profile and proxy | `getMyChartProfile`, `getProfile`, `getEmail`, `discoverProxyTargets`, `ProxyDiscoveryFailedError`, `switchProxyTarget`, `verifyActiveProxyTarget`, `checkProxyContext`, `compareProfileNames` |
 | Chart reads | `getHealthSummary`, `getVitals`, `getMedications`, `getAllergies`, `getHealthIssues`, `getMedicalHistory`, `getImmunizations`, `listLabResults`, `getImagingResults`, `upcomingVisits`, `pastVisits`, `getVisitNotes`, `getNoteContent`, `getVisitAVS`, `getBillingHistory`, `getCareTeam`, `getReferrals`, `getInsurance`, `getInsuranceBenefits`, `getInsurancePayers`, `getDocuments`, `getGoals`, `getCareJourneys`, `getUpcomingOrders`, `getPreventiveCare`, `getEducationMaterials`, `getQuestionnaires`, `getActivityFeed`, `getLetters`, `getLetterDetails`, `getEmergencyContacts`, `getNotificationPreferences`, `getAccountSettings`, `getLinkedMyChartAccounts`, `getEhiExportTemplates` |
 | Messages | `listConversations`, `getConversationMessages`, `downloadMessageAttachment`, `getVerificationToken`, `getMessageRecipients`, `getMessageTopics`, `listMessageRecipients`, `listMessageTopics`, `sendNewMessage`, `sendReply`, `deleteMessage` |
 | Files | `downloadBillingStatement`, `downloadImagingStudyDirect` |
@@ -533,6 +537,35 @@ const raw = await fetchMedicationsRaw(client.request);          // keep this if 
 const standard = medicationsProcessor.standard(raw);           // = getMedications()
 const concise = medicationsProcessor.concise(standard);        // the model-facing subset
 ```
+
+`RawResponse` and `RawRequestRecord` are exported, so an envelope you store or post-process has a
+name:
+
+```ts
+import type { RawResponse, RawRequestRecord } from 'mychart-cli';
+```
+
+```ts
+interface RawRequestRecord {
+  path: string;                  // as sent, minus the noCache cache-buster
+  method: 'GET' | 'POST';
+  requestBody?: unknown;         // the body we posted, when it matters for reading the response
+  status: number;
+  contentType: string;
+  body: unknown;                 // parsed JSON when the response was JSON, otherwise the text
+  purpose?: 'token';             // the page fetched only for its antiforgery token
+  failure?: string;              // why the answer was not the data, when it was not
+}
+interface RawResponse { requests: RawRequestRecord[] }
+```
+
+**The record holds the request and the response payload, and nothing else: no transport
+credentials, and no request or response headers.** `Cookie`, `set-cookie` and the antiforgery
+token are not in it. That is a contract, not today's implementation: an envelope you write to
+storage will not start carrying a credential on a version bump. Any field added here is payload
+of the same kind and gets a line in the [changelog](../CHANGELOG.md), so you can read one line
+rather than re-review the type. If headers are ever wanted for debugging they will go behind an
+explicit opt-in on the call, leaving the default safe.
 
 Every read has the pair, for example `fetchLabResultsRaw` / `labResultsProcessor` and
 `fetchPastVisitsRaw` / `pastVisitsProcessor`. The standard object uses **MyChart's own field

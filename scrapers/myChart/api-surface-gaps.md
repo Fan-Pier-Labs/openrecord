@@ -139,8 +139,9 @@ The rest of this list is still unbuilt.
 `authorize-sharing/GetCareEverywhereID` · `care-everywhere-opt-out/GetCeConfiguration` ·
 `sharing-hub/GetSecurity` · `sharing-hub/GetSelfServiceActivities` ·
 `personalInformation/GetDetailsAboutMeInformation` · `paperless-settings/GetCombinedPaperless` ·
-`track-my-health/GetExternalAccounts` · `release-of-information/GetROIFormsAndTemplates` (we already
-cover the EHI export templates) · `conversations/GetFoldersList` · `conversations/GetOrganizations` ·
+`track-my-health/GetExternalAccounts` · `release-of-information/GetROIFormsAndTemplates` (the
+third-party ROI release, not the EHI export — see
+[`chart/ehiExport/README.md`](chart/ehiExport/README.md#not-implemented)) · `conversations/GetFoldersList` · `conversations/GetOrganizations` ·
 `conversations/GetMessageMenuSettings` (the last three are messaging-UI state, not messages).
 
 ---

@@ -130,6 +130,16 @@ reading made the failure permanent for the host — when a 500 is the status for
 and is worth retrying. The hint that the instance may not offer authenticator setup now lives in
 the message, where a consumer shows it and does not branch on it.
 
+### Patient records (proxy access)
+
+| Code | Means | Retry? |
+| --- | --- | --- |
+| `MYCHART_PROXY_DISCOVERY_FAILED` | Which records this account can reach could not be determined | Yes |
+
+Not the same as reaching none, which is an empty list and no error. Whether the session is on the
+account holder's own chart is unknown, so nothing may be read on the assumption that it is — see
+[`scrapers/myChart/proxy/`](../scrapers/myChart/proxy/README.md).
+
 ### Documents and files
 
 | Code | Means | Retry? |
@@ -137,6 +147,21 @@ the message, where a consumer shows it and does not branch on it.
 | `MYCHART_NO_SUCH_DOCUMENT` | The lookup answered with a literal `null` | Never |
 | `MYCHART_DOCUMENT_NOT_RELEASED` | Listed, but MyChart serves no file for it | Not usefully |
 | `MYCHART_DOWNLOAD_FAILED` | The download answered with an empty body or a web page | Yes |
+
+### EHI export and record releases
+
+| Code | Means | Retry? |
+| --- | --- | --- |
+| `MYCHART_NO_SUCH_RELEASE` | The record holds no release under that `releaseId` | Never |
+| `MYCHART_RELEASE_NOT_READY` | Held, but no `documentId` yet — still being built, or MyChart says outright it is not downloadable | Only while it is being built |
+| `MYCHART_EHI_EXPORT_UNAVAILABLE` | This instance serves the activity but publishes no EHI export template | Never |
+| `MYCHART_NO_SUCH_EHI_TEMPLATE` | The template named is not offered, or several are and none was named | No — name one it offers |
+| `MYCHART_EHI_EXPORT_EXISTS` | A request is already on file, so a second was not submitted | Never |
+| `MYCHART_WRITE_NOT_CONFIRMED` | A write answered success and the read-back does not list what it created | Not usefully |
+
+`MYCHART_WRITE_NOT_CONFIRMED` is the code for what makes an unwatched write dangerous: an endpoint
+that ignored the body still answers 200. `request_ehi_export` reads Requested Records before and
+after submitting, and raises this rather than reporting an export that is not coming.
 
 ### Before login
 

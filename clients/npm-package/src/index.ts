@@ -41,7 +41,11 @@ export {
   SessionExpiredError,
   type AuthenticatedRequestOptions,
 } from '../../../scrapers/myChart/core/makeAuthenticatedRequest';
-export { MyChartResponseError } from '../../../scrapers/myChart/core/rawResponse';
+export {
+  MyChartResponseError,
+  type RawResponse,
+  type RawRequestRecord,
+} from '../../../scrapers/myChart/core/rawResponse';
 export { DetailedError, CodedError, detailedMessage } from '../../../shared/detailedError';
 export {
   MYCHART_ERROR_CODES,
@@ -92,10 +96,13 @@ export {
 } from '../../../scrapers/myChart/chart/profile/profile';
 export {
   discoverProxyTargets,
+  ProxyDiscoveryFailedError,
   switchProxyTarget,
   verifyActiveProxyTarget,
+  checkProxyContext,
   compareProfileNames,
   type ProxyTarget,
+  type ProxyContextCheck,
 } from '../../../scrapers/myChart/proxy/proxyContext';
 
 // ─── Health summary / vitals ──────────────────────────────────────────────
@@ -507,6 +514,23 @@ export {
   type EhiExportStandard,
   type EhiTemplateStandard,
 } from '../../../scrapers/myChart/chart/ehiExport/ehiExport';
+export {
+  requestEhiExport,
+  type EhiExportRequestParams,
+  type EhiExportRequestResult,
+} from '../../../scrapers/myChart/chart/ehiExport/ehiExportRequest';
+export {
+  getRequestedRecords,
+  fetchRequestedRecordsRaw,
+  requestedRecordsProcessor,
+  RELEASE_STATUS,
+  type RequestedRecordsStandard,
+  type ReleaseStandard,
+} from '../../../scrapers/myChart/chart/requestedRecords/requestedRecords';
+export {
+  downloadRequestedRecord,
+  type RequestedRecordFile,
+} from '../../../scrapers/myChart/chart/requestedRecords/recordDownload';
 
 // ─── Visit notes ─────────────────────────────────────────────────────────
 export {

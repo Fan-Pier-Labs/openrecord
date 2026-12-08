@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased — `RawResponse` and `RawRequestRecord` are exported, and the envelope is a contract
+
+The types the `fetch…Raw` family returns are now exported, so code that stores or post-processes an
+envelope can name them instead of redeclaring the shape.
+
+With that, the record's shape is a documented contract: **it holds the request and the response
+payload, and nothing else — no transport credentials, and no request or response headers.** An
+envelope written to long-term storage will not start carrying `Cookie` or `set-cookie` on a version
+bump. Every future addition is payload of the same kind and gets a line here. If headers are ever
+wanted for debugging they go behind an explicit opt-in on the call, so the default stays safe.
+
+## Unreleased — imaging downloads survive a missing `sharp`
+
+`sharp` became optional in the previous release, which left `download_imaging_study` failing
+outright on an install without it. The CLI now picks its JPEG encoder once per study: sharp when
+it loads, `jpeg-js` when it doesn't, with a warning saying which. Both encode at quality 100, so
+the fallback costs no image quality; the file sizes differ only because the encoders do.
+
+Only JPEG has a pure-JS encoder; PNG, TIFF, WebP and AVIF still need sharp. The MCP server and the
+Expo app already encoded with `jpeg-js` unconditionally and are unchanged; a new test fails the
+build if anything under the MCP server starts reaching a sharp-backed exporter, which would bake a
+native binary into the `.mcpb` bundle.
+
 ## Unreleased — a registered passkey is named, so the patient can find it
 
 `setupPasskey(req, name)` takes the name the patient sees in MyChart's own security settings, and
@@ -53,6 +76,33 @@ sharp` and the pure-JS alternative when it isn't there; decoding and `convertClo
 `convertBitmapToJpgPureJs` never needed it.
 
 No API change: every exporter was already `async`.
+
+## Unreleased — `discoverProxyTargets` throws instead of returning `[]` when it cannot tell (breaking)
+
+`[]` used to mean two opposite things: *this account reaches no other chart*, and *discovery did
+not land*. A caller deciding whether it is reading the account holder's own record read the second
+as the first — `targets.some(t => t.isSelected && !t.isSelf)` is false for an empty list — and went
+on reading.
+
+Now `[]` means only the first. When no discovery surface answers, `discoverProxyTargets` throws
+`ProxyDiscoveryFailedError` (exported; `code: 'MYCHART_PROXY_DISCOVERY_FAILED'`, and `.reasons`
+lists what each surface did, statuses only, never page text). `SessionExpiredError` still comes
+through untouched.
+
+| Was | Now |
+| --- | --- |
+| `const targets = await discoverProxyTargets(req).catch(() => [])` | Let it throw, or catch `ProxyDiscoveryFailedError` and treat it as *unknown*, never as *none* |
+
+A surface "did not answer" when: `/ProxySwitch` failed, answered a non-success status or Epic's
+error page, answered something that is not the proxy payload, or listed records none of which could
+be read; or `/Home` came back as an error page, or carried the proxy selector markup with no record
+readable from it. A healthy `/Home` with no selector markup at all still means *no proxy access*, so
+single-patient accounts on instances that do not serve `/ProxySwitch` are unaffected.
+
+Also exported: `checkProxyContext(req, patient?)` and `MyChartClient.checkProxyContext(patient?)`,
+which answer *which record is the portal on* directly — `{ current, active, determinedBy }`, where
+`determinedBy: 'unknown'` says `active` is not evidence — rather than leaving a caller to infer it
+from `isSelected` over a list that carries no selection flag at all on one discovery surface.
 
 ## Unreleased — `getMyChartSite(hostname)`: exact host lookup
 

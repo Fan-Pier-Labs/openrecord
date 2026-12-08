@@ -46,6 +46,7 @@ import { getMyChartProfile, getEmail } from '../../../scrapers/myChart/chart/pro
 import { fetchHospitalNetworkProfile, type NetworkProfileOptions } from '../../../scrapers/myChart/prelogin';
 import type { HospitalNetworkProfile } from '../../../scrapers/myChart/prelogin/types';
 import {
+  checkProxyContext,
   discoverProxyTargets,
   switchProxyTarget,
   verifyActiveProxyTarget,
@@ -116,6 +117,9 @@ import { getLinkedMyChartAccounts } from '../../../scrapers/myChart/chart/otherM
 import { getNotificationPreferences } from '../../../scrapers/myChart/chart/notificationPreferences/notificationPreferences';
 import { getAccountSettings } from '../../../scrapers/myChart/chart/accountSettings/accountSettings';
 import { getEhiExportTemplates } from '../../../scrapers/myChart/chart/ehiExport/ehiExport';
+import { requestEhiExport, type EhiExportRequestParams } from '../../../scrapers/myChart/chart/ehiExport/ehiExportRequest';
+import { getRequestedRecords } from '../../../scrapers/myChart/chart/requestedRecords/requestedRecords';
+import { downloadRequestedRecord } from '../../../scrapers/myChart/chart/requestedRecords/recordDownload';
 
 import { getVisitNotes, getNoteContent, getVisitAVS } from '../../../scrapers/myChart/chart/notes/notes';
 import { setupPasskey, listPasskeys, deletePasskey, renamePasskey } from '../../../scrapers/myChart/auth/setupPasskey';
@@ -482,6 +486,12 @@ export class MyChartClient {
   discoverProxyTargets() { return discoverProxyTargets(this.req()); }
   switchProxyTarget(target: { id?: string; displayName?: string }) { return switchProxyTarget(this.req(), target); }
   verifyActiveProxyTarget() { return verifyActiveProxyTarget(this.req()); }
+  /**
+   * Which record the portal is on, reported rather than thrown — the
+   * non-throwing counterpart to `assertProxyReadContext`. Read `current` and
+   * `determinedBy`; `determinedBy: 'unknown'` means `active` is not evidence.
+   */
+  checkProxyContext(patient?: string) { return checkProxyContext(this.req(), patient); }
 
   // ── Patient records (proxy access) ──────────────────────────────────────
   // The client-facing pair the other three clients expose as tools. The three
@@ -588,6 +598,19 @@ export class MyChartClient {
   // ── Linked accounts / EHI export ───────────────────────────────────────
   getLinkedMyChartAccounts() { return getLinkedMyChartAccounts(this.req()); }
   getEhiExportTemplates()    { return getEhiExportTemplates(this.req()); }
+  /**
+   * File an EHI export request — a real request staff process over hours to
+   * days, which cannot be withdrawn from here. MyChart answering is not proof
+   * it was queued: confirm with {@link getRequestedRecords}, where a queued
+   * export appears under `pendingReleases` with `type: 'EHI'`.
+   */
+  async requestEhiExport(params: EhiExportRequestParams = {}) {
+    return (await requestEhiExport(this.req(), params)).result;
+  }
+  /** Every release MyChart is preparing or holding — the status poll for an EHI export. */
+  getRequestedRecords() { return getRequestedRecords(this.req()); }
+  /** One released package's bytes, by a `releaseId` from {@link getRequestedRecords}. */
+  downloadRequestedRecord(releaseId: string) { return downloadRequestedRecord(this.req(), releaseId); }
 
   // ── Account security ───────────────────────────────────────────────────
   // These change how the patient signs in. Persisting whatever they hand back
