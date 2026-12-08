@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased — an unsupported image viewer is distinguishable from a failed download
+
+`downloadImagingStudyDirect` speaks one vendor's protocol — **eUnity** — and MyChart hands imaging
+off to whichever viewer the organization bought. An organization on another one (NilRead, say) came
+back as the error `Failed to follow SAML chain to eUnity`, which a consumer cannot tell from a
+transient failure. The two want opposite handling: an unsupported viewer is permanent and the
+fallback is to hand the user the study's own short-lived viewer link, while a failure is worth
+retrying.
+
+`DirectDownloadResult` and `StudyImagePayload` now carry `unsupportedViewer` —
+`{ vendor, viewerOrigin, message }` — set only when the imaging handoff **completed** on a viewer
+that is not eUnity. A transient failure leaves it unset and reports in `errors`, as before. Also
+`detectImagingViewerVendor(url, body?)`, `describeImagingViewerVendor(vendor)`,
+`SUPPORTED_IMAGING_VIEWER_VENDOR` and the `ImagingViewerVendor` / `UnsupportedImagingViewer` types.
+`followSamlChain` returns a discriminated `ImagingViewerHandoff` rather than a session-or-null.
+
+The signal does not depend on recognising the vendor: `vendor` is `'nilread'` or `'unknown'`, a
+label for the message a user reads and never a claim about a protocol. **NilRead is not supported**
+and nothing here has ever talked to a NilRead server — what it would take is written up in
+[scrapers/myChart/eunity/README.md](../../scrapers/myChart/eunity/README.md#other-viewers).
+
+`viewerOrigin` is the origin alone, and the "could not extract study params" error no longer
+carries the full viewer URL: that URL is a single-use credential and can carry an accession number
+and an MRN, and these strings reach logs.
+
 ## Unreleased — a registered passkey is named, so the patient can find it
 
 `setupPasskey(req, name)` takes the name the patient sees in MyChart's own security settings, and
