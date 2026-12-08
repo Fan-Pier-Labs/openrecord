@@ -7,10 +7,10 @@
  * The free read takes the page the login already fetched — which only pays off
  * where that page is `/Home`, and this server answers `DoLogin` with a minimal
  * `md_home_index` marker page, so here the free read has nothing to look at and
- * says so in nulls. `confirmActivePatient` spends two parallel requests on
- * `/ProxySwitch` and `/Home` instead, and those are the surfaces captured from
- * live instances. The fake is faithful on both counts; the honest assertion is
- * that only the confirmed path names anybody.
+ * says so in nulls. `confirmActivePatient` asks `/ProxySwitch` instead — the
+ * surface captured from a live instance — plus `/Home` for the print header the
+ * free read never got. The fake is faithful on both counts; the honest
+ * assertion is that only the confirmed path names anybody.
  *
  * homer is the account where landing on the wrong record is possible at all —
  * he can switch into three children's charts. marge holds a single record and

@@ -170,17 +170,18 @@ export interface MyChartClientOptions {
    */
   acceptTerms?: boolean | undefined;
   /**
-   * `true` spends two extra requests after the login — `/ProxySwitch` and
-   * `/Home`, in parallel — to settle {@link MyChartClient.activePatient} from
-   * the surfaces captured from live instances, instead of accepting whatever
-   * the login page gave away for free.
+   * `true` settles {@link MyChartClient.activePatient} against `/ProxySwitch`,
+   * the surface captured from a live instance, instead of accepting whatever
+   * the login page gave away for free. One extra request where the login
+   * already read `/Home`'s print header, two where it did not.
    *
    * Off by default, so an ordinary connect stays exactly as many round trips
    * as it was. Turn it on for an unattended pull that must refuse to store
    * records unless it knows whose they are: the free read reports
    * `isAccountHolder: null` whenever the login ends somewhere other than
    * `/Home`, or an instance writes its patient selector in markup we don't
-   * recognise. Silent re-logins inherit the choice.
+   * recognise — which is every record on the one instance probed so far.
+   * Silent re-logins inherit the choice.
    */
   confirmActivePatient?: boolean | undefined;
 }
