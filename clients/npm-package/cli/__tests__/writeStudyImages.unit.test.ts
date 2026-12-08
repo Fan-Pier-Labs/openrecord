@@ -1,10 +1,12 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
-import { describe, expect, it, afterAll } from 'bun:test';
+import { describe, expect, it, afterAll, mock } from 'bun:test';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import sharp from 'sharp';
+import jpegJs from 'jpeg-js';
+import { silenceLogger, resetLogSink } from '../../../../shared/logger';
 import { writeStudyImages } from '../capabilityActions';
 import {
   encodePixelFile,
@@ -89,5 +91,48 @@ describe('writeStudyImages', () => {
     const written = await writeStudyImages(payload, path.join(tmpDir, 'sparse'));
     expect(written.length).toBe(1);
     expect(written[0]!.seriesDescription).toBe('REAL');
+  });
+
+  /**
+   * `sharp` is an optional dependency, so the CLI has to still produce an
+   * openable study without it. The assertion that matters is the last one: if
+   * the fallback silently didn't take, sharp would encode the same bitmap and
+   * the bytes would match.
+   */
+  it('encodes with jpeg-js when sharp is unavailable', async () => {
+    const LOAD_SHARP = '../../../../scrapers/myChart/clo-image-parser/exporters/load_sharp';
+    const real = await import(LOAD_SHARP);
+    const payload: StudyImagePayload = {
+      studyName: 'No Sharp',
+      totalImages: 1,
+      images: [cloImage(0, 'AXIAL')],
+      errors: [],
+    };
+
+    const viaSharp = await writeStudyImages(payload, path.join(tmpDir, 'with-sharp'));
+
+    silenceLogger();
+    await mock.module(LOAD_SHARP, () => ({ ...real, sharpAvailable: () => Promise.resolve(false) }));
+    let written: Awaited<ReturnType<typeof writeStudyImages>>;
+    try {
+      written = await writeStudyImages(payload, path.join(tmpDir, 'no-sharp'));
+    } finally {
+      await mock.module(LOAD_SHARP, () => real);
+      resetLogSink();
+    }
+
+    expect(written.length).toBe(1);
+    const bytes = fs.readFileSync(written[0]!.filePath);
+    expect(bytes.length).toBe(written[0]!.jpegBytes);
+
+    // A real JPEG at the decoder's dimensions, read back without sharp.
+    const decoded = jpegJs.decode(bytes);
+    expect(decoded.width).toBe(512);
+    expect(decoded.height).toBe(512);
+    expect(written[0]!.width).toBe(512);
+    expect(written[0]!.height).toBe(512);
+
+    // Proof the fallback actually ran rather than sharp quietly handling it.
+    expect(bytes.equals(fs.readFileSync(viaSharp[0]!.filePath))).toBe(false);
   });
 });

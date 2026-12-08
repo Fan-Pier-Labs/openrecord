@@ -37,11 +37,14 @@ import {
 } from '../../shared/capabilities';
 import { convertCloToBitmap } from '../../../scrapers/myChart/clo-image-parser/clo_to_bitmap';
 import { convertBitmapToJpg } from '../../../scrapers/myChart/clo-image-parser/exporters/to_jpg';
+import { convertBitmapToJpgPureJs } from '../../../scrapers/myChart/clo-image-parser/exporters/to_jpg_purejs';
+import { sharpAvailable } from '../../../scrapers/myChart/clo-image-parser/exporters/load_sharp';
 import { loadTotpSecret, saveTotpSecret } from './totpStore';
 import { savePasskeyCredential } from './passkeyStore';
 import { readLocalFile } from '../../shared/readLocalFile';
 import type { PasskeyCredential } from '../../../scrapers/myChart/auth/softwareAuthenticator';
 import { detailedMessage } from '../../../shared/detailedError';
+import { logger } from '../../../shared/logger';
 
 /**
  * Dashed action names the CLI accepted back when each had a hand-written
@@ -275,6 +278,13 @@ export interface WrittenStudyImage {
  * bytes and each client encodes them its own way — this is the CLI's way,
  * kept separate from `runCapabilityAction` so it can be tested without a
  * MyChart session.
+ *
+ * `sharp` is optional, so the JPEG encoder is picked once up front: sharp when
+ * it loads, `jpeg-js` when it doesn't. The two differ in bytes — sharp encodes
+ * at quality 100 — so this is a fallback, not a toss-up, but a study the user
+ * can open beats an error naming a native module they may not be able to
+ * install. Only JPEG has a pure-JS path; PNG, TIFF, WebP and AVIF still need
+ * sharp, and the CLI writes JPEG.
  */
 export async function writeStudyImages(
   payload: StudyImagePayload,
@@ -284,6 +294,10 @@ export async function writeStudyImages(
   await fs.promises.mkdir(outputDir, { recursive: true });
   const safeStudy = (payload.studyName || 'study').replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 80);
   const written: WrittenStudyImage[] = [];
+  const useSharp = await sharpAvailable();
+  if (!useSharp) {
+    logger.warn('sharp is not installed; encoding JPEGs with jpeg-js instead (install sharp for quality 100)');
+  }
 
   for (const image of payload.images) {
     if (!image.pixelData) continue;
@@ -300,14 +314,21 @@ export async function writeStudyImages(
       Buffer.from(image.pixelData),
       image.wrapperData ? Buffer.from(image.wrapperData) : undefined,
     );
-    const jpeg = await convertBitmapToJpg(bitmap, filePath);
+    let jpegBytes: number;
+    if (useSharp) {
+      jpegBytes = (await convertBitmapToJpg(bitmap, filePath)).length;
+    } else {
+      const encoded = convertBitmapToJpgPureJs(bitmap);
+      await fs.promises.writeFile(filePath, encoded.buffer);
+      jpegBytes = encoded.buffer.length;
+    }
     written.push({
       filePath,
       seriesUID: image.seriesUID,
       seriesDescription: image.seriesDescription,
       width: bitmap.width,
       height: bitmap.height,
-      jpegBytes: jpeg.length,
+      jpegBytes,
     });
   }
   return written;

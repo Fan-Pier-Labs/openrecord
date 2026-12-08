@@ -42,3 +42,21 @@ export async function loadSharp(): Promise<typeof sharpModule> {
     throw sharpUnavailable(err);
   }
 }
+
+/**
+ * Whether `sharp` can be loaded here, for a caller that has a pure-JS path to
+ * fall back to and wants to choose up front rather than catch.
+ *
+ * Asked once before a loop, not per image: `import()` is memoised, but so is
+ * the answer, and a caller branching per image would read the same result every
+ * time. Deliberately not a try/catch around the encode itself — that would also
+ * swallow a genuine encode failure on a machine where sharp works fine.
+ */
+export async function sharpAvailable(): Promise<boolean> {
+  try {
+    await loadSharp();
+    return true;
+  } catch {
+    return false;
+  }
+}
