@@ -353,7 +353,7 @@ it('logs homer in', async () => {
 ```
 
 `protocol: 'http'` is required: there is no certificate. The tarball carries a
-prebuilt Next server (staged into `dist/fake-mychart` by the package's `prepack`)
+prebuilt Next server (staged into `dist/fake-mychart` by the package's `prepublishOnly`)
 and runs it with `next start` as a child process, with its working directory set
 to the staged copy so the fixtures it reads off disk resolve. `next`, `react` and
 `react-dom` are optional peer dependencies so that users of the CLI, the library

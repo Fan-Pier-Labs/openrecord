@@ -1,7 +1,9 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
-// Run by `prepack`: build fake-mychart and copy what `next start` reads into
-// dist/fake-mychart, where `mychart-cli fake-mychart` looks for it.
+// Run by `prepublishOnly`: build fake-mychart and copy what `next start` reads
+// into dist/fake-mychart, where `mychart-cli fake-mychart` looks for it. Not
+// `prepack`, which every `npm pack` runs, including the MCP integration test's
+// and attw's in CI, none of which needs a production build of the fake.
 
 import { execFileSync } from 'node:child_process';
 import { cpSync, rmSync } from 'node:fs';

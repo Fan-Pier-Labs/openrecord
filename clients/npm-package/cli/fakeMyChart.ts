@@ -11,7 +11,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { peerDependencies } from '../package.json';
 
-// Staged beside the bundle by `prepack` (scripts/stageFakeMyChart.ts), so only
+// Staged beside the bundle by `prepublishOnly` (scripts/stageFakeMyChart.ts), so only
 // the published package has it; a checkout runs the fake from source instead.
 const SERVER_DIR = join(__dirname, 'fake-mychart');
 

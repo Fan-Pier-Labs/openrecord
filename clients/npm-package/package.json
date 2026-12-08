@@ -55,7 +55,7 @@
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
     "test": "bun test --isolate .unit.test.ts .integration.test.ts",
-    "prepack": "bun run build && bun scripts/stageFakeMyChart.ts",
+    "prepublishOnly": "bun run build && bun scripts/stageFakeMyChart.ts",
     "check:publish": "publint --strict && attw --pack ."
   },
   "dependencies": {
