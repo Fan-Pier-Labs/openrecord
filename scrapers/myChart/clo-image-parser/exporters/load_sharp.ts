@@ -44,19 +44,21 @@ export async function loadSharp(): Promise<typeof sharpModule> {
 }
 
 /**
- * Whether `sharp` can be loaded here, for a caller that has a pure-JS path to
- * fall back to and wants to choose up front rather than catch.
+ * Load `sharp`, or `null` if it cannot be loaded here — for a caller that has a
+ * pure-JS path to fall back to and wants to choose up front rather than catch.
  *
- * Asked once before a loop, not per image: `import()` is memoised, but so is
- * the answer, and a caller branching per image would read the same result every
- * time. Deliberately not a try/catch around the encode itself — that would also
+ * There is no side-effect-free way to ask: "installed" and "loads on this
+ * platform" are different questions, and the second — the container case this
+ * module exists for — is only answered by loading it. So this loads, and is
+ * named for it. Call it once before a loop, not per image.
+ *
+ * Deliberately not a try/catch around the encode itself: that would also
  * swallow a genuine encode failure on a machine where sharp works fine.
  */
-export async function sharpAvailable(): Promise<boolean> {
+export async function tryLoadSharp(): Promise<typeof sharpModule | null> {
   try {
-    await loadSharp();
-    return true;
+    return await loadSharp();
   } catch {
-    return false;
+    return null;
   }
 }

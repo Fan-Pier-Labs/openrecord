@@ -94,8 +94,9 @@ optional dependency loaded on the first image conversion, so a failed install do
 install and the error points at the call that needs it — run `npm install sharp` to fix it.
 
 Downloading imaging does not need it: without sharp the CLI encodes the study's JPEGs with
-`jpeg-js` instead and says so. The files are a little larger, because sharp encodes at quality
-100. In your own code `convertCloToJpgPureJs` / `convertBitmapToJpgPureJs` avoid it the same way.
+`jpeg-js` instead and says so. Both encoders run at quality 100, so you lose no image quality —
+only the file sizes differ. In your own code `convertCloToJpgPureJs` / `convertBitmapToJpgPureJs`
+avoid sharp the same way.
 PNG, TIFF, WebP and AVIF have no pure-JS encoder and still need sharp.
 
 ## Still stuck?

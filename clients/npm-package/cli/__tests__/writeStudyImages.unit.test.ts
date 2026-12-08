@@ -112,7 +112,7 @@ describe('writeStudyImages', () => {
     const viaSharp = await writeStudyImages(payload, path.join(tmpDir, 'with-sharp'));
 
     silenceLogger();
-    await mock.module(LOAD_SHARP, () => ({ ...real, sharpAvailable: () => Promise.resolve(false) }));
+    await mock.module(LOAD_SHARP, () => ({ ...real, tryLoadSharp: () => Promise.resolve(null) }));
     let written: Awaited<ReturnType<typeof writeStudyImages>>;
     try {
       written = await writeStudyImages(payload, path.join(tmpDir, 'no-sharp'));
