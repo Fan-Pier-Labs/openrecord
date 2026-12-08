@@ -79,6 +79,14 @@ export const MYCHART_ERROR_CODES = [
    */
   'MYCHART_UNEXPECTED_PAGE',
 
+  // --- Patient records (proxy access) --------------------------------------
+  /**
+   * Which patient records this account can reach could not be determined. NOT
+   * the same as reaching none: nothing may be read on the assumption that the
+   * session is on the account holder's own chart.
+   */
+  'MYCHART_PROXY_DISCOVERY_FAILED',
+
   // --- Documents and files -------------------------------------------------
   /** No such document on this record: MyChart answered the lookup with a literal `null`. */
   'MYCHART_NO_SUCH_DOCUMENT',
