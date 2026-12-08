@@ -30,6 +30,8 @@ type FakeServer = {
    * — how a real instance answers a parameter shape it doesn't take.
    */
   sendCodeOnlyAccepts?: string
+  /** HTML served for a GET of the 2FA page (the device-check hop lands here). */
+  secondaryValidationPage?: string
 }
 
 type Call = { url: string; method: string; body?: string | undefined }
@@ -61,6 +63,9 @@ function fakeMyChart(server: FakeServer) {
     }
     if (url.includes('/SecondaryValidation/GetSMSConsentStrings')) {
       return new Response('{}', { status: 200 })
+    }
+    if (url.includes('/Authentication/SecondaryValidation')) {
+      return new Response(server.secondaryValidationPage ?? '', { status: 200 })
     }
     if (url.includes('/Authentication/Login/DoLogin')) {
       const res = server.doLogin ?? { body: HOME_PAGE }
@@ -254,6 +259,62 @@ describe('credential encoding', () => {
     // on malformed bytes the old form threw where this yields replacement
     // characters, and either way this assertion fails.
     expect(Buffer.from(encoded, 'base64').toString('utf8')).toBe(user)
+  })
+})
+
+describe('the device-check interstitial', () => {
+  // mychart.tgh.org answers /Authentication/SecondaryValidation with a shell
+  // that only runs devicecheckcontroller.min.js, which redirects to the same
+  // path with ?ranDeviceCheck=1 — in JS, so following HTTP redirects isn't
+  // enough. Reading the shell as the challenge page is #670: no controller, no
+  // delivery method, no masked contact, because none of them are on it.
+  const SHELL = `<html><body>
+    <script src="/MyChart/scripts/common/devicecheckcontroller.min.js"></script>
+    </body></html>`
+  const CHALLENGE = `<html><body>secondaryvalidationcontroller
+    ${TOKEN_INPUT}
+    <p>Enter the code we sent to ***-***-1234</p>
+    </body></html>`
+
+  it('asks for the challenge page itself, and reads delivery off that', async () => {
+    const { calls } = fakeMyChart({
+      doLogin: { body: SHELL, url: `https://${HOST}/MyChart/Authentication/SecondaryValidation` },
+      secondaryValidationPage: CHALLENGE,
+    })
+
+    const result = await myChartUserPassLogin({ hostname: HOST, user: 'u', pass: SECRET_PASSWORD })
+
+    expect(result.state).toBe('need_2fa')
+    expect(result.twoFaDelivery?.method).toBe('sms')
+    expect(result.twoFaDelivery?.contact).toBe('***-***-1234')
+    expect(calls.some((c) => c.url.includes('ranDeviceCheck=1'))).toBe(true)
+  })
+
+  it('does not take the hop when the page carries the challenge as well', async () => {
+    // Some instances load both scripts on the real page; the device check
+    // having run is not a reason to go round again.
+    const { calls } = fakeMyChart({
+      doLogin: {
+        body: CHALLENGE.replace('<html><body>', '<html><body><script src="devicecheckcontroller.min.js"></script>'),
+        url: `https://${HOST}/MyChart/Authentication/SecondaryValidation`,
+      },
+    })
+
+    const result = await myChartUserPassLogin({ hostname: HOST, user: 'u', pass: SECRET_PASSWORD })
+
+    expect(result.state).toBe('need_2fa')
+    expect(calls.some((c) => c.url.includes('ranDeviceCheck'))).toBe(false)
+  })
+
+  it('does not take the hop when the challenge page came back directly', async () => {
+    const { calls } = fakeMyChart({
+      doLogin: { body: CHALLENGE, url: `https://${HOST}/MyChart/Authentication/SecondaryValidation` },
+    })
+
+    const result = await myChartUserPassLogin({ hostname: HOST, user: 'u', pass: SECRET_PASSWORD })
+
+    expect(result.state).toBe('need_2fa')
+    expect(calls.some((c) => c.url.includes('ranDeviceCheck'))).toBe(false)
   })
 })
 

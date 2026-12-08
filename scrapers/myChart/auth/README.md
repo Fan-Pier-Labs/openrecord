@@ -220,23 +220,40 @@ Either way, **the channel the instance accepted is what the caller is told**. If
 accepted, no code was sent and `twoFaDelivery` is left unset: saying nothing beats sending
 someone to watch a phone that will never buzz.
 
-### Known gap: `mychart.tgh.org` (#670)
+### The device-check interstitial
 
-A password login there lands on `/Authentication/SecondaryValidation` with the controller
-named nowhere and no delivery method found, so the login only proceeds by brute-forcing the
-`SendCode` shapes — `deliveryMethodSMS=true` is the one that works. **We have no capture of
-that page**, and the changes above are written against the shapes we can reason about, not
-against its markup. One capture of the page settles all of it:
+`/Authentication/SecondaryValidation` does not always answer with the challenge page. Some
+instances answer with a shell that loads only `devicecheckcontroller.min.js`, whose whole job is:
 
-- whether it prints a masked phone anywhere in the document, which is what the whole-document
-  scan needs to report SMS on it;
-- how a React-rendered 2FA page names the channel on offer, if not by a masked contact;
-- what `fake-mychart` should serve. Its 2FA pages carry a bare
-  `<div>secondaryvalidationcontroller</div>`, which is a marker for the detector rather than
-  anything real MyChart emits, and no faithful replacement can be written without seeing one.
+```js
+// devicecheckcontroller.min.js, verbatim from a live instance
+var deviceId = localStorage.getItem(getDeviceIdKey());
+if (deviceId) $.ajax({type: "POST", url: makeLink("Authentication/SecondaryValidation/DeviceCheck"),
+                      data: {DeviceId: deviceId}, success: onFinalize, error: onFinalize});
+else onFinalize();
+// onFinalize:
+$$WPUtil.TryRedirect(makeLink(backToUri + "?ranDeviceCheck=1"));
+```
 
-Getting it means a password login (not a passkey one) on a real account, stopping at the 2FA
-page: `skipSendCode` reaches that page without making MyChart text anybody.
+That is a remembered-device check, and the redirect at the end of it is where the challenge
+actually lives. It happens in JS, so following HTTP redirects does not get you there.
+`fetchSecondaryValidationPage` makes the hop as a plain GET — we never have a remembered device
+id, which is the branch where MyChart's own controller skips the `DeviceCheck` POST.
+
+Measured on `mychart.tgh.org`, same session, both 200:
+
+| | bytes | `secondaryvalidationcontroller` | `TwoFactorSettings` | masked contact |
+| --- | --- | --- | --- | --- |
+| `/Authentication/SecondaryValidation` | 30,303 | no | no | no |
+| …`?ranDeviceCheck=1` | 114,204 | yes | yes | yes |
+
+Reading the shell as the challenge page is what #670 was: `has_secondaryvalidationcontroller=false`
+and `{"hasEmail":false,"hasSms":false}` because none of it is on the page being read, which left
+brute-forcing `SendCode` as the only way through and made the reported `twoFaDelivery` a guess.
+
+`fake-mychart` does not serve the interstitial yet, so the hop is covered by the scripted-transport
+tests in [`__tests__/loginFlow.unit.test.ts`](__tests__/loginFlow.unit.test.ts) rather than against
+the fake.
 
 ## Custom login portals
 

@@ -495,6 +495,55 @@ export async function determineFirstPathPart(mychartRequest: MyChartRequest): Pr
   return mychartRequest;
 }
 
+/**
+ * The query MyChart's own device-check controller appends when it sends the
+ * browser back for the real challenge page.
+ */
+const RAN_DEVICE_CHECK_QUERY = '?ranDeviceCheck=1';
+
+/**
+ * Whether this is MyChart's device-check interstitial rather than the 2FA
+ * challenge page.
+ *
+ * `/Authentication/SecondaryValidation` can answer 200 with a shell that only
+ * loads `devicecheckcontroller.min.js`. That controller looks for a remembered
+ * device id in `localStorage`, POSTs it to `SecondaryValidation/DeviceCheck`
+ * if it finds one, and then — either way — redirects to the same path with
+ * `?ranDeviceCheck=1`, which is where the challenge actually lives. Verified
+ * on mychart.tgh.org: the shell is 30 KB with no delivery method, no masked
+ * contact and no `TwoFactorSettings`, while `?ranDeviceCheck=1` is 114 KB and
+ * has all three.
+ *
+ * Reading the shell as the challenge page is what #670 was: the controller
+ * check came back false and no delivery method was found, because neither was
+ * on the page being read. Matched on the controller it loads instead, because
+ * that is the one thing the shell positively says about itself.
+ */
+export function looksLikeDeviceCheckShell(html: string): boolean {
+  const lower = html.toLowerCase();
+  return lower.includes('devicecheckcontroller') && !lower.includes('secondaryvalidationcontroller');
+}
+
+/**
+ * The 2FA challenge page, given whatever body we landed on.
+ *
+ * Returns the body unchanged on an instance that serves the challenge directly;
+ * takes the device-check hop on one that doesn't. We carry no remembered device
+ * id, which is the case where MyChart's own controller skips its `DeviceCheck`
+ * POST and goes straight to the redirect, so the hop is a plain GET.
+ */
+export async function fetchSecondaryValidationPage(
+  mychartRequest: MyChartRequest,
+  landedBody: string,
+): Promise<string> {
+  if (!looksLikeDeviceCheckShell(landedBody)) return landedBody;
+  logger.debug('[login] Landed on the device-check interstitial — asking for the challenge page itself');
+  const res = await mychartRequest.makeRequest({
+    path: '/Authentication/SecondaryValidation' + RAN_DEVICE_CHECK_QUERY,
+  });
+  return res.text();
+}
+
 /** One way of asking `SendCode` for a code, and the channel it asks for. */
 type SendCodeShape = { body: string; label: string; method: 'email' | 'sms' };
 
@@ -812,7 +861,11 @@ export async function myChartUserPassLogin ({hostname, user, pass, skipSendCode,
   // 2FA, by whichever signal said so (see `secondaryValidationSignal`).
   if (twoFaSignal) {
 
-    requestVerificationToken = getRequestVerificationTokenFromBody(secondaryAuthPage)
+    // What we landed on may be the device-check interstitial rather than the
+    // challenge page — everything below has to read the real one.
+    const challengePage = await fetchSecondaryValidationPage(mychartRequest, secondaryAuthPage);
+
+    requestVerificationToken = getRequestVerificationTokenFromBody(challengePage)
     if (!requestVerificationToken) {
       logger.debug('could not find request verification token on the 2FA page')
       return {state: 'error', error: 'could not find request verification token', code: 'MYCHART_NO_VERIFICATION_TOKEN', mychartRequest}
@@ -821,7 +874,7 @@ export async function myChartUserPassLogin ({hostname, user, pass, skipSendCode,
     const codeSendTimeBefore = Date.now()
 
     // Detect which 2FA delivery methods are available on the page
-    const deliveryMethods = parse2faDeliveryMethods(secondaryAuthPage);
+    const deliveryMethods = parse2faDeliveryMethods(challengePage);
     logger.debug('2FA delivery methods:', JSON.stringify(deliveryMethods));
 
     let twoFaDelivery: TwoFaDeliveryInfo | undefined;
@@ -998,7 +1051,7 @@ export async function complete2faFlow({mychartRequest, code, twofaCodeArray, isT
   // This isn't necessary, but is the easiest way if we want to split the before 2fa and after 2fa steps. 
   const res = await mychartRequest.makeRequest({path: "/Authentication/SecondaryValidation"});
 
-  const secondaryAuthPage = await res.text()
+  const secondaryAuthPage = await fetchSecondaryValidationPage(mychartRequest, await res.text())
   const requestVerificationToken = getRequestVerificationTokenFromBody(secondaryAuthPage)
 
   if (!requestVerificationToken) { 
