@@ -405,11 +405,12 @@ they return (the passkey, the TOTP secret) is up to you.
 
 | Method | Returns |
 | --- | --- |
-| `setupPasskey()` | `PasskeyCredential \| null`. Save it with `serializeCredential` |
+| `setupPasskey(name?)` | `PasskeyCredential`, or throws with a [code](../../../docs/error-codes.md#credential-setup). Save it with `serializeCredential`. `name` is what the patient sees in MyChart's security settings — up to `PASSKEY_NAME_MAX_LENGTH` (50) characters; omitted, MyChart names it itself ("Passkey 2") and the patient cannot tell it from their own |
 | `listPasskeys()` | `unknown[] \| null`, the passkeys MyChart reports |
 | `deletePasskey(rawId)` | `boolean` |
+| `renamePasskey(rawId, newName)` | `boolean`. Renames one already registered — registration itself accepts no name, so this is how a name is set. `true` only means the request was accepted: MyChart reports success for a `rawId` the account does not have, and truncates past 50 characters |
 | `passkeyRawId(passkey)` | `string \| undefined`, the id `deletePasskey` wants from one `listPasskeys` entry, whichever casing the instance used |
-| `setupTotp(password)` | `{ secret: string \| null, error? }` |
+| `setupTotp(password)` | `{ secret: string \| null, error?, code? }`. A null secret always carries a [code](../../../docs/error-codes.md#credential-setup) — branch on that, never on `error` |
 | `disableTotp(password, totpSecret)` | `boolean` |
 | `MyChartClient.totpCode(secret)` | `Promise<string>`, the current 6-digit code |
 
@@ -543,7 +544,7 @@ const meds = await getMedications(req);
 | --- | --- |
 | Sign-in | `myChartUserPassLogin`, `myChartPasskeyLogin`, `complete2faFlow`, `areCookiesValid`, `parse2faDeliveryMethods` |
 | Sessions | `MyChartRequest` (`serialize()`, `MyChartRequest.unserialize(json)`), `makeAuthenticatedRequest`, `machineLogin`, `humanLogin`, `wireSilentReauthentication`, `renewMyChartSession` |
-| Passkeys | `setupPasskey`, `listPasskeys`, `deletePasskey`, `passkeyRawId`, `serializeCredential`, `deserializeCredential` |
+| Passkeys | `setupPasskey`, `listPasskeys`, `deletePasskey`, `renamePasskey`, `passkeyRawId`, `PASSKEY_NAME_MAX_LENGTH`, `serializeCredential`, `deserializeCredential` |
 | TOTP | `setupTotp`, `disableTotp`, `generateTotpCode(secret, timestamp?)`, `parseTotpUri(uri)` |
 | Profile and proxy | `getMyChartProfile`, `getProfile`, `getEmail`, `discoverProxyTargets`, `switchProxyTarget`, `verifyActiveProxyTarget`, `compareProfileNames` |
 | Chart reads | `getHealthSummary`, `getVitals`, `getMedications`, `getAllergies`, `getHealthIssues`, `getMedicalHistory`, `getImmunizations`, `listLabResults`, `getImagingResults`, `upcomingVisits`, `pastVisits`, `getVisitNotes`, `getNoteContent`, `getVisitAVS`, `getBillingHistory`, `getCareTeam`, `getReferrals`, `getInsurance`, `getInsuranceBenefits`, `getInsurancePayers`, `getDocuments`, `getGoals`, `getCareJourneys`, `getUpcomingOrders`, `getPreventiveCare`, `getEducationMaterials`, `getQuestionnaires`, `getActivityFeed`, `getLetters`, `getLetterDetails`, `getEmergencyContacts`, `getNotificationPreferences`, `getAccountSettings`, `getLinkedMyChartAccounts`, `getEhiExportTemplates` |

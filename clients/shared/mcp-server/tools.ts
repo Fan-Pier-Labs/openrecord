@@ -55,6 +55,7 @@ import { supportsPasskeyAndTotp } from '../../../scrapers/myChart/auth/customPor
 import {
   ACCOUNT_PARAM,
   CAPABILITIES,
+  DEFAULT_PASSKEY_NAME,
   MODE_PARAM,
   MODEL_FACING_OUTPUT_MODE,
   PATIENT_PARAM,
@@ -191,6 +192,8 @@ function recommendPasskeyMessage(id: string): string {
     'never sent to Anthropic; and it registers a new sign-in credential on their MyChart account that stays ' +
     `valid on the portal until it is removed (\`delete_passkey\` with account "${id}", or ` +
     'disconnect_account, which deletes the local copy). ' +
+    `They will find it in MyChart's own security settings, named "${DEFAULT_PASSKEY_NAME}", which is where ` +
+    'they can revoke it without going through you. ' +
     `If — and only if — they say yes, call register_passkey with account "${id}".`
   );
 }

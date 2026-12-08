@@ -134,7 +134,9 @@ describe('setupTotp — CSRF token resolution', () => {
     const result = await setupTotp(req, PASSWORD)
 
     expect(result.secret).toBeNull()
-    expect(result.error).toContain('Could not get CSRF token')
+    // The code, not the prose, is what a caller branches on: this is a session
+    // failure and must not read as an instance that lacks the feature.
+    expect(result.code).toBe('MYCHART_NO_VERIFICATION_TOKEN')
     // No 2FA endpoint should have been touched without a token.
     expect(calls.some(c => c.path.includes('secondary-validation'))).toBe(false)
   })
@@ -150,7 +152,7 @@ describe('setupTotp — CSRF token resolution', () => {
     const result = await setupTotp(req, PASSWORD)
 
     expect(result.secret).toBeNull()
-    expect(result.error).toContain('Could not get CSRF token')
+    expect(result.code).toBe('MYCHART_NO_VERIFICATION_TOKEN')
     expect(callsTo('/Home').length).toBe(0)
   })
 
@@ -243,10 +245,12 @@ describe('setupTotp — successful setup', () => {
 // ---------------------------------------------------------------------------
 
 describe('setupTotp — failure paths', () => {
-  it('reports a 500 from GetTwoFactorInfo as "instance does not support it"', async () => {
-    // Instances with the authenticator-app feature switched off 500 here
-    // rather than answering; that is not a session problem and the message
-    // must not tell the user to log in again.
+  it('reports a 500 from GetTwoFactorInfo as the status, not as a verdict on the host', async () => {
+    // This used to be read as proof the authenticator feature is switched off,
+    // which made it `MYCHART_CREDENTIAL_SETUP_UNSUPPORTED` — a code documented
+    // as never worth retrying. No instance was ever recorded doing it, and a
+    // 500 is the status for a server that broke, so it stays retryable and the
+    // feature-is-off reading lives in the prose instead.
     const { req } = createMockRequest(
       happyRoutes({ '/api/secondary-validation/GetTwoFactorInfo': () => jsonResponse({}, 500) }),
     )
@@ -254,19 +258,24 @@ describe('setupTotp — failure paths', () => {
     const result = await setupTotp(req, PASSWORD)
 
     expect(result.secret).toBeNull()
-    expect(result.error).toContain('does not support authenticator app setup')
+    expect(result.code).toBe('MYCHART_HTTP_ERROR')
+    expect(result.error).toContain('HTTP 500')
+    expect(result.error).toContain('may not offer authenticator-app setup')
     expect(result.error).not.toContain('session may have expired')
   })
 
-  it('reports any other GetTwoFactorInfo error as a possible expired session', async () => {
+  it('reports any other GetTwoFactorInfo error as the status it was, not as a guess', async () => {
+    // It used to call a 403 a possible expired session. The status is all this
+    // answer carries, so the status is all it says.
     const { req } = createMockRequest(
       happyRoutes({ '/api/secondary-validation/GetTwoFactorInfo': () => jsonResponse({}, 403) }),
     )
 
     const result = await setupTotp(req, PASSWORD)
 
+    expect(result.code).toBe('MYCHART_HTTP_ERROR')
     expect(result.error).toContain('HTTP 403')
-    expect(result.error).toContain('session may have expired')
+    expect(result.error).not.toContain('session may have expired')
   })
 
   for (const field of ['IsTotpEnabled', 'isTotpEnabled']) {
@@ -280,6 +289,7 @@ describe('setupTotp — failure paths', () => {
       const result = await setupTotp(req, PASSWORD)
 
       expect(result.secret).toBeNull()
+      expect(result.code).toBe('MYCHART_TOTP_ALREADY_ENABLED')
       expect(result.error).toContain('already enabled')
       // Re-running setup on an enabled account would silently issue a second
       // secret; the guard has to fire before the password is sent anywhere.
@@ -297,7 +307,7 @@ describe('setupTotp — failure paths', () => {
     const result = await setupTotp(req, PASSWORD)
 
     expect(result.secret).toBeNull()
-    expect(result.error).toContain('Password verification failed')
+    expect(result.code).toBe('MYCHART_HTTP_ERROR')
     expect(result.error).toContain('HTTP 401')
     expect(callsTo('/api/secondary-validation/TotpQrCode').length).toBe(0)
   })
@@ -314,6 +324,7 @@ describe('setupTotp — failure paths', () => {
       const result = await setupTotp(req, PASSWORD)
 
       expect(result.secret).toBeNull()
+      expect(result.code).toBe('MYCHART_INVALID_LOGIN')
       expect(result.error).toContain('saved password may be incorrect')
       expect(callsTo('/api/secondary-validation/TotpQrCode').length).toBe(0)
     })
@@ -327,7 +338,8 @@ describe('setupTotp — failure paths', () => {
     const result = await setupTotp(req, PASSWORD)
 
     expect(result.secret).toBeNull()
-    expect(result.error).toContain('Failed to get TOTP QR code')
+    expect(result.code).toBe('MYCHART_HTTP_ERROR')
+    expect(result.error).toContain('HTTP 500')
   })
 
   it('fails when the QR-code response carries no recognizable secret field', async () => {
@@ -340,6 +352,7 @@ describe('setupTotp — failure paths', () => {
     const result = await setupTotp(req, PASSWORD)
 
     expect(result.secret).toBeNull()
+    expect(result.code).toBe('MYCHART_NOT_IMPLEMENTED')
     expect(result.error).toContain('Could not extract TOTP secret')
     expect(callsTo('/api/secondary-validation/VerifyCode').length).toBe(0)
   })
@@ -352,7 +365,7 @@ describe('setupTotp — failure paths', () => {
     const result = await setupTotp(req, PASSWORD)
 
     expect(result.secret).toBeNull()
-    expect(result.error).toContain('TOTP code verification failed')
+    expect(result.code).toBe('MYCHART_TOTP_REJECTED')
     // Never opt in on the back of a rejected code.
     expect(callsTo('/api/secondary-validation/UpdateTwoFactorTotpOptInStatus').length).toBe(0)
   })
@@ -369,7 +382,32 @@ describe('setupTotp — failure paths', () => {
     const result = await setupTotp(req, PASSWORD)
 
     expect(result.secret).toBeNull()
-    expect(result.error).toContain('Failed to finalize TOTP opt-in')
+    expect(result.code).toBe('MYCHART_HTTP_ERROR')
+    expect(result.error).toContain('opt-in was not finalized')
+  })
+
+  it('carries a code on every failure, so no caller has to read the prose', async () => {
+    // The contract the capability layer relies on: a null secret always comes
+    // with a cause. One uncoded failure and `setup_totp` is back to guessing.
+    const breakages: Array<[string, RouteHandler]> = [
+      ['/Home/CSRFToken', () => new Response('', { status: 200 })],
+      ['/api/secondary-validation/GetTwoFactorInfo', () => jsonResponse({}, 500)],
+      ['/api/secondary-validation/VerifyPasswordAndUpdateContact', () => jsonResponse({ IsPasswordValid: false })],
+      ['/api/secondary-validation/TotpQrCode', () => jsonResponse({ qrCodeImage: 'x' })],
+      ['/api/secondary-validation/VerifyCode', () => jsonResponse({ Success: false }, 400)],
+      ['/api/secondary-validation/UpdateTwoFactorTotpOptInStatus', () => jsonResponse({}, 500)],
+    ]
+    for (const [path, handler] of breakages) {
+      const routes = happyRoutes({ [path]: handler })
+      // The CSRF case must not fall back to a /Home page that has a token.
+      if (path === '/Home/CSRFToken') routes['/Home'] = () => htmlResponse('<html><body>no token</body></html>')
+      const { req } = createMockRequest(routes)
+
+      const result = await setupTotp(req, PASSWORD)
+
+      expect(result.secret).toBeNull()
+      expect(result.code).toBeTruthy()
+    }
   })
 })
 
