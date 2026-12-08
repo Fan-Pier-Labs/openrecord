@@ -55,6 +55,45 @@ The authenticator-app setup flow is not stubbed:
 
 `marge` is seeded with the standard test secret `JBSWY3DPEHPK3PXP`, since she starts with TOTP already enabled.
 
+### Passkey assertions are cryptographically verified
+
+Passkey sign-in is a real WebAuthn ceremony, not a `rawId` lookup.
+
+- `POST /api/passkey-management/CreatePasskey` parses the attestation object it is
+  sent and keeps the credential's **COSE public key** with the stored entry
+  (`src/lib/webauthn.ts`). ES256 (`-7`) and RS256 (`-257`) are both accepted,
+  which are the two algorithms `GenerateCreateRequest` advertises in
+  `pubKeyCredParams` — a credential registered under either one has to be able
+  to sign in afterwards. The key is never serialized back out: no real instance
+  returns it, so the passkey endpoints project it off every response.
+- `POST /Authentication/Login/GetPasskeyGetParams` mints a fresh 32-byte
+  challenge, as a real instance does, and now **holds** it. Each is good for
+  one assertion and expires after the 60 seconds the response's `Timeout` and
+  `ExpirationInstantIso` advertise. `POST /reset` forgets them all.
+- `POST /Authentication/Login/DoLogin` with `Type: "PasskeyLogin"` checks, before
+  the signature-counter rule: the client data parses, its `type` is
+  `webauthn.get`, its `challenge` is one this server issued and has not already
+  spent, its `origin` is this instance, the `rpIdHash` in `authenticatorData` is
+  SHA-256 of the RP id (the origin's hostname — both `rp.id` and `RpId` go out
+  empty, which tells the authenticator to derive it that way), and the signature
+  over `authenticatorData || SHA-256(clientDataJSON)` verifies against the stored
+  public key. So a forged, replayed, tampered or absent signature does not get in,
+  and neither does an assertion over a challenge the server never handed out.
+
+**Every refusal answers the same `login failed` page a replayed counter gets.**
+That is deliberate, and it is the one thing here that is not modelled on an
+observation: what a real Epic instance answers for a bad signature has never
+been captured — not on the 9 instances probed nor the one real account (see
+`scrapers/myChart/auth/README.md`). Inventing a distinct surface would hand
+clients a contract no instance was seen to have, so a client **cannot** use this
+server to learn how Epic reports a bad assertion; it can only learn that Epic
+refuses one. If the real surface is ever captured, the branch in
+`src/handlers/auth.ts` is where it goes.
+
+`FAKE_MYCHART_ACCEPT_ANY` does not loosen this, for the same reason it does not
+loosen TOTP code validation: it widens credential lookup, and the signature is
+the one genuinely computational step in the flow.
+
 Set `FAKE_MYCHART_ACCEPT_ANY=true` to accept any username/password (treated as homer).
 Set `FAKE_MYCHART_REQUIRE_2FA=true` to force every login (including homer's) through the 2FA flow.
 
@@ -303,7 +342,7 @@ Because all state lives in RAM, mutations during a session (sent messages, delet
 - **Browser**: visit [`/reset`](http://localhost:4000/reset) and click the **Reset Fake MyChart RAM** button.
 - **HTTP**: `curl -X POST http://localhost:4000/reset` — returns `{"ok":true}`.
 
-Reset clears all sessions, restores the seeded conversations and emergency contacts, returns each user's TOTP to its seed state (off with no secret for homer, on with the seeded secret for marge — any secret minted during a setup is discarded), removes all passkeys, forgets booked appointments, restores the default mount and proxy-discovery modes, and stops failing any endpoints.
+Reset clears all sessions, restores the seeded conversations and emergency contacts, returns each user's TOTP to its seed state (off with no secret for homer, on with the seeded secret for marge — any secret minted during a setup is discarded), removes all passkeys and any outstanding passkey login challenge, forgets booked appointments, restores the default mount and proxy-discovery modes, and stops failing any endpoints.
 
 ## Running
 

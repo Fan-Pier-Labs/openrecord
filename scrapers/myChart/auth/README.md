@@ -336,6 +336,13 @@ fake-mychart's entries also carry `lastUsedInstant` and `signCount`, which no re
 returned; its settings page renders `lastUsedInstant`, so correcting that is a change to the fake's
 own UI and is left to its own PR.
 
+**What a bad assertion gets is still unobserved.** fake-mychart does verify one — it keeps the
+COSE public key out of the attestation and checks the challenge, origin, `rpIdHash` and signature
+at `DoLogin`, so `softwareAuthenticator.ts` is exercised for real against it. But it answers every
+refusal with the same `login failed` page a replayed counter gets, because no probe has ever sent
+a real instance a bad signature to find out what it says. So the fake proves our signing works; it
+cannot tell us how Epic reports it when it doesn't.
+
 ## Login modes: machine vs human
 
 [`loginModes.ts`](loginModes.ts) holds the ladder every client signs in with from stored

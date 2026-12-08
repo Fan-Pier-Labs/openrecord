@@ -3,16 +3,28 @@
 import crypto from 'crypto';
 import * as homer from '@/data/homer';
 import { state } from '@/lib/state';
+import { coseKeyFromAttestation } from '@/lib/webauthn';
 import { json } from './respond';
 import { currentUser } from './records';
 import type { ExactRoutes } from './types';
+
+/**
+ * One stored passkey as MyChart reports it. The entry also carries the
+ * credential's COSE public key, which login verifies assertions against and
+ * which no real instance has ever been seen returning, so it is stripped here
+ * — this is the only place passkey entries become JSON.
+ */
+function publicPasskey(pk: { publicKey: string | null }) {
+  const { publicKey: _publicKey, ...rest } = pk;
+  return rest;
+}
 
 /** Passkey management, per user. The login-time challenge lives in `auth.ts`. */
 export const passkeysPost: ExactRoutes = {
   'api/passkey-management/loadpasskeyinfo': ({ request }) => {
     const u = currentUser(request);
     return json({
-      passkeys: u?.passkeys ?? [],
+      passkeys: (u?.passkeys ?? []).map(publicPasskey),
       lastAuthentication: undefined,
     });
   },
@@ -48,13 +60,19 @@ export const passkeysPost: ExactRoutes = {
       const newPasskey = {
         rawId: body.rawId || crypto.randomBytes(32).toString('base64'),
         name: `Passkey ${state.passkeyIdCounter}`,
+        // The attestation is what makes the credential usable: its
+        // `authData` carries the COSE public key every later assertion is
+        // verified against. An attestation we can't read registers a passkey
+        // with no key, which is exactly what a real instance would have —
+        // nothing to check a signature with, so no sign-in.
+        publicKey: coseKeyFromAttestation(body.attestationData),
         createdOnDevice: 'Software Authenticator',
         creationInstant: new Date().toISOString(),
         lastUsedInstant: null,
         signCount: 0,
       };
       u.passkeys.push(newPasskey);
-      return json({ success: true, data: newPasskey });
+      return json({ success: true, data: publicPasskey(newPasskey) });
     } catch {
       return json({ success: false, errors: ['Invalid request'] }, 400);
     }
@@ -96,7 +114,7 @@ export const passkeysPost: ExactRoutes = {
       // scraper's PASSKEY_NAME_MAX_LENGTH: this server stands in for MyChart,
       // so a client-side constant must never be what decides its behaviour.
       pk.name = String(body.newName).slice(0, 50);
-      return json({ success: true, data: pk });
+      return json({ success: true, data: publicPasskey(pk) });
     } catch {
       return json({ success: false }, 400);
     }
