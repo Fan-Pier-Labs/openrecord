@@ -101,16 +101,16 @@ async function stanfordLogin(user: string, pass: string, skipSendCode: boolean, 
   }
 
   if (r.twoFactorGlobalSwitch === 'ENABLED' && r.action && !r.twoFactorEnabled) {
-    return { state: 'error', error: 'Stanford requires 2-step verification enrollment — finish it once on myhealth.stanfordhealthcare.org', mychartRequest: req };
+    return { state: 'error', error: 'Stanford requires 2-step verification enrollment — finish it once on myhealth.stanfordhealthcare.org', code: 'MYCHART_2FA_ENROLLMENT_REQUIRED', mychartRequest: req };
   }
 
   if (r.action === 'Private' || r.action === 'inpatient' || r.action === 'emergencyRoom') {
     return (await enterMyChart(req))
       ? { state: 'logged_in', mychartRequest: req }
-      : { state: 'error', error: 'Stanford MyHealth login succeeded but the SSO hop into MyChart did not', mychartRequest: req };
+      : { state: 'error', error: 'Stanford MyHealth login succeeded but the SSO hop into MyChart did not', code: 'MYCHART_UNEXPECTED_PAGE', mychartRequest: req };
   }
 
-  return { state: 'error', error: `Unexpected Stanford MyHealth login response: ${shape(r)}`, mychartRequest: req };
+  return { state: 'error', error: `Unexpected Stanford MyHealth login response: ${shape(r)}`, code: 'MYCHART_UNEXPECTED_PAGE', mychartRequest: req };
 }
 
 async function stanfordComplete2fa(mychartRequest: MyChartRequest, code: string): Promise<TwoFaResult | null> {
