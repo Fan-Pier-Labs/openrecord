@@ -175,25 +175,6 @@ if (result.activePatient.isAccountHolder !== true) {
 }
 ```
 
-**`null` means the portal didn't say — not "no proxy access".** A login that ends somewhere other
-than `/Home`, and an instance that writes its patient selector in markup we don't recognise, both
-read as all-nulls. So a caller that must not write one person's records against another refuses on
-`null` exactly as it does on `false`. Which chart a fresh session starts on is not confirmed
-against a live proxy-capable instance, which is why this is reported rather than promised.
-
-`confirmActivePatient: true` settles it against `/ProxySwitch` — the surface that *has* been
-captured from a live instance — and sets `source: 'confirmed'`. That is one extra request where
-the login already read `/Home`'s print header, and two where it ended somewhere else and the
-header has to be fetched too. On the one instance probed it is needed: that instance's `/Home`
-names the records without saying which one is active. It never fails a good login — a
-confirmation that errors leaves the free read in place. Silent re-logins inherit the choice, so
-they pay for it too.
-
-```ts
-// Scheduled sync: pay the extra request rather than guess whose chart this is.
-const result = await MyChartClient.connect({ hostname, user, pass, confirmActivePatient: true });
-```
-
 After 2FA there is no result object to carry it — `complete()` resolves to the client itself — so
 read it from there:
 
@@ -202,9 +183,29 @@ const client = await pending.complete(code);
 if (client.activePatient.isAccountHolder !== true) return bail();
 ```
 
+**`null` means the portal didn't say — not "no proxy access".** A login that ends somewhere other
+than `/Home`, and an instance that writes its patient selector in markup we don't recognise, both
+read as all-nulls. So a caller that must not write one person's records against another refuses on
+`null` exactly as it does on `false`. Which chart a fresh session starts on is not confirmed
+against a live proxy-capable instance, which is why this is reported rather than promised.
+
+The login spends no request beyond itself, so settling a `null` is the caller's call — and on the
+one instance probed it has to be settled, because that instance's `/Home` names the accessible
+records without saying which one is active:
+
+```ts
+let isSelf = client.activePatient.isAccountHolder;
+if (isSelf === null) {
+  // /ProxySwitch marks both flags. Throws ProxyDiscoveryFailedError if no surface answered —
+  // which is "don't know", never "no proxy access".
+  const targets = await client.discoverProxyTargets();
+  isSelf = targets.length === 0 || targets.some((t) => t.selectionKnown && t.isSelected && t.isSelf);
+}
+if (isSelf !== true) return askAPersonToCheck();
+```
+
 `client.activePatient` is what the login read, not a live answer: `fromSerialized` never logged in
-and reports all nulls, and a silent re-login mid-session does not refresh it. For a live answer,
-call `client.verifyActiveProxyTarget()`. More:
+and reports all nulls, and a silent re-login mid-session does not refresh it. More:
 [login modes](../../../docs/login-modes.md#which-chart-the-session-landed-on).
 
 **Restoring a saved session.** `fromSerialized` revives a session saved with `serialize()`
@@ -585,6 +586,35 @@ const raw = await fetchMedicationsRaw(client.request);          // keep this if 
 const standard = medicationsProcessor.standard(raw);           // = getMedications()
 const concise = medicationsProcessor.concise(standard);        // the model-facing subset
 ```
+
+`RawResponse` and `RawRequestRecord` are exported, so an envelope you store or post-process has a
+name:
+
+```ts
+import type { RawResponse, RawRequestRecord } from 'mychart-cli';
+```
+
+```ts
+interface RawRequestRecord {
+  path: string;                  // as sent, minus the noCache cache-buster
+  method: 'GET' | 'POST';
+  requestBody?: unknown;         // the body we posted, when it matters for reading the response
+  status: number;
+  contentType: string;
+  body: unknown;                 // parsed JSON when the response was JSON, otherwise the text
+  purpose?: 'token';             // the page fetched only for its antiforgery token
+  failure?: string;              // why the answer was not the data, when it was not
+}
+interface RawResponse { requests: RawRequestRecord[] }
+```
+
+**The record holds the request and the response payload, and nothing else: no transport
+credentials, and no request or response headers.** `Cookie`, `set-cookie` and the antiforgery
+token are not in it. That is a contract, not today's implementation: an envelope you write to
+storage will not start carrying a credential on a version bump. Any field added here is payload
+of the same kind and gets a line in the [changelog](../CHANGELOG.md), so you can read one line
+rather than re-review the type. If headers are ever wanted for debugging they will go behind an
+explicit opt-in on the call, leaving the default safe.
 
 Every read has the pair, for example `fetchLabResultsRaw` / `labResultsProcessor` and
 `fetchPastVisitsRaw` / `pastVisitsProcessor`. The standard object uses **MyChart's own field

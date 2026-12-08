@@ -32,8 +32,10 @@
  * outcome carries `activePatient`, read for free off the page the login
  * already fetched. A caller whose rule is "only ever read the account
  * holder's own chart" checks `isAccountHolder === true` and refuses on
- * `false` *and* on `null` — null being "the portal didn't say", which
- * `confirmActivePatient` clears up with one more request.
+ * `false` *and* on `null` — null being "the portal didn't say". A caller that
+ * needs a null settled spends the request itself: `discoverProxyTargets`
+ * reads `/ProxySwitch`, which marks both the active record and the account
+ * holder's own.
  */
 
 import type { MyChartRequest } from '../core/myChartRequest';
@@ -41,9 +43,7 @@ import { myChartUserPassLogin, myChartPasskeyLogin, complete2faFlow, type TwoFaD
 import { passkeyLoginWithCounterRetry } from './passkeyLoginRetry';
 import { generateTotpCode } from './totp';
 import type { PasskeyCredential } from './softwareAuthenticator';
-import { NO_ACTIVE_PATIENT, activePatientFrom, type ActivePatient } from './activePatient';
-import { discoverProxyTargets } from '../proxy/proxyContext';
-import { getMyChartProfile } from '../chart/profile/profile';
+import { NO_ACTIVE_PATIENT, type ActivePatient } from './activePatient';
 import { logger } from '../../../shared/logger';
 import { myChartErrorCode, type MyChartErrorCode } from '../../../shared/errorCodes';
 
@@ -84,25 +84,6 @@ export type StoredLoginParams = {
    * before the option existed. See docs/login-modes.md.
    */
   acceptTerms?: boolean | undefined;
-  /**
-   * True reads `GET /ProxySwitch` after a successful login — one request, and
-   * `/Home` as a second only when the login page carried no print header — to
-   * settle `activePatient` from the JSON surface captured from live instances,
-   * instead of accepting what the login page gave away for free.
-   *
-   * Off by default, so the ordinary login stays exactly as many round trips as
-   * it was. Worth turning on for an unattended pull that must refuse to store
-   * records unless it knows whose they are: **the one instance probed needs
-   * it.** Its `/Home` advertises the records only through the React
-   * personalization payload, which carries no selection flag, so the free read
-   * there returns the patient's name, DOB and MRN but `isAccountHolder: null`.
-   *
-   * It never fails a login — a confirmation that errors leaves the free values
-   * in place and logs. And `wireSilentReauthentication` re-reads these params
-   * at renewal time, so a client that sets this pays the request on every
-   * silent re-login too.
-   */
-  confirmActivePatient?: boolean | undefined;
   /** A passkey login succeeded — persist the bumped signature counter. */
   onPasskeyUsed?: ((credential: PasskeyCredential) => void | Promise<void>) | undefined;
   /** The passkey was rejected as invalid (not a network error) — safe to delete. */
@@ -114,10 +95,9 @@ export type MachineLoginOutcome =
       state: 'logged_in';
       mychartRequest: MyChartRequest;
       /**
-       * Which chart this session is on. Always present, every field nullable —
-       * see {@link ActivePatient} for what each null means and
-       * {@link StoredLoginParams.confirmActivePatient} for spending a request
-       * to remove them.
+       * Which chart this session is on, as the login page said. Always
+       * present, every field nullable — see {@link ActivePatient} for what
+       * each null means.
        */
       activePatient: ActivePatient;
       termsPresented?: boolean | undefined;
@@ -169,7 +149,6 @@ export async function machineLogin(params: StoredLoginParams): Promise<MachineLo
     return { state: 'needs_human', reason: '2FA required and no TOTP secret is stored', code: 'MYCHART_2FA_REQUIRED' };
   }
   if (outcome.state === 'invalid_login') return { state: 'failed', reason: `login failed (invalid_login: ${outcome.reason})`, code: outcome.code };
-  if (outcome.state === 'logged_in') return withConfirmedActivePatient(outcome, params);
   return outcome;
 }
 
@@ -187,68 +166,7 @@ export async function humanLogin(params: StoredLoginParams): Promise<HumanLoginO
     // Also unreachable: with sending allowed, a 2FA wall comes back as need_2fa.
     return { state: 'failed', reason: outcome.reason, code: outcome.code };
   }
-  if (outcome.state === 'logged_in') return withConfirmedActivePatient(outcome, params);
   return outcome;
-}
-
-/**
- * Settle `activePatient` against `/ProxySwitch`, and against `/Home` only if
- * `fallback` did not already carry that page's print header.
- *
- * Only the record list is reliably missing: a login that landed on `/Home` has
- * already read the header, and it is the same header `getMyChartProfile` would
- * fetch — so re-reading it would be a duplicate request. `/Home` is fetched
- * only for a login that ended elsewhere (the Terms & Conditions wall, an
- * instance whose post-2FA landing page is not Home).
- *
- * `fallback` is that free read, and it is what comes back whole if either
- * request fails, because a login that worked must not be failed over this.
- * `ProxyDiscoveryFailedError` is the failure to expect: since #662 a discovery
- * that nothing answered throws rather than returning `[]`, and that has to stay
- * an honest `source: 'login-page'` — labelling "could not tell" as `confirmed`
- * is the one thing this function must never do.
- *
- * `autoRenew: false` because a login does not re-enter itself: a session this
- * new cannot legitimately be expired, and the caller has not wired its renewal
- * hook yet.
- *
- * Exported for `MyChartClient`, which logs in through `myChartUserPassLogin`
- * rather than through the modes here and so has to spend these requests
- * itself.
- */
-export async function readConfirmedActivePatient(
-  mychartRequest: MyChartRequest,
-  fallback: ActivePatient,
-): Promise<ActivePatient> {
-  try {
-    const [targets, profile] = await Promise.all([
-      discoverProxyTargets(mychartRequest, { autoRenew: false }),
-      fallback.name === null ? getMyChartProfile(mychartRequest, { autoRenew: false }) : null,
-    ]);
-    const confirmed = activePatientFrom(targets, profile, 'confirmed');
-    return {
-      ...confirmed,
-      // Null whenever the header was not re-fetched, because we already had it.
-      name: confirmed.name ?? fallback.name,
-      dob: confirmed.dob ?? fallback.dob,
-      mrn: confirmed.mrn ?? fallback.mrn,
-    };
-  } catch (error) {
-    // Never fail a good login over this. The free read stands, nulls and all,
-    // which is the right answer for a `ProxyDiscoveryFailedError`: a caller
-    // that must not read the wrong chart checks rather than proceeding.
-    logger.warn(`Could not confirm which patient ${mychartRequest.hostname} signed in as: ${(error as Error).message}`);
-    return fallback;
-  }
-}
-
-/** {@link readConfirmedActivePatient}, folded onto a `logged_in` outcome when the caller asked for it. */
-async function withConfirmedActivePatient<T extends { activePatient: ActivePatient }>(
-  outcome: T & { mychartRequest: MyChartRequest },
-  params: StoredLoginParams,
-): Promise<T> {
-  if (!params.confirmActivePatient) return outcome;
-  return { ...outcome, activePatient: await readConfirmedActivePatient(outcome.mychartRequest, outcome.activePatient) };
 }
 
 async function loginLadder(

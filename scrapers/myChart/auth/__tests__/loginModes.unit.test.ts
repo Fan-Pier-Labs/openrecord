@@ -38,8 +38,6 @@ type FakeServer = {
   totpAccepted?: boolean;
   /** Serve a `/Home` carrying the print header, as a real instance does. */
   loginPageCarriesHeader?: boolean;
-  /** The one-entry `ProxySubjectList` a single-record account answers with. */
-  proxySwitch?: boolean;
 };
 
 function fakeMyChart(server: FakeServer) {
@@ -79,14 +77,6 @@ function fakeMyChart(server: FakeServer) {
       if (server.passwordLogin === 'need_2fa') return new Response(NEED_2FA_PAGE, { status: 200 });
       if (server.passwordLogin === 'invalid') return new Response(LOGIN_FAILED_PAGE, { status: 200 });
       return new Response(server.loginPageCarriesHeader ? HOME_PAGE_WITH_HEADER : HOME_PAGE, { status: 200 });
-    }
-    if (url.includes('/ProxySwitch')) {
-      if (!server.proxySwitch) return new Response('', { status: 404 });
-      return Response.json({
-        ProxySubjectList: [
-          { Id: 'WP-SELF-1', DisplayName: 'Homer Simpson', IsSelf: true, IsSelected: true, LinkUrl: 'inside.asp' },
-        ],
-      });
     }
     if (url.includes('/SecondaryValidation/GetSMSConsentStrings')) {
       return new Response('{}', { status: 200 });
@@ -328,72 +318,25 @@ describe('wireSilentReauthentication', () => {
 });
 
 /**
- * `confirmActivePatient` exists because a login page can name the patient
- * without saying whether that patient is the account holder — measured on a
- * real instance, whose `/Home` advertises its records through a payload with
- * no selection flag. What it must not do is re-fetch what the login already
- * read: the print header on the landing page IS the `/Home` header
- * `getMyChartProfile` would go and ask for.
+ * The identity comes off the page the login already fetched, and nothing else:
+ * a caller that wants more spends the request itself.
  */
-describe('confirmActivePatient', () => {
-  it('reads /ProxySwitch and does not re-fetch a /Home the login already read', async () => {
-    const { calls } = fakeMyChart({ passwordLogin: 'success', loginPageCarriesHeader: true, proxySwitch: true });
+describe('activePatient', () => {
+  it('reads the landing page and makes no request beyond the login', async () => {
+    const { calls } = fakeMyChart({ passwordLogin: 'success', loginPageCarriesHeader: true });
 
-    const outcome = await machineLogin({
-      hostname: HOST,
-      username: 'homer',
-      password: 'donuts123',
-      confirmActivePatient: true,
-    });
+    const outcome = await machineLogin({ hostname: HOST, username: 'homer', password: 'donuts123' });
 
     expect(outcome.state).toBe('logged_in');
     if (outcome.state !== 'logged_in') return;
     expect(outcome.activePatient).toEqual({
-      isAccountHolder: true,
-      recordId: 'WP-SELF-1',
+      isAccountHolder: null,
+      recordId: null,
       name: 'Homer Jay Simpson',
       dob: '05/12/1956',
       mrn: '742',
-      source: 'confirmed',
     });
-
-    expect(calls.filter((url) => url.includes('/ProxySwitch'))).toHaveLength(1);
+    expect(calls.filter((url) => url.includes('/ProxySwitch'))).toHaveLength(0);
     expect(calls.filter((url) => /\/Home(\?|$)/.test(url))).toHaveLength(0);
-  });
-
-  it('does fetch /Home when the login page carried no header', async () => {
-    const { calls } = fakeMyChart({ passwordLogin: 'success', proxySwitch: true });
-
-    const outcome = await machineLogin({
-      hostname: HOST,
-      username: 'homer',
-      password: 'donuts123',
-      confirmActivePatient: true,
-    });
-
-    expect(outcome.state).toBe('logged_in');
-    if (outcome.state !== 'logged_in') return;
-    // The scripted /Home has no print header either, so the identity stays
-    // null — what is asserted here is that it was asked for.
-    expect(outcome.activePatient.isAccountHolder).toBe(true);
-    expect(calls.filter((url) => /\/Home(\?|$)/.test(url)).length).toBeGreaterThan(0);
-  });
-
-  it('keeps the free identity when discovery finds no records at all', async () => {
-    // /ProxySwitch 404s and the HTML fallback finds nothing, so the confirmation
-    // has no opinion to offer — it must not wipe what the login page gave us.
-    fakeMyChart({ passwordLogin: 'success', loginPageCarriesHeader: true });
-
-    const outcome = await machineLogin({
-      hostname: HOST,
-      username: 'homer',
-      password: 'donuts123',
-      confirmActivePatient: true,
-    });
-
-    expect(outcome.state).toBe('logged_in');
-    if (outcome.state !== 'logged_in') return;
-    expect(outcome.activePatient.name).toBe('Homer Jay Simpson');
-    expect(outcome.activePatient.isAccountHolder).toBeNull();
   });
 });

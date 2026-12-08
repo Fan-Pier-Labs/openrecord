@@ -200,26 +200,32 @@ may proceed.
 
 ```ts
 // An unattended weekly pull, storing records against one named person.
-const out = await machineLogin({ hostname, passkey, confirmActivePatient: true });
+const out = await machineLogin({ hostname, passkey });
 if (out.state !== 'logged_in') return;
-if (out.activePatient.isAccountHolder !== true) return refuseAndAskAPersonToCheck();
+let isSelf = out.activePatient.isAccountHolder;
+if (isSelf === null) {
+  // The login page didn't say. Spend the request: /ProxySwitch marks both.
+  const targets = await discoverProxyTargets(out.mychartRequest);
+  isSelf = targets.length === 0 || targets.some((t) => t.selectionKnown && t.isSelected && t.isSelf);
+}
+if (isSelf !== true) return refuseAndAskAPersonToCheck();
 ```
 
 `null` is "the portal didn't say", not "no proxy access", and a caller that must not mix two
-people's records refuses on it exactly as on `false`. Without `confirmActivePatient` the values
-come free off the page the login already fetched, which answers wherever that page is `/Home`
-and yields all nulls where it isn't (the Terms & Conditions wall, an instance whose post-2FA
-landing page is not Home). With it, `GET /ProxySwitch` — the surface captured from live
-instances — settles `isAccountHolder`, plus `/Home` as a second request only when the login
-page carried no print header. Field-by-field detail:
-[`scrapers/myChart/auth/README.md`](../scrapers/myChart/auth/README.md).
+people's records refuses on it exactly as on `false` — or settles it, as above. The values come
+free off the page the login already fetched, which answers wherever that page is `/Home` and
+yields all nulls where it isn't (the Terms & Conditions wall, an instance whose post-2FA landing
+page is not Home). The login spends no request beyond itself; anything more is the caller's
+call. `discoverProxyTargets` returns `[]` only when a surface answered and the account reaches
+no other chart, and throws `ProxyDiscoveryFailedError` when none answered. Field-by-field
+detail: [`scrapers/myChart/auth/README.md`](../scrapers/myChart/auth/README.md).
 
 **Measured on one real instance** (a US health system, passkey login, a single-record
 account — N = 1, and no evidence about a proxy-capable account): `DoLogin`
 answers 302 and the chain ends on the full `/Home` body, so the free read returned name, DOB
 and MRN. `isAccountHolder` was still `null` there, because that instance advertises its
 records only through the React personalization payload, which carries no selection flag — so
-`confirmActivePatient` is what an unattended pull on that instance actually needs.
+an unattended pull on that instance has to call `discoverProxyTargets` to settle it.
 
 **A fresh session is not guaranteed to start on the account holder.** It is what fake-mychart
 models, and `scrapers/myChart/core/sessionRenewal.ts` assumes it when it re-arms a proxy

@@ -91,16 +91,10 @@ describe('humanLogin', () => {
 });
 
 /**
- * Whose chart the session landed on.
- *
- * Two surfaces answer that, and this suite is about which one answered. The
- * free read takes the page the login already fetched — which pays off only
- * where that page is `/Home`; this server answers `DoLogin` with a minimal
- * `md_home_index` marker page, so here it has nothing to read and says so.
- * `confirmActivePatient` spends two parallel requests on `/ProxySwitch` and
- * `/Home` instead, and those are the surfaces captured from live instances.
- *
- * What matters either way is that an unanswered question reads as null. A
+ * Whose chart the session landed on, read off the page the login already
+ * fetched. That pays off only where the page is `/Home`; this server answers
+ * `DoLogin` with a minimal `md_home_index` marker page, so here the read has
+ * nothing to find and must say so. An unanswered question reads as null — a
  * caller storing records against a named person has to be able to tell "this
  * is the account holder" from "nobody said".
  */
@@ -116,49 +110,6 @@ describe('activePatient', () => {
       name: null,
       dob: null,
       mrn: null,
-      source: 'login-page',
-    });
-  });
-
-  it('confirmActivePatient names the account holder on a proxy-capable account', async () => {
-    const outcome = await machineLogin({
-      hostname: HOST,
-      username: 'homer',
-      password: 'donuts123',
-      protocol: 'http',
-      confirmActivePatient: true,
-    });
-    expect(outcome.state).toBe('logged_in');
-    if (outcome.state !== 'logged_in') return;
-
-    // homer can switch into three children's charts, so this is the account
-    // where landing on the wrong one would be possible at all.
-    expect(outcome.activePatient).toMatchObject({
-      isAccountHolder: true,
-      name: 'Homer Jay Simpson',
-      mrn: '742',
-      source: 'confirmed',
-    });
-    expect(outcome.activePatient.recordId).toBeTruthy();
-  });
-
-  it('confirmActivePatient settles the single-record account too, through its 2FA login', async () => {
-    const outcome = await machineLogin({
-      hostname: HOST,
-      username: 'marge',
-      password: 'donuts123',
-      totpSecret: MARGE_TOTP_SECRET,
-      protocol: 'http',
-      confirmActivePatient: true,
-    });
-    expect(outcome.state).toBe('logged_in');
-    if (outcome.state !== 'logged_in') return;
-
-    expect(outcome.activePatient).toMatchObject({
-      isAccountHolder: true,
-      name: 'Marge Bouvier Simpson',
-      mrn: '743',
-      source: 'confirmed',
     });
   });
 
@@ -172,15 +123,9 @@ describe('activePatient', () => {
     expect(finished.state).toBe('logged_in');
     expect(finished.activePatient).toBeDefined();
 
-    const homer = await humanLogin({
-      hostname: HOST,
-      username: 'homer',
-      password: 'donuts123',
-      protocol: 'http',
-      confirmActivePatient: true,
-    });
+    const homer = await humanLogin({ hostname: HOST, username: 'homer', password: 'donuts123', protocol: 'http' });
     expect(homer.state).toBe('logged_in');
     if (homer.state !== 'logged_in') return;
-    expect(homer.activePatient.isAccountHolder).toBe(true);
+    expect(homer.activePatient.isAccountHolder).toBeNull();
   });
 });
