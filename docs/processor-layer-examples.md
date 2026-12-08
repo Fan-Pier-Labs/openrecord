@@ -51,6 +51,7 @@ so this script has nothing to run them against — see [`scrapers/npi/README.md`
 | `get_activity_feed` | 3220 | 1119 | 1429 | 549 |
 | `get_education_materials` | 862 | 463 | 391 | 151 |
 | `get_ehi_export` | 524 | 165 | 195 | 122 |
+| `get_requested_records` | 792 | 840 | 1038 | 576 |
 | `get_linked_accounts` | 1828 | 571 | 721 | 278 |
 | `get_emergency_contacts` | 2177 | 679 | 833 | 456 |
 | `get_notification_preferences` | 7107 | 4433 | 4879 | 839 |
@@ -19623,6 +19624,152 @@ Electronic Health Information export templates this instance offers.
       "id": "EHI-001"
     }
   ]
+}
+```
+
+</details>
+
+---
+
+### `get_requested_records`
+
+Record releases MyChart is preparing or holding for the patient: EHI exports (type "EHI"), "download my record" packages (type "VDT") and releases sent to a third party. This is the status poll for request_ehi_export — read statusName, and download it with download_requested_record once it is Available.
+
+<details>
+<summary><code>mode: raw</code> (792 chars)</summary>
+
+```json
+{
+  "pendingReleases": [],
+  "currentReleases": [
+    {
+      "releaseId": "REL-EHI-001",
+      "documentId": "DOC-EHI-001",
+      "packageName": "EHI Export.zip",
+      "title": null,
+      "description": "Complete export of all health information",
+      "type": "EHI",
+      "status": "2",
+      "requestDate": "01/14/2026",
+      "requester": "Homer Simpson",
+      "recipient": "",
+      "expireDateAndTime": "02/13/2026 11:59 PM",
+      "isEncrypted": true,
+      "password": "KX7F2QJ9",
+      "isDownloadable": null
+    }
+  ],
+  "pastReleases": [
+    {
+      "releaseId": "REL-VDT-001",
+      "documentId": "DOC-VDT-001",
+      "packageName": "Visit Records.zip",
+      "title": "",
+      "description": "Download my record",
+      "type": "VDT",
+      "status": "4",
+      "requestDate": "09/02/2025",
+      "requester": "Homer Simpson",
+      "recipient": "",
+      "expireDateAndTime": "10/02/2025 11:59 PM",
+      "isEncrypted": false,
+      "password": "",
+      "isDownloadable": false
+    }
+  ],
+  "isNotify": false,
+  "hideDownloadWarning": false
+}
+```
+
+</details>
+
+<details>
+<summary><code>mode: standard</code> (1038 chars)</summary>
+
+- **pendingReleases**: (none)
+
+## currentReleases (1)
+
+| releaseId | documentId | packageName | title | description | type | status | statusName | requestDate | requester | recipient | expireDateAndTime | isEncrypted | password | isDownloadable |
+| - | - | - | - | - | - | - | - | - | - | - | - | - | - | - |
+| REL-EHI-001 | DOC-EHI-001 | EHI Export.zip | (none) | Complete export of all health information | EHI | 2 | Available | 01/14/2026 | Homer Simpson | (empty) | 02/13/2026 11:59 PM | true | KX7F2QJ9 | (none) |
+
+## pastReleases (1)
+
+| releaseId | documentId | packageName | title | description | type | status | statusName | requestDate | requester | recipient | expireDateAndTime | isEncrypted | password | isDownloadable |
+| - | - | - | - | - | - | - | - | - | - | - | - | - | - | - |
+| REL-VDT-001 | DOC-VDT-001 | Visit Records.zip | (empty) | Download my record | VDT | 4 | Expired | 09/02/2025 | Homer Simpson | (empty) | 10/02/2025 11:59 PM | false | (empty) | false |
+- **isNotify**: false
+- **hideDownloadWarning**: false
+
+</details>
+
+<details>
+<summary><code>mode: concise</code> (576 chars)</summary>
+
+- **pendingReleases**: (none)
+
+## currentReleases (1)
+
+| releaseId | packageName | type | statusName | requestDate | expireDateAndTime | isDownloadable | isEncrypted |
+| - | - | - | - | - | - | - | - |
+| REL-EHI-001 | EHI Export.zip | EHI | Available | 01/14/2026 | 02/13/2026 11:59 PM | (none) | true |
+
+## pastReleases (1)
+
+| releaseId | packageName | type | statusName | requestDate | expireDateAndTime | isDownloadable | isEncrypted |
+| - | - | - | - | - | - | - | - |
+| REL-VDT-001 | Visit Records.zip | VDT | Expired | 09/02/2025 | 10/02/2025 11:59 PM | false | false |
+
+</details>
+
+<details>
+<summary><code>mode: json</code> (840 chars)</summary>
+
+```json
+{
+  "pendingReleases": [],
+  "currentReleases": [
+    {
+      "releaseId": "REL-EHI-001",
+      "documentId": "DOC-EHI-001",
+      "packageName": "EHI Export.zip",
+      "title": null,
+      "description": "Complete export of all health information",
+      "type": "EHI",
+      "status": "2",
+      "statusName": "Available",
+      "requestDate": "01/14/2026",
+      "requester": "Homer Simpson",
+      "recipient": "",
+      "expireDateAndTime": "02/13/2026 11:59 PM",
+      "isEncrypted": true,
+      "password": "KX7F2QJ9",
+      "isDownloadable": null
+    }
+  ],
+  "pastReleases": [
+    {
+      "releaseId": "REL-VDT-001",
+      "documentId": "DOC-VDT-001",
+      "packageName": "Visit Records.zip",
+      "title": "",
+      "description": "Download my record",
+      "type": "VDT",
+      "status": "4",
+      "statusName": "Expired",
+      "requestDate": "09/02/2025",
+      "requester": "Homer Simpson",
+      "recipient": "",
+      "expireDateAndTime": "10/02/2025 11:59 PM",
+      "isEncrypted": false,
+      "password": "",
+      "isDownloadable": false
+    }
+  ],
+  "isNotify": false,
+  "hideDownloadWarning": false
 }
 ```
 

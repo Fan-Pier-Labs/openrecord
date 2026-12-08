@@ -45,8 +45,11 @@ From code, register one on a client you already connected:
 ```ts
 import { serializeCredential } from 'mychart-cli';
 
-const credential = await client.setupPasskey();          // null if MyChart refused
-if (credential) await fs.writeFile(file, serializeCredential(credential));
+// The name is what the patient sees in MyChart's own security settings, so
+// pass one they will recognise — without it MyChart calls it "Passkey 2".
+// Throws with a `code` if MyChart refused — see docs/error-codes.md#credential-setup.
+const credential = await client.setupPasskey('My App');
+await fs.writeFile(file, serializeCredential(credential));
 ```
 
 ### Sign in with it
@@ -112,7 +115,7 @@ successful login that used an emailed or texted code.
 From code:
 
 ```ts
-const { secret, error } = await client.setupTotp(password);        // persist `secret` yourself
+const { secret, code } = await client.setupTotp(password);   // persist `secret` yourself; `code` says why not
 
 const result = await MyChartClient.connect({ hostname, user, pass, totpSecret: secret, skipSendCode: true });
 const client =
@@ -136,6 +139,8 @@ switch (result.state) {
   case 'connected':     return result.client;                    // no 2FA on this account
   case 'need_2fa':      return result.complete(await prompt(`Code sent to ${result.delivery?.contact}`));
   case 'invalid_login': throw new Error('Wrong username or password');
+  // acceptTerms: false only — MyChart wants new terms accepted and we didn't.
+  case 'terms_not_accepted': throw new Error('A person has to sign in and accept the new terms');
   case 'error':         throw new Error(result.error);
 }
 ```

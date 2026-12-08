@@ -25,6 +25,7 @@ import {
 } from './providerDirectory';
 import type { AnonymousSchedulingWorkflowData } from './mychart.types';
 import type { SchedulingWindow, Specialty } from './types';
+import type { MyChartErrorCode } from '../../../shared/errorCodes';
 
 /**
  * The instance does not offer what the selector asked for.
@@ -34,6 +35,8 @@ import type { SchedulingWindow, Specialty } from './types';
  * which is prose and gets reworded.
  */
 export class NoSchedulingSelectionError extends Error {
+  readonly code: MyChartErrorCode = 'MYCHART_NO_SCHEDULING_SELECTION';
+
   constructor(
     message: string,
     readonly kind: 'specialty' | 'reasonForVisit',

@@ -123,6 +123,27 @@ back after every login. Full reference: **[docs/api.md](docs/api.md)**.
 mychart-cli --host fake-mychart.fanpierlabs.com --user homer --pass donuts123 --2fa 123456 --action get_medications
 ```
 
+### In your own tests
+
+The same server is published as the **[`fake-mychart`](https://www.npmjs.com/package/fake-mychart)**
+package, so your CI can start one of its own instead of mocking this library:
+
+```ts
+import { startFakeMyChart } from 'fake-mychart';
+import { myChartUserPassLogin } from 'mychart-cli';
+
+const srv = await startFakeMyChart();            // free port, ready in ~0.5s
+const login = await myChartUserPassLogin({
+  hostname: srv.host, protocol: 'http', user: 'homer', pass: 'donuts123',
+});
+// …then srv.reset() between tests, srv.close() when done.
+```
+
+It serves the real response shapes, enforces 2FA, passkey counters and the active
+patient server-side, and has knobs for the unhappy paths. Fixtures, the control
+surface and what it does *not* verify:
+**[fake-mychart's README](https://github.com/Fan-Pier-Labs/openrecord/tree/main/fake-mychart#using-it-from-another-project)**.
+
 ## What it can do
 
 | Area | Capabilities |
