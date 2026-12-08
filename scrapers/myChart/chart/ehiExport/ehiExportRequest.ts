@@ -10,12 +10,17 @@
  * from here, and most instances allow one at a time, so the capability is a
  * `write` that every client confirmation-gates.
  *
+ * **It also emails the patient** that a records request was filed on their
+ * account, so it is not a call to make to find out whether an instance
+ * supports one — the patient hears about the attempt either way, and
+ * `get_ehi_export` answers that question without filing anything.
+ *
  * **MyChart answering is not proof the export was queued.** The shipped client
  * treats any truthy payload as success and navigates away; nothing in the
- * response says what was accepted. So `accepted` reports what MyChart
- * answered, not what it did, and the receipt is `get_requested_records` — a
- * submitted export appears in `pendingReleases` with `type: 'EHI'`. That is
- * the check a caller must make before telling a patient the export is coming.
+ * response says what was accepted — on every instance seen it is a bare
+ * `true`. So this does not report on it: it reads Requested Records before and
+ * after, returns the release that was not there before, and throws when there
+ * is none. `accepted` is kept as what MyChart answered, and is not the proof.
  *
  * The exchange, and the evidence behind every field in it, is in this folder's
  * README under "Requesting an export".
@@ -32,8 +37,9 @@ import type { GetEhiETemplates } from './mychart.types';
 
 export interface EhiExportRequestParams {
   /**
-   * A template `id` from `get_ehi_export`. Omitted, the first template the
-   * instance offers is used — which is what Epic's own form preselects.
+   * A template `id` from `get_ehi_export`. It may be omitted only where the
+   * instance offers exactly one; where it offers several, omitting it is
+   * refused rather than guessed at.
    */
   templateId?: string;
   /** Free text filed with the request. Epic's `patientComment`. */
@@ -105,9 +111,9 @@ export async function requestEhiExport(
     );
   }
 
-  // Epic's form preselects the first template; a caller that names one gets it
-  // checked against the list rather than posted blind, because an id MyChart
-  // does not know is a 200 that exports nothing.
+  // A named id is checked against the list rather than posted blind: an id
+  // MyChart does not know is a 200 that exports nothing.
+  //
   // Epic's form preselects the first template, but a person reading that form
   // sees the others; an API caller does not. One real instance offers exactly
   // two — a record *with* certain sensitive data (drug and STI results,

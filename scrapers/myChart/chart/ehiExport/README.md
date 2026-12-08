@@ -85,7 +85,20 @@ Two things follow, and both are in the code now:
   offer and none named, this refuses and lists them. A `template_id` sent to a
   `isNoBuildEhie` instance is refused too, rather than quietly dropped.
 
-Submitting is still not reversible from here and most instances allow one at a
+### Submitting emails the patient
+
+MyChart sends the patient an email saying a records request was filed on their
+account — observed on a real account, not inferred. It is the one side effect of
+this capability that reaches someone outside the API, and it is why this is not
+a call to make speculatively to see whether an instance supports it: the patient
+hears about the attempt either way. `get_ehi_export` answers that question
+without filing anything.
+
+The activity's envelope carries `isNotify`, `true` on every instance read.
+Whether that flag governs the email or merely reports it has not been
+established, so a `false` there is not permission to submit quietly.
+
+Submitting is also not reversible from here and most instances allow one at a
 time, so it stays a deliberate act. How long an export takes is one
 measurement, not a rule: the figure this code quotes is common guidance.
 

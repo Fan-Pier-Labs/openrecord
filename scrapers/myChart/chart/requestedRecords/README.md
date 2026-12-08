@@ -91,6 +91,10 @@ requiring `=== true` refuses every real package there is. `isAvailable` reads
 and the download URL is built from it anyway. An explicit `isDownloadable:
 false` is still honoured — MyChart saying no is not MyChart saying nothing.
 
+Filing the request also emails the patient that one was made, which the
+[export README](../ehiExport/README.md#submitting-emails-the-patient) covers
+— it is the reason `request_ehi_export` is not a probe.
+
 The download itself is a plain authenticated GET, and it answered in about 5
 seconds with `application/zip`: 11,583 files, 46.8 MB uncompressed, Epic's
 `EHITables/*.tsv` dump plus rich-text documents and a readme. No form, no
