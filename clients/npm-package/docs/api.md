@@ -159,6 +159,16 @@ keeps refusing. Either way `machineLogin` / `humanLogin` report `termsPresented:
 appeared, so a caller that accepted still knows it happened. More:
 [login modes](../../../docs/login-modes.md#terms-and-conditions-acceptterms).
 
+**Whose chart you landed on.** `machineLogin` / `humanLogin` report `activePatient` on a
+`logged_in` outcome — `isAccountHolder`, the record's id, and the patient's name, DOB and MRN —
+so an unattended pull that must only ever store the account holder's own records can check
+before it writes anything, without a second request. `null` means the portal didn't say, not
+"no proxy access"; a caller that needs it settled calls `discoverProxyTargets`, and on the one
+instance probed it has to — that instance's `/Home` names the records without saying which is
+active.
+`MyChartClient.connect*` does not surface it yet. More:
+[login modes](../../../docs/login-modes.md#which-chart-the-session-landed-on).
+
 **Restoring a saved session.** `fromSerialized` revives a session saved with `serialize()`
 without logging in. It has no credentials to renew with, so an expired session throws
 `SessionExpiredError`. Check it first:
@@ -537,6 +547,35 @@ const raw = await fetchMedicationsRaw(client.request);          // keep this if 
 const standard = medicationsProcessor.standard(raw);           // = getMedications()
 const concise = medicationsProcessor.concise(standard);        // the model-facing subset
 ```
+
+`RawResponse` and `RawRequestRecord` are exported, so an envelope you store or post-process has a
+name:
+
+```ts
+import type { RawResponse, RawRequestRecord } from 'mychart-cli';
+```
+
+```ts
+interface RawRequestRecord {
+  path: string;                  // as sent, minus the noCache cache-buster
+  method: 'GET' | 'POST';
+  requestBody?: unknown;         // the body we posted, when it matters for reading the response
+  status: number;
+  contentType: string;
+  body: unknown;                 // parsed JSON when the response was JSON, otherwise the text
+  purpose?: 'token';             // the page fetched only for its antiforgery token
+  failure?: string;              // why the answer was not the data, when it was not
+}
+interface RawResponse { requests: RawRequestRecord[] }
+```
+
+**The record holds the request and the response payload, and nothing else: no transport
+credentials, and no request or response headers.** `Cookie`, `set-cookie` and the antiforgery
+token are not in it. That is a contract, not today's implementation: an envelope you write to
+storage will not start carrying a credential on a version bump. Any field added here is payload
+of the same kind and gets a line in the [changelog](../CHANGELOG.md), so you can read one line
+rather than re-review the type. If headers are ever wanted for debugging they will go behind an
+explicit opt-in on the call, leaving the default safe.
 
 Every read has the pair, for example `fetchLabResultsRaw` / `labResultsProcessor` and
 `fetchPastVisitsRaw` / `pastVisitsProcessor`. The standard object uses **MyChart's own field
