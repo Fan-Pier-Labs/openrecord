@@ -68,6 +68,7 @@ interface MyChartClientOptions {
   protocol?: 'http' | 'https';    // default 'https'; 'http' is picked automatically for localhost / dotless hosts
   keepalive?: boolean;            // default true
   autoRenew?: boolean;            // default true — silent re-login on expiry
+  acceptTerms?: boolean;          // default true — false refuses MyChart's Terms & Conditions wall
 }
 
 interface ConnectArgs extends MyChartClientOptions {
@@ -82,6 +83,7 @@ type ConnectResult =
   | { state: 'connected'; client: MyChartClient }
   | PendingTwoFa
   | { state: 'invalid_login'; error?: string }
+  | { state: 'terms_not_accepted'; error?: string }   // acceptTerms: false only
   | { state: 'error'; error?: string };
 
 interface PendingTwoFa {
@@ -92,7 +94,7 @@ interface PendingTwoFa {
 }
 ```
 
-**Username and password.** Handle all four `state`s:
+**Username and password.** Handle all four `state`s (five, with `acceptTerms: false`):
 
 ```ts
 const result = await MyChartClient.connect({ hostname, user, pass });
@@ -139,6 +141,23 @@ const client = result.client;
 
 A silent re-login during the session advances the counter again, in place on the same
 `credential` object, so save it once more when you're done.
+
+**Terms and Conditions.** Some instances hold the account behind a Terms & Conditions page until
+the patient accepts. By default every login accepts it — fine when the person is sitting there
+signing in, but it is a legal act on their account, so an unattended run should not do it unseen.
+`acceptTerms: false` refuses instead: it makes no request at all, and the connect comes back
+`terms_not_accepted` with no client.
+
+```ts
+// Scheduled sync, nobody present.
+const result = await MyChartClient.connectWithPasskey({ hostname, credential, acceptTerms: false });
+if (result.state === 'terms_not_accepted') return askThePersonToSignIn();
+```
+
+The choice carries into `complete()` and into silent re-logins, so a session that starts refusing
+keeps refusing. Either way `machineLogin` / `humanLogin` report `termsPresented: true` when the wall
+appeared, so a caller that accepted still knows it happened. More:
+[login modes](../../../docs/login-modes.md#terms-and-conditions-acceptterms).
 
 **Restoring a saved session.** `fromSerialized` revives a session saved with `serialize()`
 without logging in. It has no credentials to renew with, so an expired session throws
@@ -341,10 +360,12 @@ they return (the passkey, the TOTP secret) is up to you.
 
 | Method | Returns |
 | --- | --- |
-| `setupPasskey()` | `PasskeyCredential \| null`. Save it with `serializeCredential` |
+| `setupPasskey(name?)` | `PasskeyCredential`, or throws with a [code](../../../docs/error-codes.md#credential-setup). Save it with `serializeCredential`. `name` is what the patient sees in MyChart's security settings — up to `PASSKEY_NAME_MAX_LENGTH` (50) characters; omitted, MyChart names it itself ("Passkey 2") and the patient cannot tell it from their own |
 | `listPasskeys()` | `unknown[] \| null`, the passkeys MyChart reports |
 | `deletePasskey(rawId)` | `boolean` |
-| `setupTotp(password)` | `{ secret: string \| null, error? }` |
+| `renamePasskey(rawId, newName)` | `boolean`. Renames one already registered — registration itself accepts no name, so this is how a name is set. `true` only means the request was accepted: MyChart reports success for a `rawId` the account does not have, and truncates past 50 characters |
+| `passkeyRawId(passkey)` | `string \| undefined`, the id `deletePasskey` wants from one `listPasskeys` entry, whichever casing the instance used |
+| `setupTotp(password)` | `{ secret: string \| null, error?, code? }`. A null secret always carries a [code](../../../docs/error-codes.md#credential-setup) — branch on that, never on `error`. A dead session throws `MYCHART_SESSION_EXPIRED` instead of returning, so catch as well |
 | `disableTotp(password, totpSecret)` | `boolean` |
 | `MyChartClient.totpCode(secret)` | `Promise<string>`, the current 6-digit code |
 
@@ -454,6 +475,11 @@ Encoding (from `sharp`, except the pure-JS ones):
 
 The `sharp`-based encoders return a `Buffer` and also write to `path` when you give one.
 
+`sharp` is an optional dependency, loaded on the first of these calls rather than when you import
+the package: importing `mychart-cli` costs nothing if you never convert an image, and a `sharp`
+that can't load on your platform fails on the imaging call, with what to install, rather than at
+import. Decoding and the pure-JS encoders need no native module.
+
 ## Lower level: raw scraper functions
 
 Every scraper is also exported as a plain function whose first argument is a `MyChartRequest`.
@@ -466,9 +492,9 @@ import { myChartUserPassLogin, complete2faFlow, getMedications, listLabResults }
 let login = await myChartUserPassLogin({ hostname, user, pass });
 if (login.state === 'need_2fa') {
   const done = await complete2faFlow({ mychartRequest: login.mychartRequest, code });
-  if (done.state !== 'logged_in') throw new Error(done.state);   // 'invalid_2fa' | 'error'
+  if (done.state !== 'logged_in') throw new Error(done.state);   // 'invalid_2fa' | 'terms_not_accepted' | 'error'
 }
-if (login.state === 'invalid_login' || login.state === 'error') throw new Error(login.error);
+if (login.state !== 'logged_in' && login.state !== 'need_2fa') throw new Error(login.error);
 
 const req = login.mychartRequest;
 const meds = await getMedications(req);
@@ -478,7 +504,7 @@ const meds = await getMedications(req);
 | --- | --- |
 | Sign-in | `myChartUserPassLogin`, `myChartPasskeyLogin`, `complete2faFlow`, `areCookiesValid`, `parse2faDeliveryMethods` |
 | Sessions | `MyChartRequest` (`serialize()`, `MyChartRequest.unserialize(json)`), `makeAuthenticatedRequest`, `machineLogin`, `humanLogin`, `wireSilentReauthentication`, `renewMyChartSession` |
-| Passkeys | `setupPasskey`, `listPasskeys`, `deletePasskey`, `serializeCredential`, `deserializeCredential` |
+| Passkeys | `setupPasskey`, `listPasskeys`, `deletePasskey`, `renamePasskey`, `passkeyRawId`, `PASSKEY_NAME_MAX_LENGTH`, `serializeCredential`, `deserializeCredential` |
 | TOTP | `setupTotp`, `disableTotp`, `generateTotpCode(secret, timestamp?)`, `parseTotpUri(uri)` |
 | Profile and proxy | `getMyChartProfile`, `getProfile`, `getEmail`, `discoverProxyTargets`, `switchProxyTarget`, `verifyActiveProxyTarget`, `compareProfileNames` |
 | Chart reads | `getHealthSummary`, `getVitals`, `getMedications`, `getAllergies`, `getHealthIssues`, `getMedicalHistory`, `getImmunizations`, `listLabResults`, `getImagingResults`, `upcomingVisits`, `pastVisits`, `getVisitNotes`, `getNoteContent`, `getVisitAVS`, `getBillingHistory`, `getCareTeam`, `getReferrals`, `getInsurance`, `getInsuranceBenefits`, `getInsurancePayers`, `getDocuments`, `getGoals`, `getCareJourneys`, `getUpcomingOrders`, `getPreventiveCare`, `getEducationMaterials`, `getQuestionnaires`, `getActivityFeed`, `getLetters`, `getLetterDetails`, `getEmergencyContacts`, `getNotificationPreferences`, `getAccountSettings`, `getLinkedMyChartAccounts`, `getEhiExportTemplates` |

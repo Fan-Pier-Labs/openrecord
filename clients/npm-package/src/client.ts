@@ -38,6 +38,8 @@ import {
 } from '../../../scrapers/list-all-mycharts/searchDirectory';
 import { wireSilentReauthentication, type StoredLoginParams } from '../../../scrapers/myChart/auth/loginModes';
 import { sessionStore } from '../../../scrapers/myChart/core/sessionStore';
+import { CodedError } from '../../../shared/detailedError';
+import type { MyChartErrorCode } from '../../../shared/errorCodes';
 import type { PasskeyCredential } from '../../../scrapers/myChart/auth/softwareAuthenticator';
 
 import { getMyChartProfile, getEmail } from '../../../scrapers/myChart/chart/profile/profile';
@@ -116,7 +118,7 @@ import { getAccountSettings } from '../../../scrapers/myChart/chart/accountSetti
 import { getEhiExportTemplates } from '../../../scrapers/myChart/chart/ehiExport/ehiExport';
 
 import { getVisitNotes, getNoteContent, getVisitAVS } from '../../../scrapers/myChart/chart/notes/notes';
-import { setupPasskey, listPasskeys, deletePasskey } from '../../../scrapers/myChart/auth/setupPasskey';
+import { setupPasskey, listPasskeys, deletePasskey, renamePasskey } from '../../../scrapers/myChart/auth/setupPasskey';
 import { setupTotp, disableTotp } from '../../../scrapers/myChart/auth/setupTotp';
 import {
   CAPABILITIES,
@@ -149,6 +151,16 @@ export interface MyChartClientOptions {
    * session surfaces as a `SessionExpiredError`.
    */
   autoRenew?: boolean;
+  /**
+   * `false` refuses MyChart's Terms & Conditions wall rather than accepting it
+   * on the person's behalf: the connect ends as `terms_not_accepted` and no
+   * client is returned. Silent re-logins inherit the same choice.
+   *
+   * Pass `false` whenever nobody is present — a scheduled sync, a background
+   * refresh — so new terms stop the run instead of being agreed to unseen.
+   * Defaults to accepting.
+   */
+  acceptTerms?: boolean | undefined;
 }
 
 export interface ConnectArgs extends MyChartClientOptions {
@@ -172,8 +184,14 @@ export interface ConnectArgs extends MyChartClientOptions {
 export type ConnectResult =
   | { state: 'connected'; client: MyChartClient }
   | PendingTwoFa
-  | { state: 'invalid_login'; error?: string | undefined }
-  | { state: 'error'; error?: string | undefined };
+  | { state: 'invalid_login'; error?: string | undefined; code?: MyChartErrorCode | undefined }
+  /**
+   * `acceptTerms: false` only: MyChart is holding the account behind Terms &
+   * Conditions nobody has accepted. A person has to sign in and read them.
+   */
+  | { state: 'terms_not_accepted'; error?: string | undefined; code?: MyChartErrorCode | undefined }
+  /** `error` is prose for a person; `code` is the stable cause (`docs/error-codes.md`). */
+  | { state: 'error'; error?: string | undefined; code?: MyChartErrorCode | undefined };
 
 export interface PendingTwoFa {
   state: 'need_2fa';
@@ -230,6 +248,7 @@ export class MyChartClient {
       pass: args.pass,
       skipSendCode: args.skipSendCode,
       trustedDeviceId: args.trustedDeviceId,
+      acceptTerms: args.acceptTerms,
     });
     return MyChartClient.wrapLoginResult(result, args, () => ({
       hostname: args.hostname,
@@ -238,6 +257,7 @@ export class MyChartClient {
       totpSecret: args.totpSecret,
       trustedDeviceId: result.mychartRequest.trustedDeviceId,
       protocol: args.protocol,
+      acceptTerms: args.acceptTerms,
     }));
   }
 
@@ -249,6 +269,7 @@ export class MyChartClient {
       hostname: args.hostname,
       protocol: args.protocol,
       credential: args.credential,
+      acceptTerms: args.acceptTerms,
     });
     // A silent re-login mutates the credential's WebAuthn signature counter in
     // place; the caller already owns the object and its persistence.
@@ -256,6 +277,7 @@ export class MyChartClient {
       hostname: args.hostname,
       passkey: args.credential,
       protocol: args.protocol,
+      acceptTerms: args.acceptTerms,
     }));
   }
 
@@ -303,9 +325,11 @@ export class MyChartClient {
             mychartRequest: pendingClient.request,
             code,
             isTOTP: completeOpts?.isTOTP,
+            acceptTerms: opts.acceptTerms,
           });
           if (r.state !== 'logged_in') {
-            throw new Error(`2FA failed: state=${r.state}`);
+            const why = r.state === 'invalid_2fa' ? 'MYCHART_INVALID_2FA_CODE' : (r.code ?? 'MYCHART_UNEXPECTED_PAGE');
+            throw new CodedError(why, `2FA failed: state=${r.state}`);
           }
           // Promote: start keepalive + renewal now that we're authenticated.
           if (opts.keepalive !== false) {
@@ -318,7 +342,7 @@ export class MyChartClient {
       };
       return pending;
     }
-    return { state: result.state, error: result.error };
+    return { state: result.state, error: result.error, code: result.code };
   }
 
   // ── Session lifecycle ───────────────────────────────────────────────────
@@ -569,9 +593,15 @@ export class MyChartClient {
   // These change how the patient signs in. Persisting whatever they hand back
   // (the passkey credential, the TOTP secret) is the caller's job — this
   // library deliberately owns no credential store.
-  setupPasskey()                { return setupPasskey(this.req()); }
+  // `name` is what the patient sees in MyChart's security settings. Omitted,
+  // MyChart names the credential itself ("Passkey 2"), which they cannot tell
+  // from their own passkeys.
+  setupPasskey(name?: string)   { return setupPasskey(this.req(), name); }
   listPasskeys()                { return listPasskeys(this.req()); }
   deletePasskey(rawId: string)  { return deletePasskey(this.req(), rawId); }
+  renamePasskey(rawId: string, newName: string) {
+    return renamePasskey(this.req(), rawId, newName);
+  }
   setupTotp(password: string)   { return setupTotp(this.req(), password); }
   disableTotp(password: string, totpSecret: string) {
     return disableTotp(this.req(), password, totpSecret);

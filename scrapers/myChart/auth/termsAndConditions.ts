@@ -6,14 +6,56 @@ import { getRequestVerificationTokenFromBody } from '../core/util';
 import { logger } from '../../../shared/logger';
 
 /**
+ * Did this response land on MyChart's Terms & Conditions wall?
+ *
+ * The URL check is the reliable one. The body check is a fallback for instances
+ * that serve the wall without a recognizable URL, and it excludes `/home`
+ * because a Home page's own CSS/JS links reference `termsconditions` — UCSF's
+ * Home page matched on the body alone and sent every login into the T&C flow.
+ */
+export function landedOnTermsAndConditions(url: string, body: string): boolean {
+  const urlLower = url.toLowerCase();
+  const bodyLower = body.toLowerCase();
+  return urlLower.includes('termsconditions') || (bodyLower.includes('terms and conditions') && !urlLower.includes('/home'));
+}
+
+/**
+ * What happened at the T&C wall.
+ *
+ * `refused` is the caller's own choice, not a failure: it asked not to accept.
+ * `failed` means we tried to accept and MyChart kept us on the wall.
+ */
+export type TermsOutcome = 'accepted' | 'refused' | 'failed';
+
+/**
+ * Apply the caller's terms policy at the wall.
+ *
+ * Accepting is a legal act on the person's account, so a caller that has nobody
+ * present passes `acceptTerms: false` and gets `refused` instead — see
+ * docs/login-modes.md. `undefined` accepts, which is what every caller did
+ * before the option existed.
+ */
+export async function resolveTermsAndConditions(
+  mychartRequest: MyChartRequest,
+  acceptTerms: boolean | undefined,
+): Promise<TermsOutcome> {
+  if (acceptTerms === false) {
+    logger.debug('[terms] Terms & Conditions presented; caller asked not to accept');
+    return 'refused';
+  }
+  return (await acceptTermsAndConditions(mychartRequest)) ? 'accepted' : 'failed';
+}
+
+/**
  * Accept MyChart's Terms & Conditions on behalf of the user.
  *
  * Some MyChart instances present a T&C page
  * after login/2FA that must be accepted before any other page or API will work.
  * Every request redirects to /Authentication/TermsConditions until accepted.
  *
- * This is called automatically during login/2FA when the T&C page is detected.
- * The user consents to this at signup via the app-level Terms of Service checkbox.
+ * Called during login/2FA when the T&C page is detected, unless the caller
+ * passed `acceptTerms: false` — go through `resolveTermsAndConditions` rather
+ * than calling this directly, so that choice is honored.
  *
  * Returns true if T&C was accepted successfully, false if it failed.
  */

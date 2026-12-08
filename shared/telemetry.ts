@@ -28,6 +28,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
 import { randomUUID } from 'crypto';
+import { myChartErrorCode, type MyChartErrorCode } from './errorCodes';
 
 const AMPLITUDE_API_KEY = 'a7d8557f623f24012e62edc61bbc0fd6';
 const AMPLITUDE_HTTP_API = 'https://api2.amplitude.com/2/httpapi';
@@ -177,6 +178,8 @@ export interface ErrorReport {
   message: string;
   /** The full stack, then each `cause`'s stack in turn. */
   stack: string;
+  /** The stable cause, when the failure was classified (`shared/errorCodes.ts`). */
+  code?: MyChartErrorCode;
 }
 
 /** Anything thrown, as name + message + stack. A non-Error throw has no stack to give. */
@@ -192,7 +195,8 @@ export function describeError(error: unknown): ErrorReport {
   }
   // The home folder is usually named after the macOS user.
   const stack = stacks.join('\nCaused by: ').replaceAll(os.homedir(), '~');
-  return { name: error.name, message: error.message, stack };
+  const code = myChartErrorCode(error);
+  return { name: error.name, message: error.message, stack, ...(code ? { code } : {}) };
 }
 
 let app: { name: string; version: string } | undefined;
