@@ -34,6 +34,13 @@ export interface RequestedRecordsStandard {
   currentReleases: ReleaseStandard[];
   /** Expired, revoked or failed. */
   pastReleases: ReleaseStandard[];
+  /**
+   * The activity's own notify flag, `true` on every instance read so far.
+   * Filing a request does email the patient that one was made — observed on a
+   * real account — but whether this field is what governs that, or merely
+   * reports it, has not been established. Do not treat `false` as permission
+   * to submit quietly.
+   */
   isNotify: boolean | null;
   hideDownloadWarning: boolean | null;
 }

@@ -51,7 +51,7 @@ so this script has nothing to run them against — see [`scrapers/npi/README.md`
 | `get_activity_feed` | 3220 | 1119 | 1429 | 549 |
 | `get_education_materials` | 862 | 463 | 391 | 151 |
 | `get_ehi_export` | 524 | 165 | 195 | 122 |
-| `get_requested_records` | 790 | 838 | 1037 | 574 |
+| `get_requested_records` | 792 | 840 | 1038 | 576 |
 | `get_linked_accounts` | 1828 | 571 | 721 | 278 |
 | `get_emergency_contacts` | 2177 | 679 | 833 | 456 |
 | `get_notification_preferences` | 7107 | 4433 | 4879 | 839 |
@@ -19636,7 +19636,7 @@ Electronic Health Information export templates this instance offers.
 Record releases MyChart is preparing or holding for the patient: EHI exports (type "EHI"), "download my record" packages (type "VDT") and releases sent to a third party. This is the status poll for request_ehi_export — read statusName, and download it with download_requested_record once it is Available.
 
 <details>
-<summary><code>mode: raw</code> (790 chars)</summary>
+<summary><code>mode: raw</code> (792 chars)</summary>
 
 ```json
 {
@@ -19646,7 +19646,7 @@ Record releases MyChart is preparing or holding for the patient: EHI exports (ty
       "releaseId": "REL-EHI-001",
       "documentId": "DOC-EHI-001",
       "packageName": "EHI Export.zip",
-      "title": "",
+      "title": null,
       "description": "Complete export of all health information",
       "type": "EHI",
       "status": "2",
@@ -19656,7 +19656,7 @@ Record releases MyChart is preparing or holding for the patient: EHI exports (ty
       "expireDateAndTime": "02/13/2026 11:59 PM",
       "isEncrypted": true,
       "password": "KX7F2QJ9",
-      "isDownloadable": true
+      "isDownloadable": null
     }
   ],
   "pastReleases": [
@@ -19685,7 +19685,7 @@ Record releases MyChart is preparing or holding for the patient: EHI exports (ty
 </details>
 
 <details>
-<summary><code>mode: standard</code> (1037 chars)</summary>
+<summary><code>mode: standard</code> (1038 chars)</summary>
 
 - **pendingReleases**: (none)
 
@@ -19693,7 +19693,7 @@ Record releases MyChart is preparing or holding for the patient: EHI exports (ty
 
 | releaseId | documentId | packageName | title | description | type | status | statusName | requestDate | requester | recipient | expireDateAndTime | isEncrypted | password | isDownloadable |
 | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - |
-| REL-EHI-001 | DOC-EHI-001 | EHI Export.zip | (empty) | Complete export of all health information | EHI | 2 | Available | 01/14/2026 | Homer Simpson | (empty) | 02/13/2026 11:59 PM | true | KX7F2QJ9 | true |
+| REL-EHI-001 | DOC-EHI-001 | EHI Export.zip | (none) | Complete export of all health information | EHI | 2 | Available | 01/14/2026 | Homer Simpson | (empty) | 02/13/2026 11:59 PM | true | KX7F2QJ9 | (none) |
 
 ## pastReleases (1)
 
@@ -19706,7 +19706,7 @@ Record releases MyChart is preparing or holding for the patient: EHI exports (ty
 </details>
 
 <details>
-<summary><code>mode: concise</code> (574 chars)</summary>
+<summary><code>mode: concise</code> (576 chars)</summary>
 
 - **pendingReleases**: (none)
 
@@ -19714,7 +19714,7 @@ Record releases MyChart is preparing or holding for the patient: EHI exports (ty
 
 | releaseId | packageName | type | statusName | requestDate | expireDateAndTime | isDownloadable | isEncrypted |
 | - | - | - | - | - | - | - | - |
-| REL-EHI-001 | EHI Export.zip | EHI | Available | 01/14/2026 | 02/13/2026 11:59 PM | true | true |
+| REL-EHI-001 | EHI Export.zip | EHI | Available | 01/14/2026 | 02/13/2026 11:59 PM | (none) | true |
 
 ## pastReleases (1)
 
@@ -19725,7 +19725,7 @@ Record releases MyChart is preparing or holding for the patient: EHI exports (ty
 </details>
 
 <details>
-<summary><code>mode: json</code> (838 chars)</summary>
+<summary><code>mode: json</code> (840 chars)</summary>
 
 ```json
 {
@@ -19735,7 +19735,7 @@ Record releases MyChart is preparing or holding for the patient: EHI exports (ty
       "releaseId": "REL-EHI-001",
       "documentId": "DOC-EHI-001",
       "packageName": "EHI Export.zip",
-      "title": "",
+      "title": null,
       "description": "Complete export of all health information",
       "type": "EHI",
       "status": "2",
@@ -19746,7 +19746,7 @@ Record releases MyChart is preparing or holding for the patient: EHI exports (ty
       "expireDateAndTime": "02/13/2026 11:59 PM",
       "isEncrypted": true,
       "password": "KX7F2QJ9",
-      "isDownloadable": true
+      "isDownloadable": null
     }
   ],
   "pastReleases": [
