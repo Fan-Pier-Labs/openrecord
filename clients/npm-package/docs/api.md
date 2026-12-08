@@ -304,6 +304,9 @@ and count limits are checked before anything is sent.
 | `getEducationMaterials()` | `EducationMaterialsStandard` | `get_education_materials` |
 | `getLinkedMyChartAccounts()` | `LinkedAccountsStandard` | `get_linked_accounts` |
 | `getEhiExportTemplates()` | `EhiExportStandard` | `get_ehi_export` |
+| `requestEhiExport(params?)` | `EhiExportRequestResult` | `request_ehi_export` |
+| `getRequestedRecords()` | `RequestedRecordsStandard` | `get_requested_records` |
+| `downloadRequestedRecord(releaseId)` | `RequestedRecordFile` | `download_requested_record` |
 
 **Emergency contacts**
 
@@ -365,7 +368,7 @@ they return (the passkey, the TOTP secret) is up to you.
 | `deletePasskey(rawId)` | `boolean` |
 | `renamePasskey(rawId, newName)` | `boolean`. Renames one already registered — registration itself accepts no name, so this is how a name is set. `true` only means the request was accepted: MyChart reports success for a `rawId` the account does not have, and truncates past 50 characters |
 | `passkeyRawId(passkey)` | `string \| undefined`, the id `deletePasskey` wants from one `listPasskeys` entry, whichever casing the instance used |
-| `setupTotp(password)` | `{ secret: string \| null, error?, code? }`. A null secret always carries a [code](../../../docs/error-codes.md#credential-setup) — branch on that, never on `error` |
+| `setupTotp(password)` | `{ secret: string \| null, error?, code? }`. A null secret always carries a [code](../../../docs/error-codes.md#credential-setup) — branch on that, never on `error`. A dead session throws `MYCHART_SESSION_EXPIRED` instead of returning, so catch as well |
 | `disableTotp(password, totpSecret)` | `boolean` |
 | `MyChartClient.totpCode(secret)` | `Promise<string>`, the current 6-digit code |
 

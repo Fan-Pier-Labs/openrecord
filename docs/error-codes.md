@@ -106,7 +106,7 @@ had failed (issue #669). The codes they use:
 | Cause | Code |
 | --- | --- |
 | No antiforgery token for the session | `MYCHART_NO_VERIFICATION_TOKEN` |
-| The session expired and could not be renewed | `MYCHART_SESSION_EXPIRED` |
+| The session expired and could not be renewed (a throw from both, see below) | `MYCHART_SESSION_EXPIRED` |
 | An endpoint answered a non-200 (`status` and `path` are on the error) | `MYCHART_HTTP_ERROR` |
 | 200, but no WebAuthn creation options to sign | `MYCHART_PASSKEY_CHALLENGE_FAILED` |
 | A host behind its own login portal, where a credential would never be used | `MYCHART_CREDENTIAL_SETUP_UNSUPPORTED` |
@@ -118,6 +118,11 @@ had failed (issue #669). The codes they use:
 **Nothing here says the instance disables passkey registration.** No instance has been observed
 doing so, and no answer from `GenerateCreateRequest` says it — so the library reports what it
 actually saw (a status, or no challenge) and leaves the rest unclaimed.
+
+`MYCHART_SESSION_EXPIRED` is the one cause `setupTotp` does not return beside a null secret.
+`makeAuthenticatedRequest` throws for a session it cannot renew and neither flow catches it, so
+both surface it as a throw — including from the CSRF fetch that opens both flows, which is where a
+dead session is met first. A `setup_totp` caller therefore catches as well as checking `code`.
 
 A 500 from `GetTwoFactorInfo` is `MYCHART_HTTP_ERROR` for the same reason. This library read it as
 "the authenticator feature is switched off" from April 2026, on no recorded instance, and that
@@ -132,6 +137,15 @@ the message, where a consumer shows it and does not branch on it.
 | `MYCHART_NO_SUCH_DOCUMENT` | The lookup answered with a literal `null` | Never |
 | `MYCHART_DOCUMENT_NOT_RELEASED` | Listed, but MyChart serves no file for it | Not usefully |
 | `MYCHART_DOWNLOAD_FAILED` | The download answered with an empty body or a web page | Yes |
+
+### EHI export and record releases
+
+| Code | Means | Retry? |
+| --- | --- | --- |
+| `MYCHART_NO_SUCH_RELEASE` | The record holds no release under that `releaseId` | Never |
+| `MYCHART_RELEASE_NOT_READY` | Held, but no file yet — being prepared, expired, revoked or failed | Only while it is being prepared |
+| `MYCHART_EHI_EXPORT_UNAVAILABLE` | This instance offers no EHI export, or none under that template id | Never |
+| `MYCHART_EHI_EXPORT_EXISTS` | A request is already on file, so a second was not submitted | Never |
 
 ### Before login
 

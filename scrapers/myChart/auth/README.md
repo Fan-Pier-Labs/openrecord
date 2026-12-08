@@ -337,7 +337,9 @@ client log in with a passkey and skip 2FA entirely.
   `null` for all of them until #669, and `register_passkey` characterised that null as an
   instance that disables portal registration, which on the one instance where the message
   was seen was a failed `/Home/CSRFToken` (registration worked on the next attempt).
-  `setupTotp` carries the same codes on its result. **Nothing here claims an instance
+  `setupTotp` carries the same codes on its result — except `MYCHART_SESSION_EXPIRED`, which
+  `makeAuthenticatedRequest` throws for a session it cannot renew and neither flow catches, so
+  a caller checks the result *and* catches. **Nothing here claims an instance
   disables passkey registration**: no instance has been observed doing so, and no answer
   from `GenerateCreateRequest` says it. The per-cause table is in
   [`docs/error-codes.md`](../../../docs/error-codes.md#credential-setup).
