@@ -988,7 +988,9 @@ async function main() {
     (cliArgs.deletePasskey && 'delete_passkey') ||
     undefined;
   if (accountFlagCapabilityId) {
-    await runForAllSessions(getCapability(accountFlagCapabilityId)!);
+    // `--arg` still reaches the capability, so `--set-up-passkey --arg name=…`
+    // names the passkey exactly as `--action register_passkey` would.
+    await runForAllSessions(getCapability(accountFlagCapabilityId)!, { ...(cliArgs.capabilityArgs ?? {}) });
   }
 
   // Handle send-message action

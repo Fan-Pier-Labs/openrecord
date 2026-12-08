@@ -1,5 +1,59 @@
 # Changelog
 
+## Unreleased — a registered passkey is named, so the patient can find it
+
+`setupPasskey(req, name)` takes the name the patient sees in MyChart's own security settings, and
+every client registers as `OpenRecord` unless it passes its own (`register_passkey --arg name="…"`,
+`client.setupPasskey(name)`). Without it MyChart names the credential itself — "Passkey 2" — which
+a patient auditing their account cannot tell from the passkeys they added on a phone or a laptop,
+and so cannot confidently revoke.
+
+Registration itself accepts no name: `CreatePasskey` takes only the attestation and
+`indexForDefaultName` (9 live instances, both captured web builds). `RenamePasskey` is the only
+way to set one, so this is a second request after registration, and if it fails the passkey is
+still returned with MyChart's default name. Also `renamePasskey(rawId, newName)` and
+`PASSKEY_NAME_MAX_LENGTH`.
+
+Two things to know, both exercised against a real account rather than inferred: the server
+**truncates a name to 50 characters** silently, and it answers `{success:true}` to a `rawId` the
+account does not have — so `renamePasskey` returning `true` is not proof that anything was
+renamed. Read `listPasskeys` back if you need one.
+
+## Unreleased — credential setup says why it failed, in a code
+
+`setupPasskey` returned a bare `null` for a failed CSRF step, a non-200 from either endpoint and
+creation options with no challenge alike, and `register_passkey` characterised that null itself:
+*"Some instances disable passkey registration from the patient portal."* On the one instance where
+that message was seen it was untrue twice over — the CSRF step had failed, and the passkey
+registered on the next attempt.
+
+So `setupPasskey` now returns `PasskeyCredential` and **throws** a coded error instead:
+`MYCHART_NO_VERIFICATION_TOKEN` for the CSRF step, `MYCHART_HTTP_ERROR` (with `status` and `path`)
+for a non-200, `MYCHART_PASSKEY_CHALLENGE_FAILED` for a 200 with nothing to sign,
+`MYCHART_CREDENTIAL_SETUP_UNSUPPORTED` for a host behind its own login portal. `SetupTotpResult`
+gains `code`, set on every failure, including the new `MYCHART_TOTP_ALREADY_ENABLED`; its 403-is-a-
+dead-session guess is gone, and a 500 from the 2FA-settings read is now a retryable
+`MYCHART_HTTP_ERROR` rather than a permanent verdict that the host offers no authenticator setup.
+Nothing claims the instance disables registration — no instance has been observed doing so.
+[docs/error-codes.md](../../docs/error-codes.md#credential-setup).
+
+Callers that checked `setupPasskey()` for null should catch instead; `myChartErrorCode(err)` reads
+the cause.
+
+## Unreleased — `sharp` loads on the first image conversion, not at import
+
+Importing `mychart-cli` no longer loads `sharp`. It is a native module with per-platform prebuilt
+binaries, and the entry point re-exports every image exporter, so every consumer paid for the load
+— including the many that only read chart text. A `sharp` that can't load on the runtime platform,
+the usual container build/runtime mismatch, now fails on the imaging call instead of at import.
+
+`sharp` is also an `optionalDependency` now, so an install that can't build it no longer fails
+the whole install. The five `sharp`-backed encoders throw a `DetailedError` naming `npm install
+sharp` and the pure-JS alternative when it isn't there; decoding and `convertCloToJpgPureJs` /
+`convertBitmapToJpgPureJs` never needed it.
+
+No API change: every exporter was already `async`.
+
 ## Unreleased — `discoverProxyTargets` throws instead of returning `[]` when it cannot tell (breaking)
 
 `[]` used to mean two opposite things: *this account reaches no other chart*, and *discovery did
