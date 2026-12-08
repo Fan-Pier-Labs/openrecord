@@ -23,8 +23,33 @@ What is verified and what is not: that a fresh session starts on the account hol
 rather than promised. On the one live instance probed it has to be settled — its `/Home` names the
 records without saying which one is active. And `client.activePatient` is what the login read, not
 a live answer: `fromSerialized` never logged in and reports all nulls, and a silent re-login
-mid-session does not refresh it.
+mid-session does not refresh it. See
 [login modes](../../docs/login-modes.md#which-chart-the-session-landed-on).
+
+## Unreleased — an unsupported image viewer is distinguishable from a failed download
+
+`downloadImagingStudyDirect` speaks one vendor's protocol — **eUnity** — and MyChart hands imaging
+off to whichever viewer the organization bought. An organization on another one (NilRead, say) came
+back as the error `Failed to follow SAML chain to eUnity`, which a consumer cannot tell from a
+transient failure. The two want opposite handling: an unsupported viewer is permanent and the
+fallback is to hand the user the study's own short-lived viewer link, while a failure is worth
+retrying.
+
+`DirectDownloadResult` and `StudyImagePayload` now carry `unsupportedViewer` —
+`{ vendor, viewerOrigin, message }` — set only when the imaging handoff **completed** on a viewer
+that is not eUnity. A transient failure leaves it unset and reports in `errors`, as before. Also
+`detectImagingViewerVendor(url, body?)`, `describeImagingViewerVendor(vendor)`,
+`SUPPORTED_IMAGING_VIEWER_VENDOR` and the `ImagingViewerVendor` / `UnsupportedImagingViewer` types.
+`followSamlChain` returns a discriminated `ImagingViewerHandoff` rather than a session-or-null.
+
+The signal does not depend on recognising the vendor: `vendor` is `'nilread'` or `'unknown'`, a
+label for the message a user reads and never a claim about a protocol. **NilRead is not supported**
+and nothing here has ever talked to a NilRead server — what it would take is written up in
+[scrapers/myChart/eunity/README.md](../../scrapers/myChart/eunity/README.md#other-viewers).
+
+`viewerOrigin` is the origin alone, and the "could not extract study params" error no longer
+carries the full viewer URL: that URL is a single-use credential and can carry an accession number
+and an MRN, and these strings reach logs.
 
 ## Unreleased — `RawResponse` and `RawRequestRecord` are exported, and the envelope is a contract
 

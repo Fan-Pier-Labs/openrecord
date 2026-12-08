@@ -480,8 +480,9 @@ The sink is process-wide, like the logger.
 
 ## Imaging and CLO image conversion
 
-MyChart serves imaging through Epic's eUnity viewer as **CLO** files, a compressed pixel format.
-Downloading a study and turning it into pictures takes three steps:
+MyChart hands imaging off to whichever DICOM viewer the organization bought. **Only eUnity is
+supported** — it serves **CLO** files, a compressed pixel format. Downloading a study and
+turning it into pictures takes three steps:
 
 ```ts
 import { decodeImageId, convertCloToBitmap16, convertBitmap16ToPng } from 'mychart-cli';
@@ -506,6 +507,29 @@ if (study) {
 
 `runCapability('download_imaging_study', { image_id })` returns a `StudyImagePayload` with the raw
 `pixelData`/`wrapperData` per image, ready for the same conversion.
+
+### When the organization runs a different viewer
+
+`DirectDownloadResult` (and `StudyImagePayload`) carry `unsupportedViewer` when the imaging
+handoff completed on a viewer that is not eUnity — NilRead, say. It is **terminal**: the
+organization's choice of vendor will not change on a retry, so branch on it rather than
+retrying, and send the user to MyChart's own image viewer instead. A transient failure leaves
+the field unset and reports in `errors`.
+
+```ts
+if (result.unsupportedViewer) {
+  // .vendor is 'nilread' | 'unknown', .viewerOrigin is the image host, .message is user-safe
+  console.log(result.unsupportedViewer.message);
+} else if (result.images.length === 0) {
+  // worth another attempt
+}
+```
+
+`unsupportedViewer.viewerOrigin` is deliberately the origin only: a viewer URL is a single-use
+credential and can carry an accession number and an MRN. `detectImagingViewerVendor(url, body?)`
+and `describeImagingViewerVendor(vendor)` are exported for clients that want to name a vendor
+themselves. The full picture, including why NilRead is out of scope, is in
+[`scrapers/myChart/eunity/README.md`](../../../scrapers/myChart/eunity/README.md#other-viewers).
 
 Decoding:
 
