@@ -209,9 +209,17 @@ if (out.activePatient.isAccountHolder !== true) return refuseAndAskAPersonToChec
 people's records refuses on it exactly as on `false`. Without `confirmActivePatient` the values
 come free off the page the login already fetched, which answers wherever that page is `/Home`
 and yields all nulls where it isn't (the Terms & Conditions wall, an instance whose post-2FA
-landing page is not Home). With it, two parallel requests read `/ProxySwitch` and `/Home` —
-and `/ProxySwitch` is the surface captured from live instances. Field-by-field detail:
+landing page is not Home). With it, `GET /ProxySwitch` — the surface captured from live
+instances — settles `isAccountHolder`, plus `/Home` as a second request only when the login
+page carried no print header. Field-by-field detail:
 [`scrapers/myChart/auth/README.md`](../scrapers/myChart/auth/README.md).
+
+**Measured on one real instance** (a US health system, passkey login, a single-record
+account — N = 1, and no evidence about a proxy-capable account): `DoLogin`
+answers 302 and the chain ends on the full `/Home` body, so the free read returned name, DOB
+and MRN. `isAccountHolder` was still `null` there, because that instance advertises its
+records only through the React personalization payload, which carries no selection flag — so
+`confirmActivePatient` is what an unattended pull on that instance actually needs.
 
 **A fresh session is not guaranteed to start on the account holder.** It is what fake-mychart
 models, and `scrapers/myChart/core/sessionRenewal.ts` assumes it when it re-arms a proxy

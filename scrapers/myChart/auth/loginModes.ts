@@ -33,7 +33,7 @@
  * already fetched. A caller whose rule is "only ever read the account
  * holder's own chart" checks `isAccountHolder === true` and refuses on
  * `false` *and* on `null` — null being "the portal didn't say", which
- * `confirmActivePatient` clears up with two parallel requests.
+ * `confirmActivePatient` clears up with one more request.
  */
 
 import type { MyChartRequest } from '../core/myChartRequest';
@@ -85,20 +85,21 @@ export type StoredLoginParams = {
    */
   acceptTerms?: boolean | undefined;
   /**
-   * True spends two parallel requests after a successful login — `/ProxySwitch`
-   * and `/Home` — to settle `activePatient` from the surface that has been
-   * captured from live instances, instead of accepting what the login page
-   * gave away for free.
+   * True reads `GET /ProxySwitch` after a successful login — one request, and
+   * `/Home` as a second only when the login page carried no print header — to
+   * settle `activePatient` from the JSON surface captured from live instances,
+   * instead of accepting what the login page gave away for free.
    *
    * Off by default, so the ordinary login stays exactly as many round trips as
    * it was. Worth turning on for an unattended pull that must refuse to store
-   * records unless it knows whose they are: the free read reports
-   * `isAccountHolder: null` whenever a login ends somewhere other than `/Home`
-   * or an instance writes its patient selector in markup we don't recognise.
+   * records unless it knows whose they are: **the one instance probed needs
+   * it.** Its `/Home` advertises the records only through the React
+   * personalization payload, which carries no selection flag, so the free read
+   * there returns the patient's name, DOB and MRN but `isAccountHolder: null`.
    *
    * It never fails a login — a confirmation that errors leaves the free values
    * in place and logs. And `wireSilentReauthentication` re-reads these params
-   * at renewal time, so a client that sets this pays the two requests on every
+   * at renewal time, so a client that sets this pays the request on every
    * silent re-login too.
    */
   confirmActivePatient?: boolean | undefined;
@@ -115,8 +116,8 @@ export type MachineLoginOutcome =
       /**
        * Which chart this session is on. Always present, every field nullable —
        * see {@link ActivePatient} for what each null means and
-       * {@link StoredLoginParams.confirmActivePatient} for spending two
-       * requests to remove them.
+       * {@link StoredLoginParams.confirmActivePatient} for spending a request
+       * to remove them.
        */
       activePatient: ActivePatient;
       termsPresented?: boolean | undefined;
@@ -191,22 +192,40 @@ export async function humanLogin(params: StoredLoginParams): Promise<HumanLoginO
 }
 
 /**
- * Settle `activePatient` against `/ProxySwitch` and `/Home` when the caller
- * asked for it. `autoRenew: false` because a login does not re-enter itself:
- * a session this new cannot legitimately be expired, and the client has not
- * wired its renewal hook yet.
+ * Settle `activePatient` against `/ProxySwitch` when the caller asked for it.
+ *
+ * Only the record list is actually missing: a login that landed on `/Home`
+ * already read that page's print header, and it is the same header
+ * `getMyChartProfile` would fetch — so re-reading it would be a duplicate
+ * request. `/Home` is fetched only for a login that ended elsewhere (the Terms
+ * & Conditions wall, an instance whose post-2FA landing page is not Home).
+ *
+ * `autoRenew: false` because a login does not re-enter itself: a session this
+ * new cannot legitimately be expired, and the client has not wired its renewal
+ * hook yet.
  */
 async function withConfirmedActivePatient<T extends { activePatient: ActivePatient }>(
   outcome: T & { mychartRequest: MyChartRequest },
   params: StoredLoginParams,
 ): Promise<T> {
   if (!params.confirmActivePatient) return outcome;
+  const free = outcome.activePatient;
   try {
     const [targets, profile] = await Promise.all([
       discoverProxyTargets(outcome.mychartRequest, { autoRenew: false }),
-      getMyChartProfile(outcome.mychartRequest, { autoRenew: false }),
+      free.name === null ? getMyChartProfile(outcome.mychartRequest, { autoRenew: false }) : null,
     ]);
-    return { ...outcome, activePatient: activePatientFrom(targets, profile, 'confirmed') };
+    const confirmed = activePatientFrom(targets, profile, 'confirmed');
+    return {
+      ...outcome,
+      activePatient: {
+        ...confirmed,
+        // Null whenever the header was not re-fetched, because we already had it.
+        name: confirmed.name ?? free.name,
+        dob: confirmed.dob ?? free.dob,
+        mrn: confirmed.mrn ?? free.mrn,
+      },
+    };
   } catch (error) {
     // Never fail a good login over this. The free read stands, nulls and all.
     logger.warn(`Could not confirm which patient ${outcome.mychartRequest.hostname} signed in as: ${(error as Error).message}`);

@@ -20,6 +20,15 @@ const HOME_PAGE = '<html><body>MD_HOME_INDEX</body></html>';
 const LOGIN_FAILED_PAGE = '<html><body>Login failed</body></html>';
 const NEED_2FA_PAGE = `<html><body>secondaryvalidationcontroller${TOKEN_INPUT}</body></html>`;
 
+/**
+ * A `/Home` page with the print header a real instance serves, so the login's
+ * own free read of the landing page has something to find — which the fake
+ * server used by the integration suite deliberately does not model.
+ */
+const HOME_PAGE_WITH_HEADER = '<html><body class="MD_HOME_INDEX">'
+  + '<div class="printheader">Name: Homer Jay Simpson | DOB: 05/12/1956 | MRN: 742 | PCP: Dr. Julius Hibbert, MD</div>'
+  + '</body></html>';
+
 type FakeServer = {
   /** How the server answers a passkey DoLogin. `throw` is a network failure. */
   passkeyLogin?: 'success' | 'invalid' | 'throw';
@@ -27,6 +36,10 @@ type FakeServer = {
   passwordLogin?: 'success' | 'need_2fa' | 'invalid';
   /** Whether SecondaryValidation/Validate accepts the submitted code. */
   totpAccepted?: boolean;
+  /** Serve a `/Home` carrying the print header, as a real instance does. */
+  loginPageCarriesHeader?: boolean;
+  /** The one-entry `ProxySubjectList` a single-record account answers with. */
+  proxySwitch?: boolean;
 };
 
 function fakeMyChart(server: FakeServer) {
@@ -60,11 +73,20 @@ function fakeMyChart(server: FakeServer) {
       const isPasskey = decodeURIComponent(body).includes('PasskeyLogin');
       if (isPasskey) {
         if (server.passkeyLogin === 'throw') throw new Error('network down');
-        return new Response(server.passkeyLogin === 'success' ? HOME_PAGE : LOGIN_FAILED_PAGE, { status: 200 });
+        const success = server.loginPageCarriesHeader ? HOME_PAGE_WITH_HEADER : HOME_PAGE;
+        return new Response(server.passkeyLogin === 'success' ? success : LOGIN_FAILED_PAGE, { status: 200 });
       }
       if (server.passwordLogin === 'need_2fa') return new Response(NEED_2FA_PAGE, { status: 200 });
       if (server.passwordLogin === 'invalid') return new Response(LOGIN_FAILED_PAGE, { status: 200 });
-      return new Response(HOME_PAGE, { status: 200 });
+      return new Response(server.loginPageCarriesHeader ? HOME_PAGE_WITH_HEADER : HOME_PAGE, { status: 200 });
+    }
+    if (url.includes('/ProxySwitch')) {
+      if (!server.proxySwitch) return new Response('', { status: 404 });
+      return Response.json({
+        ProxySubjectList: [
+          { Id: 'WP-SELF-1', DisplayName: 'Homer Simpson', IsSelf: true, IsSelected: true, LinkUrl: 'inside.asp' },
+        ],
+      });
     }
     if (url.includes('/SecondaryValidation/GetSMSConsentStrings')) {
       return new Response('{}', { status: 200 });
@@ -302,5 +324,76 @@ describe('wireSilentReauthentication', () => {
     expect(await request.reauthenticate!()).toBe(false);
     stored = { username: 'homer', password: 'donuts123' };
     expect(await request.reauthenticate!()).toBe(true);
+  });
+});
+
+/**
+ * `confirmActivePatient` exists because a login page can name the patient
+ * without saying whether that patient is the account holder — measured on a
+ * real instance, whose `/Home` advertises its records through a payload with
+ * no selection flag. What it must not do is re-fetch what the login already
+ * read: the print header on the landing page IS the `/Home` header
+ * `getMyChartProfile` would go and ask for.
+ */
+describe('confirmActivePatient', () => {
+  it('reads /ProxySwitch and does not re-fetch a /Home the login already read', async () => {
+    const { calls } = fakeMyChart({ passwordLogin: 'success', loginPageCarriesHeader: true, proxySwitch: true });
+
+    const outcome = await machineLogin({
+      hostname: HOST,
+      username: 'homer',
+      password: 'donuts123',
+      confirmActivePatient: true,
+    });
+
+    expect(outcome.state).toBe('logged_in');
+    if (outcome.state !== 'logged_in') return;
+    expect(outcome.activePatient).toEqual({
+      isAccountHolder: true,
+      recordId: 'WP-SELF-1',
+      name: 'Homer Jay Simpson',
+      dob: '05/12/1956',
+      mrn: '742',
+      source: 'confirmed',
+    });
+
+    expect(calls.filter((url) => url.includes('/ProxySwitch'))).toHaveLength(1);
+    expect(calls.filter((url) => /\/Home(\?|$)/.test(url))).toHaveLength(0);
+  });
+
+  it('does fetch /Home when the login page carried no header', async () => {
+    const { calls } = fakeMyChart({ passwordLogin: 'success', proxySwitch: true });
+
+    const outcome = await machineLogin({
+      hostname: HOST,
+      username: 'homer',
+      password: 'donuts123',
+      confirmActivePatient: true,
+    });
+
+    expect(outcome.state).toBe('logged_in');
+    if (outcome.state !== 'logged_in') return;
+    // The scripted /Home has no print header either, so the identity stays
+    // null — what is asserted here is that it was asked for.
+    expect(outcome.activePatient.isAccountHolder).toBe(true);
+    expect(calls.filter((url) => /\/Home(\?|$)/.test(url)).length).toBeGreaterThan(0);
+  });
+
+  it('keeps the free identity when discovery finds no records at all', async () => {
+    // /ProxySwitch 404s and the HTML fallback finds nothing, so the confirmation
+    // has no opinion to offer — it must not wipe what the login page gave us.
+    fakeMyChart({ passwordLogin: 'success', loginPageCarriesHeader: true });
+
+    const outcome = await machineLogin({
+      hostname: HOST,
+      username: 'homer',
+      password: 'donuts123',
+      confirmActivePatient: true,
+    });
+
+    expect(outcome.state).toBe('logged_in');
+    if (outcome.state !== 'logged_in') return;
+    expect(outcome.activePatient.name).toBe('Homer Jay Simpson');
+    expect(outcome.activePatient.isAccountHolder).toBeNull();
   });
 });

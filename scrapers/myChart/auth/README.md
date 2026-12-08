@@ -303,7 +303,7 @@ exactly as it refuses on `false`.
 | `source` | Cost | Where it comes from |
 | --- | --- | --- |
 | `login-page` | nothing | The page the login already fetched. When that page is `/Home` it carries the print header (`activePatient.ts` reads it with the profile scraper's own `parseProfileHtml`) and the patient selector (`../proxy/homeProxyHtml.ts`). A login that ended elsewhere — the Terms & Conditions wall, an instance whose post-2FA landing page is not Home — yields all nulls. |
-| `confirmed` | two parallel requests | `confirmActivePatient: true` reads `GET /ProxySwitch` and `GET /Home` after the login. `/ProxySwitch` is the one patient-list surface captured from live instances, and a single-record account answers it with a one-entry list flagged `IsSelf` — so this settles `isAccountHolder` where the free read could not. A confirmation that fails never fails the login: the free values stand and it logs. |
+| `confirmed` | one request, two if the login page had no print header | `confirmActivePatient: true` reads `GET /ProxySwitch`, the one patient-list surface captured from live instances; a single-record account answers it with a one-entry list flagged `IsSelf`, so this settles `isAccountHolder` where the free read could not. `/Home` is read as a second request only when the login did not already hand over the header. A confirmation that fails never fails the login: the free values stand and it logs. |
 
 `wireSilentReauthentication` re-reads `StoredLoginParams` at renewal time, so a client that sets
 `confirmActivePatient` pays those two requests on every silent re-login too.
@@ -313,3 +313,19 @@ fake-mychart models and what [`../core/sessionRenewal.ts`](../core/sessionRenewa
 when it re-arms a proxy context after a re-login, but it has never been confirmed against a
 live proxy-capable instance. That is why the identity is returned rather than documented as a
 promise.
+
+### What one real instance actually served
+
+Probed on one real Epic instance with a passkey (no 2FA code sent), on an account with a
+single record. The host is not named here — it would say whose chart was read. **N = 1
+instance**, and nothing below is evidence about a proxy-capable account.
+
+- **`DoLogin` really does end on the full `/Home` body.** `POST …/Login/DoLogin` answers 302
+  and the chain lands on a 113KB `/Home` — `md_home_index`, print header and all. So the free
+  read returned `name`, `dob` and `mrn`. This was inference before; it is now measured.
+- **`isAccountHolder` still came back `null`** — see [`../proxy/homeProxyHtml.ts`](../proxy/homeProxyHtml.ts)
+  for what that page carries instead of the guessed anchors. This instance is the concrete
+  reason `confirmActivePatient` exists rather than a hypothetical one.
+- **`/ProxySwitch` answered a single-record account with a one-entry list**, `IsSelf` and
+  `IsSelected` both true, and a 90-character opaque id — confirming on a third instance what
+  `fake-mychart` already models.

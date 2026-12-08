@@ -10,10 +10,12 @@
  * marks which record is active and whether that record is the account
  * holder's own.
  *
- * A login lands on `/Home`, so a login can answer the question for free. That
- * is the whole point of this module: a caller whose rule is "only ever read
- * the account holder's own chart" should not have to spend a request after
- * every sign-in to find out whether it may proceed.
+ * A login lands on `/Home` — verified on one real instance, where `DoLogin`
+ * answers 302 and the chain ends on the 113KB home page, print header and all
+ * — so a login can answer the question for free. That is the whole point of
+ * this module: a caller whose rule is "only ever read the account holder's own
+ * chart" should not have to spend a request after every sign-in to find out
+ * whether it may proceed.
  */
 
 import { parseProfileHtml, type ProfileData } from '../chart/profile/profileHtml';
@@ -23,14 +25,16 @@ export type ActivePatient = {
   /**
    * Whether the chart this session is on is the account holder's own.
    *
-   * **`null` is the honest "the portal did not say"**, and it is not rare: a
-   * login that ended somewhere other than `/Home` (the Terms & Conditions
-   * wall, some instances' post-2FA landing page) has nothing to read, and the
-   * selector markup is unverified, so an instance that writes it differently
-   * reads as no opinion rather than as "no proxy access". A caller that must
-   * not write one person's records against another treats `null` like `false`
-   * and settles it with `verifyActiveProxyTarget`, or asks for
-   * `confirmActivePatient` on the login.
+   * **`null` is the honest "the portal did not say"**, and it is the answer on
+   * the one instance probed: its `/Home` advertises the records only through
+   * the React personalization payload, which carries no selection flag at all,
+   * so `name`/`dob`/`mrn` come back populated and this does not. A login that
+   * ended somewhere other than `/Home` (the Terms & Conditions wall, some
+   * instances' post-2FA landing page) has nothing to read either.
+   *
+   * A caller that must not write one person's records against another treats
+   * `null` like `false` and settles it with `verifyActiveProxyTarget`, or asks
+   * for `confirmActivePatient` on the login.
    */
   isAccountHolder: boolean | null;
   /**
