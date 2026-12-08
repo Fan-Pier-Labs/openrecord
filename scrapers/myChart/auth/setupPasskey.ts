@@ -10,11 +10,30 @@ import {
 } from './softwareAuthenticator';
 import { logger } from '../../../shared/logger';
 import { supportsPasskeyAndTotp, passkeyAndTotpUnsupported } from './customPortals';
+import { CredentialSetupError } from './credentialSetupError';
 
 // Deliberately status-only: the headers carry Set-Cookie and the bodies of
 // these endpoints carry WebAuthn challenges, so neither is safe to log.
 function logUnexpectedResponse(label: string, resp: Response) {
   logger.debug(`  ${label} unexpected status: ${resp.status}`);
+}
+
+/** What MyChart answered with, and nothing of what it said — these bodies carry WebAuthn challenges. */
+function unexpectedStatus(label: string, path: string, resp: Response): CredentialSetupError {
+  logUnexpectedResponse(label, resp);
+  return new CredentialSetupError(
+    'MYCHART_HTTP_ERROR',
+    `MyChart answered ${label} with HTTP ${resp.status}, so no passkey was registered.`,
+    { path, status: resp.status },
+  );
+}
+
+function noChallenge(because: string): CredentialSetupError {
+  return new CredentialSetupError(
+    'MYCHART_PASSKEY_CHALLENGE_FAILED',
+    `MyChart answered the request to begin passkey registration with HTTP 200, but ${because}, ` +
+      'so there was nothing to sign. Nothing was registered.',
+  );
 }
 
 function passkeyApiHeaders(csrfToken: string, origin: string): Record<string, string> {
@@ -59,19 +78,29 @@ export const PASSKEY_NAME_MAX_LENGTH = 50;
  * A rename that fails is logged and otherwise ignored: the passkey is already
  * registered and works, it just keeps MyChart's default name.
  *
- * Returns the PasskeyCredential for local storage, or null if setup fails.
+ * Returns the PasskeyCredential for local storage. Every failure throws a
+ * {@link CredentialSetupError} whose `code` is the cause. It used to return a
+ * bare null for all of them and leave the caller to characterise it, which is
+ * how a failed CSRF step came to be reported as an instance that disables
+ * portal passkey registration.
  */
 export async function setupPasskey(
   mychartRequest: MyChartRequest,
   name?: string,
-): Promise<PasskeyCredential | null> {
+): Promise<PasskeyCredential> {
   if (!supportsPasskeyAndTotp(mychartRequest.hostname)) throw passkeyAndTotpUnsupported();
 
-  // Get CSRF token for API requests
+  // Get CSRF token for API requests. This is a session failure, not an
+  // instance one, and it is the only failure of this flow seen in the field
+  // (twice on one instance, where registration then worked on the next try).
   const csrfToken = await fetchSessionCsrfToken(mychartRequest);
   if (!csrfToken) {
     logger.debug('  Could not get CSRF token.');
-    return null;
+    throw new CredentialSetupError(
+      'MYCHART_NO_VERIFICATION_TOKEN',
+      'MyChart served no antiforgery token for this session, so passkey registration could not start. ' +
+        'The session may have expired or be held behind Terms & Conditions. Sign in again and retry.',
+    );
   }
 
   const origin = `${mychartRequest.protocol}://${mychartRequest.hostname}`;
@@ -86,20 +115,23 @@ export async function setupPasskey(
     body: '{}',
   });
   if (createReqResp.status !== 200) {
-    logUnexpectedResponse('GenerateCreateRequest', createReqResp);
-    return null;
+    throw unexpectedStatus('GenerateCreateRequest', '/api/passkey-management/GenerateCreateRequest', createReqResp);
   }
   const createReqResult = await createReqResp.json();
 
+  // No usable challenge, however that arrives, is one cause to a caller:
+  // MyChart would not issue one. Whether this instance has portal registration
+  // turned off is not something the answer says, and no instance has been
+  // observed with it off — so neither branch below claims it.
   if (!createReqResult.success && !createReqResult.Success) {
     logger.debug('  GenerateCreateRequest failed. Keys:', Object.keys(createReqResult).join(', '));
-    return null;
+    throw noChallenge('it reported failure');
   }
 
   const creationOptions: MyChartCreationOptions = createReqResult.data || createReqResult.Data;
   if (!creationOptions?.challenge) {
     logger.debug('  Invalid creation options — no challenge in the response.');
-    return null;
+    throw noChallenge('its creation options carried no challenge');
   }
 
   logger.debug('  Got creation options. RP:', creationOptions.rp.name,
@@ -122,8 +154,7 @@ export async function setupPasskey(
     body: JSON.stringify(registrationResult.serverResponse),
   });
   if (createPasskeyResp.status !== 200) {
-    logUnexpectedResponse('CreatePasskey', createPasskeyResp);
-    return null;
+    throw unexpectedStatus('CreatePasskey', '/api/passkey-management/CreatePasskey', createPasskeyResp);
   }
 
   const createPasskeyResult = await createPasskeyResp.json();
