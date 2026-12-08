@@ -621,7 +621,7 @@ describe('the EHI export request', () => {
     const polled = run(session, 'get_requested_records');
     expect(polled.pendingReleases).toHaveLength(1);
     expect(polled.currentReleases).toEqual([]);
-    expect(polled.pendingReleases[0].statusName).toBe('Submitted');
+    expect(polled.pendingReleases[0].statusName).toBe('InProgress');
     expect(polled.pendingReleases[0].isDownloadable).toBe(false);
     expect(polled.pendingReleases[0].description).toBe('everything you hold');
   });

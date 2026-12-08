@@ -67,11 +67,13 @@ describe('EHI export: request, poll and download', () => {
     const pending = (await getRequestedRecords(session)).pendingReleases
     expect(pending.length).toBe(before.length + 1)
     const filed = pending.at(-1)!
-    expect(filed).toMatchObject({ type: 'EHI', status: '1', statusName: 'Submitted', isDownloadable: false })
+    // Status 8 and a null isDownloadable are what three real instances filed;
+    // nothing observed has ever sat in Submitted.
+    expect(filed).toMatchObject({ type: 'EHI', status: '8', statusName: 'InProgress', isDownloadable: null })
     expect(filed.releaseId).toBeTruthy()
 
     // Still being prepared: the download refuses and says what to wait for.
-    await expect(downloadRequestedRecord(session, filed.releaseId!)).rejects.toThrow(/is Submitted/)
+    await expect(downloadRequestedRecord(session, filed.releaseId!)).rejects.toThrow(/is InProgress/)
   }, 30_000)
 
   it('refuses a template id the instance does not offer, and files nothing', async () => {

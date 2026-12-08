@@ -16,10 +16,8 @@ export const ehiExportPost: ExactRoutes = {
 /**
  * `CreateROIRelease` — the submit behind both the ROI form and the EHI export.
  *
- * **Nobody has watched this endpoint answer.** No capture holds a response,
- * and the only real verification is submitting an export against a live chart,
- * which is not something to do speculatively. So this models exactly what the
- * shipped client establishes and nothing more:
+ * **Observed on three real instances**, each answering a bare `true` and then
+ * filing the release below. What this models:
  *
  *  - the body it sends — `{ templateID, patientComment, isEhie, isNoBuildEhie }`
  *    for an EHI export, verified on 171 instances. A body missing any of them
@@ -27,13 +25,18 @@ export const ehiExportPost: ExactRoutes = {
  *    is that this fake used to answer `{ success: true }` to any body at all,
  *    so a scraper sending something real MyChart ignores passed its tests.
  *  - the answer's *truthiness*, which is all the client reads from it
- *    (`oe(e, …) => e ? navigate() : showError()`). A bare `true` asserts that
- *    and no field we have never seen.
+ *    (`oe(e, …) => e ? navigate() : showError()`). A bare `true` is what all
+ *    three answered, and no field we have never seen.
+ *  - the release it files, field for field as all three filed it: **status `8`
+ *    (InProgress), not `1` (Submitted)** — nothing observed has ever sat in
+ *    Submitted, so a scraper must not wait for it; `packageName` already
+ *    "Requested Record.zip" before any file exists; and `title`,
+ *    `expireDateAndTime` and `isDownloadable` as literal **`null`**, not `''`
+ *    or `false`. That last one is why `isAvailable` tests `=== true`.
  *
- * A submitted request lands in `pendingReleases`, which is the receipt the
- * scraper tells callers to check. Epic's own one-at-a-time gate is NOT
- * modelled: `existingEHIE` is what hides the form in the web UI, and what the
- * API does with a second submit has never been observed.
+ * Epic's own one-at-a-time gate is NOT modelled: `existingEHIE` is what hides
+ * the form in the web UI, and what the API does with a second submit has still
+ * never been observed.
  */
 async function createRoiRelease({ request, ds }: HandlerContext) {
   const body = await readJsonBody(request);
@@ -53,18 +56,21 @@ async function createRoiRelease({ request, ds }: HandlerContext) {
   pendingReleases(request).push({
     releaseId,
     documentId: '',
-    packageName: '',
-    title: '',
+    // Set at request time on all three, before any file exists.
+    packageName: 'Requested Record.zip',
+    title: null,
     description: template?.description ?? '',
     type: 'EHI',
-    status: '1',
-    requestDate: new Date().toLocaleDateString('en-US'),
+    // Real Epic files it as InProgress, never Submitted.
+    status: '8',
+    // Zero-padded on all three: `12/08/2026`, not `12/8/2026`.
+    requestDate: new Date().toLocaleDateString('en-US', { year: 'numeric', month: '2-digit', day: '2-digit' }),
     requester: '',
     recipient: '',
-    expireDateAndTime: '',
+    expireDateAndTime: null,
     isEncrypted: false,
     password: '',
-    isDownloadable: false,
+    isDownloadable: null,
   });
   return json(true);
 }

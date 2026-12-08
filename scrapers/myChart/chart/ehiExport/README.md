@@ -54,14 +54,21 @@ form's behaviour rather than inventing its own:
 
 ### Where this stops, and why
 
-**Nobody has watched this endpoint answer.** The endpoint and its body are
-verified — 171 instances serve a client that posts exactly those four fields
-(the method and the sample are in
-[`requestedRecords/README.md`](../requestedRecords/README.md#where-this-contract-comes-from)) —
-but no capture holds a *response*, and the only real verification is submitting
-an export against a live chart and watching the package arrive. That is not
-something to do speculatively: it asks staff at a hospital for work, it cannot
-be withdrawn from here, and most instances allow one at a time.
+**Three real submissions, no completed export.** The endpoint and its body were
+verified first across 171 instances' shipped clients (the method and the sample
+are in
+[`requestedRecords/README.md`](../requestedRecords/README.md#where-this-contract-comes-from)),
+and the request has since been submitted on three real accounts. All three
+answered **a bare `true`** — exactly the truthiness the client reads and nothing
+structured — and all three then filed a release that
+[`requestedRecords/README.md`](../requestedRecords/README.md#a-real-record-on-three-instances)
+sets out field by field.
+
+So `accepted` is observed. **What the package looks like is not**: none had
+finished building, so no export has been downloaded, and how long one takes is
+still unmeasured — the "hours to days" in this code's own wording is the common
+guidance, not something timed here. Submitting is also not reversible from here
+and most instances allow one at a time, so it stays a deliberate act.
 
 **And not every organization will take one.** Signed in on five real instances,
 `GetEHIETemplates` answered three with templates, refused one with a 403 while

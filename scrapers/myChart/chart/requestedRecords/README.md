@@ -53,10 +53,24 @@ accounts, and answered 200 on all five** with exactly the envelope above:
 `hideDownloadWarning`, and no other key. So the envelope is observed, not
 inferred.
 
-**The records themselves are still unobserved.** All five accounts had never
-requested a release, so every list came back empty: the per-record fields below
-are still the client's names only, which is why each one is optional and read
-through `rec<T>()`. The download has therefore never run against a real package.
+### A real record, on three instances
+
+An EHI export was then requested on the three instances that offer one, and all
+three filed a release. What they answered, identically, is worth stating because
+the fixtures had guessed four of these wrong:
+
+| Field | What real Epic filed |
+| --- | --- |
+| `status` / `statusName` | **`8` / `InProgress`** — not `1` / `Submitted`. Nothing observed has ever sat in Submitted, so do not poll for it |
+| `packageName` | **`Requested Record.zip` already set**, hours before any file exists — so it is not a signal that one does |
+| `title`, `expireDateAndTime`, `isDownloadable` | literal **`null`**, not `''` or `false`. This is why `isAvailable` tests `=== true` and every field here is optional |
+| `requestDate` | zero-padded `MM/DD/YYYY` |
+| `releaseId` | an opaque token, already escaped by Epic in its own scheme (`-2F`, `-3D`, `-24` for `/`, `=`, `$`). Pass it through untouched — `encodeURIComponent` leaves it alone, which is why the download URL is built with it |
+| `documentId`, `requester`, `recipient`, `description`, `password` | empty strings |
+
+`isEncrypted` was `false` on all three, so **an encrypted package and its
+`password` are still unobserved**, as is a release in `currentReleases`, a
+`VDT` type, and the download itself. Those remain the client's field names only.
 
 The request side is where organizations differ, and the sample is small but
 unanimous in being uneven — of the same five instances, `GetEHIETemplates`

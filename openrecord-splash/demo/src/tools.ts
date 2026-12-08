@@ -1041,7 +1041,7 @@ const HANDLERS: Record<string, Handler> = {
   // thing has, rather than handing over a package the moment it is asked for.
   request_ehi_export: (s, args) => {
     const patient = activePatient(s);
-    if (patient.requestedRecords.some((r) => r.statusName === 'Submitted')) {
+    if (patient.requestedRecords.some((r) => r.type === 'EHI' && !r.isDownloadable)) {
       return fail('An EHI export request is already pending on this record. Most health systems allow one at a time — check get_requested_records.');
     }
     const comment = str(args, 'comment');
@@ -1049,7 +1049,8 @@ const HANDLERS: Record<string, Handler> = {
       releaseId: `rel-${String(patient.requestedRecords.length + 1).padStart(3, '0')}`,
       packageName: '',
       type: 'EHI',
-      statusName: 'Submitted',
+      // Real Epic files an export as InProgress, never Submitted.
+      statusName: 'InProgress',
       requestDate: today(),
       isDownloadable: false,
       description: comment || 'Complete export of all health information',
