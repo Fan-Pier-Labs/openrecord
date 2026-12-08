@@ -117,6 +117,16 @@ describe('capability registry against fake-mychart', () => {
       },
     },
     {
+      id: 'download_requested_record',
+      args: async (s) => {
+        const { currentReleases } = (await executeCapability(s, 'get_requested_records')) as {
+          currentReleases: Array<{ releaseId: string }>
+        }
+        expect(currentReleases.length).toBeGreaterThan(0)
+        return { release_id: currentReleases[0]!.releaseId }
+      },
+    },
+    {
       id: 'get_letter_details',
       args: async (s) => {
         const { letters } = (await executeCapability(s, 'get_letters')) as {
@@ -660,6 +670,10 @@ describe('capability registry against fake-mychart', () => {
       'update_emergency_contact',
       'remove_emergency_contact',
       'request_refill',
+      // Submitting an EHI export files a release that the reads above would
+      // then see, so it is exercised end to end in its own suite instead:
+      // scrapers/myChart/chart/requestedRecords/__tests__/ehiExportFlow.integration.test.ts
+      'request_ehi_export',
       'list_proxy_targets',
       'switch_proxy_target',
       'register_passkey',

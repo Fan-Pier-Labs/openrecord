@@ -206,6 +206,10 @@ async function loginAccountAsHuman(account: AccountIdentity): Promise<MyChartReq
     }
     case 'invalid_login':
       throw new Error(`MyChart rejected the saved password for ${id}. Ask the user for the current one and run setup_account.`);
+    // Unreachable here — this server never passes `acceptTerms: false` — but
+    // the state exists, so say something true rather than fall through.
+    case 'terms_not_accepted':
+      throw new Error(`${id} is behind new MyChart Terms & Conditions that nobody has accepted. Sign in to MyChart in a browser, read them, and accept them there.`);
     case 'failed':
       throw new Error(`Login failed for ${id}: ${outcome.reason}. Run setup_account to update credentials.`);
   }
@@ -225,6 +229,9 @@ async function loginAccountAsMachine(account: AccountIdentity): Promise<MyChartR
       await persistSession(hostname, account.username, outcome.mychartRequest);
       return outcome.mychartRequest;
     case 'needs_human':
+      throw new NeedsHumanSignInError(id);
+    // Unreachable (see above), and a person signing in is the fix either way.
+    case 'terms_not_accepted':
       throw new NeedsHumanSignInError(id);
     case 'failed':
       throw new Error(`Login failed for ${id}: ${outcome.reason}.`);

@@ -28,10 +28,13 @@
 
 import type { MyChartRequest } from '../core/myChartRequest';
 import { getRequestVerificationTokenFromBody } from '../core/util';
+import type { MyChartErrorCode } from '../../../shared/errorCodes';
 
 const TOKEN_HEADER = '__RequestVerificationToken';
 
 export class PreloginEndpointError extends Error {
+  readonly code: MyChartErrorCode = 'MYCHART_PRELOGIN_ENDPOINT_FAILED';
+
   constructor(
     message: string,
     readonly path: string,

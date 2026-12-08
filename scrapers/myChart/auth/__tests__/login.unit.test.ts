@@ -3,18 +3,10 @@
 import { describe, it, expect, mock } from 'bun:test'
 import { areCookiesValid, parse2faDeliveryMethods, parseFirstPathPartFromLocation, parseFirstPathPartFromHtml, parseMetaRefreshTarget, parseFirstPathPartFromInput, extractMountsFromLinks, parseScriptRedirectTarget, determineFirstPathPart, parseLoginPageFields, usernameFieldFromControllerJs, detectUsernameField, probeFirstPathPartByTryingCommonLoginPaths, landsOnMyChartRoute } from '../login'
 import { MyChartRequest } from '../../core/myChartRequest'
+import { landedOnTermsAndConditions } from '../termsAndConditions'
 
-/**
- * The T&C detection condition used in login.ts (post-login and post-2FA):
- *   urlLower.includes('termsconditions') || (bodyLower.includes('terms and conditions') && !urlLower.includes('/home'))
- *
- * We test the condition logic directly here since it's not extracted into a function.
- */
-function shouldDetectTermsAndConditions(url: string, body: string): boolean {
-  const urlLower = url.toLowerCase()
-  const bodyLower = body.toLowerCase()
-  return urlLower.includes('termsconditions') || (bodyLower.includes('terms and conditions') && !urlLower.includes('/home'))
-}
+/** The real condition login.ts uses at all three T&C walls. */
+const shouldDetectTermsAndConditions = landedOnTermsAndConditions
 
 describe('T&C detection logic', () => {
   it('detects T&C when URL contains termsconditions', () => {
@@ -94,6 +86,57 @@ describe('areCookiesValid', () => {
     })
 
     expect(await areCookiesValid(req)).toBe(false)
+  })
+
+  // The gap this closes: some instances serve the login page with a 200 instead
+  // of bouncing, so a dead cookie looked valid and the run died mid-operation.
+  it('returns false when a 200 body is really the login page', async () => {
+    const req = new MyChartRequest('mychart.example.com')
+    req.firstPathPart = 'MyChart'
+    req.transport = mock(async () => {
+      return new Response(
+        `<!DOCTYPE html><html><body class="loginPage isPrelogin">
+  <form action="/MyChart/Authentication/Login/DoLogin" method="post"></form>
+</body></html>`,
+        { status: 200, headers: { 'Content-Type': 'text/html' } },
+      )
+    })
+
+    expect(await areCookiesValid(req)).toBe(false)
+  })
+
+  // On iOS the platform fetch follows the 302 itself, so followRedirects: false
+  // still yields a 200 — only the final URL says the session is gone.
+  it('returns false when a 200 lands on the login page URL', async () => {
+    const req = new MyChartRequest('mychart.example.com')
+    req.firstPathPart = 'MyChart'
+    req.transport = mock(async () => {
+      const res = new Response('<html><body>Sign in below</body></html>', {
+        status: 200,
+        headers: { 'Content-Type': 'text/html' },
+      })
+      Object.defineProperty(res, 'url', { value: 'https://mychart.example.com/MyChart/Authentication/Login' })
+      return res
+    })
+
+    expect(await areCookiesValid(req)).toBe(false)
+  })
+
+  // Guards against loosening the detector back to a bare substring match: a
+  // signed-in /Home embeds "isPrelogin":false in its routing JSON.
+  it('returns true for a signed-in Home whose routing JSON says "isPrelogin":false', async () => {
+    const req = new MyChartRequest('mychart.example.com')
+    req.firstPathPart = 'MyChart'
+    req.transport = mock(async () => {
+      return new Response(
+        `<!DOCTYPE html><html><body>
+  <script>var config = {"routing":{"isPrelogin":false,"activity":"home"}};</script>
+</body></html>`,
+        { status: 200, headers: { 'Content-Type': 'text/html' } },
+      )
+    })
+
+    expect(await areCookiesValid(req)).toBe(true)
   })
 })
 

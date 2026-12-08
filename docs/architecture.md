@@ -346,6 +346,12 @@ error reporting that was not put in `message`. A wrapping error carries its caus
 forward in its own (`assertProxyReadContext` does). Errors thrown by libraries — a `JSON.parse`
 quoting the start of its input, say — are outside this, and land in reporting as they are.
 
+**The cause itself is a code, never the wording.** `shared/errorCodes.ts` holds the enum; `err.code`
+carries it, and so does `code` on `LoginResult`, `TwoFaResult` and the login-mode outcomes, which
+report most failures without throwing at all. A consumer branches and logs on the code —
+`code`, `status`, `path` and `message` are all free of chart data, which is what makes them safe to
+put in a log line. The contract, the full list and how to add one: [Error codes](error-codes.md).
+
 ## Mount discovery (`scrapers/myChart/auth/login.ts`)
 
 `determineFirstPathPart` works out where MyChart lives on a hostname — the prefix its routes sit

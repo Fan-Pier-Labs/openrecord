@@ -297,7 +297,7 @@ capability.
 
 | Flag | What it does |
 | --- | --- |
-| `--set-up-passkey` | Register a new passkey on the account and save it to `.passkey-credentials/<host>.json`. An existing file is archived, not overwritten |
+| `--set-up-passkey` | Register a new passkey on the account and save it to `.passkey-credentials/<host>.json`. An existing file is archived, not overwritten. MyChart's security settings list it as `OpenRecord`; `--arg name="…"` (up to 50 characters) overrides that |
 | `--use-passkey` | Sign in with the saved passkey |
 | `--list-passkeys` | List the passkeys registered on the account |
 | `--delete-passkey` | Remove **every** passkey from the account. To remove one, use `--action delete_passkey --arg raw_id=<rawId>` |

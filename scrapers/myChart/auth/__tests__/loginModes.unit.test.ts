@@ -156,7 +156,7 @@ describe('machineLogin', () => {
   it('fails honestly when there are no stored credentials', async () => {
     fakeMyChart({});
     const outcome = await machineLogin({ hostname: HOST });
-    expect(outcome).toEqual({ state: 'failed', reason: 'no stored credentials' });
+    expect(outcome).toEqual({ state: 'failed', reason: 'no stored credentials', code: 'MYCHART_NO_CREDENTIALS' });
   });
 
   it('reports needs_human, without sending a code, when 2FA is required and no TOTP secret is stored', async () => {
