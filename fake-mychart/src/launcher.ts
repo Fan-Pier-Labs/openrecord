@@ -79,6 +79,19 @@ export type FakeMyChartHandle = {
  */
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 
+/**
+ * Is there a production build here to start?
+ *
+ * Always true in the published package — `prepack` builds `.next` into the
+ * tarball. False in a fresh checkout of openrecord until someone runs
+ * `bun run build`, which is why this is exported: it lets a suite in this repo
+ * skip itself with that instruction instead of failing, and it keeps that
+ * decision reading the same file `startFakeMyChart` refuses on.
+ */
+export function fakeMyChartIsBuilt(): boolean {
+  return existsSync(join(packageRoot, '.next', 'BUILD_ID'));
+}
+
 /** Ask the OS for a port nobody is using, so parallel test files don't collide. */
 async function freePort(): Promise<number> {
   return new Promise<number>((resolve, reject) => {
@@ -137,7 +150,7 @@ export async function startFakeMyChart(options: StartFakeMyChartOptions = {}): P
   // The tarball ships a prebuilt `.next`; a checkout has to be built first.
   // Saying which is missing beats `next start`'s own "Could not find a
   // production build" three frames down.
-  if (!existsSync(join(packageRoot, '.next', 'BUILD_ID'))) {
+  if (!fakeMyChartIsBuilt()) {
     throw new Error(
       `No production build in ${packageRoot}. In a checkout of openrecord run \`cd fake-mychart && bun install && bun run build\`; ` +
         'in an installed copy of the fake-mychart package this is a packaging bug — please report it.',

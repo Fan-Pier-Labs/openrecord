@@ -16,16 +16,31 @@
  * `resetFakeMyChart` in `beforeAll`: every server here is its own process,
  * started and stopped by the test.
  *
- * Needs `fake-mychart`'s production build: `cd fake-mychart && bun install &&
- * bun run build`. `startFakeMyChart` says so if it is missing.
+ * What it needs that its neighbours don't is `fake-mychart`'s own production
+ * build — it starts the server from this source tree, so `.next` has to exist.
+ * That build is not part of a plain `bun install`, so outside CI this suite
+ * skips with the command to fix it rather than failing in a worktree whose
+ * owner was running some other suite. Inside CI it always runs: the workflow
+ * builds it in a step of its own, and a skip there would be the silent-pass
+ * failure mode — exactly the arrangement
+ * `tests/integration/ci/fake-mychart-passkey-ui.integration.test.ts` uses for
+ * its Chromium download.
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test'
-import { startFakeMyChart, type FakeMyChartHandle } from '../../../../fake-mychart/src/launcher'
+import { startFakeMyChart, fakeMyChartIsBuilt, type FakeMyChartHandle } from '../../../../fake-mychart/src/launcher'
 import { myChartUserPassLogin, complete2faFlow } from '../../auth/login'
 import { getMyChartProfile } from '../../chart/profile/profile'
 
-describe('startFakeMyChart', () => {
+const skip = !process.env.CI && !fakeMyChartIsBuilt()
+if (skip) {
+  console.warn(
+    '[startFakeMyChart] skipped: no fake-mychart production build. Build it with `cd fake-mychart && bun install && bun run build`.',
+  )
+}
+
+// Hooks live inside the describe so a skipped suite starts no server.
+describe.skipIf(skip)('startFakeMyChart', () => {
   let srv: FakeMyChartHandle
 
   beforeAll(async () => { srv = await startFakeMyChart() })

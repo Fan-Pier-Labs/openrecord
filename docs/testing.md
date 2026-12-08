@@ -132,9 +132,13 @@ only place the matrix runs.
 `startFakeMyChart()` — the entry point the `fake-mychart` npm package publishes — so it starts and
 stops its own process on a free port and ignores `FAKE_MYCHART_HOST` and the compose service. What it
 needs instead is fake-mychart's production build: `cd fake-mychart && bun install && bun run build`,
-which the `integration` job does in a step of its own. Without it the suite fails with that command
-in the message. It is the only place the published launcher, and the tarball's `files` list behind
-it, are exercised the way an outside project exercises them.
+which the `integration` job does in a step of its own. That build is not part of a plain
+`bun install`, so **outside CI the suite skips with that command in the message**, rather than
+failing in a worktree whose owner was running something else; `$CI` overrides the skip, so a break
+in the workflow step fails loudly instead of quietly covering nothing. Same arrangement as the
+passkey-UI suite's Chromium download above, for the same reason. It is the only place the published
+launcher, and the tarball's `files` list behind it, are exercised the way an outside project
+exercises them.
 
 **Protocol detection**: hostnames without a dot (e.g. Docker service names like
 `fake-mychart:3000`) automatically use HTTP instead of HTTPS.
