@@ -130,6 +130,16 @@ reading made the failure permanent for the host — when a 500 is the status for
 and is worth retrying. The hint that the instance may not offer authenticator setup now lives in
 the message, where a consumer shows it and does not branch on it.
 
+### Patient records (proxy access)
+
+| Code | Means | Retry? |
+| --- | --- | --- |
+| `MYCHART_PROXY_DISCOVERY_FAILED` | Which records this account can reach could not be determined | Yes |
+
+Not the same as reaching none, which is an empty list and no error. Whether the session is on the
+account holder's own chart is unknown, so nothing may be read on the assumption that it is — see
+[`scrapers/myChart/proxy/`](../scrapers/myChart/proxy/README.md).
+
 ### Documents and files
 
 | Code | Means | Retry? |

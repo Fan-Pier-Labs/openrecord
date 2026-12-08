@@ -2,12 +2,13 @@
 
 import type { MyChartRequest } from '../core/myChartRequest';
 import { makeAuthenticatedRequest, SessionExpiredError, type AuthenticatedRequestOptions } from '../core/makeAuthenticatedRequest';
+import { describeResponseFailure } from '../core/rawResponse';
 import { getMyChartProfile } from '../chart/profile/profile';
 import { logger } from '../../../shared/logger';
 import { bool, list, rec, text } from '../processors/read';
 import type { ProxySwitch } from './mychart.types';
 import { parseHomeProxyEntries } from './homeProxyHtml';
-import { DetailedError } from '../../../shared/detailedError';
+import { CodedError, DetailedError } from '../../../shared/detailedError';
 
 export type ProxyTarget = {
   /**
@@ -162,11 +163,6 @@ function parseProxyTargetsFromHomeHtml(mychartRequest: MyChartRequest, html: str
   );
 }
 
-async function loadHomeHtml(mychartRequest: MyChartRequest, options?: AuthenticatedRequestOptions): Promise<string> {
-  const resp = await makeAuthenticatedRequest(mychartRequest, { path: '/Home' }, options);
-  return resp.text();
-}
-
 async function followProxySwitchChain(mychartRequest: MyChartRequest, startPathOrUrl: string): Promise<void> {
   let currentUrl = absoluteUrl(mychartRequest, startPathOrUrl);
   let resp = await mychartRequest.makeRequest({ url: currentUrl, followRedirects: false });
@@ -306,39 +302,171 @@ export function compareProfileNames(expected: string, actual: string): 'match' |
   return 'mismatch';
 }
 
-export async function discoverProxyTargets(
+/**
+ * Discovery could not tell which patient records this account can reach.
+ *
+ * Thrown instead of returning `[]`, because the two mean opposite things and
+ * callers decide something safety-relevant from the answer. An empty list is
+ * "this account reaches no other chart, so reading is safe"; a discovery that
+ * did not land is "unknown". While both were `[]` the natural check —
+ * `targets.some(t => t.isSelected && !t.isSelf)` — read a failure as "not on a
+ * family member's record" and let the read proceed.
+ *
+ * This is the same distinction the `SessionExpiredError` rethrow below already
+ * drew for one error, extended to the rest.
+ *
+ * `reasons` carries statuses, surface names and MyChart's own URLs only —
+ * never page text, which on a signed-in MyChart page starts with the patient's
+ * name. That is also why this is a `CodedError`: the whole message is already
+ * safe to log, and `code` is what a consumer branches on.
+ */
+export class ProxyDiscoveryFailedError extends CodedError {
+  /** One entry per discovery surface that did not answer. */
+  readonly reasons: string[];
+
+  constructor(reasons: string[]) {
+    super(
+      'MYCHART_PROXY_DISCOVERY_FAILED',
+      'Could not determine which patient records this MyChart account can access: '
+      + reasons.join(' ')
+      + ' This is not the same as having no family-member records: whether MyChart is currently on '
+      + "the account holder's own chart is unknown, so nothing may be read on the assumption that it is."
+    );
+    this.name = 'ProxyDiscoveryFailedError';
+    this.reasons = reasons;
+  }
+}
+
+/**
+ * What one discovery surface had to say. `answered: false` is the point of the
+ * whole type: a surface that did not answer contributes nothing, where an
+ * empty `targets` from one that did is a real "no other record".
+ */
+type SurfaceVerdict =
+  | { answered: true; targets: ProxyTarget[] }
+  | { answered: false; why: string };
+
+/** The markup `parseProxyTargetsFromHomeHtml` reads, whether or not it parses. */
+const PROXY_SELECTOR_MARKUP_RE = /proxySubjectLink|proxySubjects\.push\(/i;
+
+/**
+ * `/ProxySwitch` — the portal's own list, and the only discovery surface
+ * captured from live instances rather than inferred (see this folder's
+ * README). A payload that parses is authoritative even when its
+ * `ProxySubjectList` is empty.
+ */
+async function discoverFromProxySwitchJson(
   mychartRequest: MyChartRequest,
   options?: AuthenticatedRequestOptions,
-): Promise<ProxyTarget[]> {
+): Promise<SurfaceVerdict> {
+  let resp: Response;
+  let body: string;
   try {
-    const resp = await makeAuthenticatedRequest(mychartRequest, {
+    resp = await makeAuthenticatedRequest(mychartRequest, {
       path: `/ProxySwitch?noCache=${Math.random()}`,
       headers: {
         Accept: 'application/json, text/javascript, */*; q=0.01',
         'X-Requested-With': 'XMLHttpRequest',
       },
     }, options);
-
-    if (resp.ok) {
-      const json = rec<ProxySwitch>(await resp.json());
-      const targets = parseProxyTargetsFromJson(mychartRequest, json);
-      if (targets.length > 0) {
-        debugLog(`discovered targets source=proxy-switch-json count=${targets.length} [${summarizeTargets(targets)}]`);
-        return targets;
-      }
-    }
+    body = await resp.text();
   } catch (error) {
     // An unrenewable expired session is a real answer, not a reason to fall
     // through to the HTML surface — that would just attempt a second re-login
     // and then parse a login page into "no proxy targets".
     if (error instanceof SessionExpiredError) throw error;
-    debugLog('proxy-switch-json discovery failed', error instanceof Error ? error.message : String(error));
+    return { answered: false, why: `GET /ProxySwitch failed: ${error instanceof Error ? error.message : String(error)}.` };
   }
 
-  const html = await loadHomeHtml(mychartRequest, options);
+  const failure = describeResponseFailure(resp, body, {});
+  if (failure) return { answered: false, why: `GET /ProxySwitch answered ${failure.reason}.` };
+
+  let json: ProxySwitch;
+  try {
+    json = rec<ProxySwitch>(JSON.parse(body));
+  } catch {
+    return { answered: false, why: 'GET /ProxySwitch did not answer with JSON.' };
+  }
+  if (!Array.isArray(json.ProxySubjectList)) {
+    return { answered: false, why: 'GET /ProxySwitch answered JSON with no ProxySubjectList array.' };
+  }
+
+  const listed = json.ProxySubjectList.length;
+  const targets = parseProxyTargetsFromJson(mychartRequest, json);
+  // Records listed but none of them usable is a parse that failed, not an
+  // account with nothing to switch to.
+  if (listed > 0 && targets.length === 0) {
+    return { answered: false, why: `GET /ProxySwitch listed ${listed} records but none could be read.` };
+  }
+  return { answered: true, targets };
+}
+
+/**
+ * `/Home` — the selector anchors, or the React personalization payload. Both
+ * shapes are inferred rather than captured (see this folder's README), so this
+ * surface only claims "no records" for a page that came back healthy and
+ * carries no selector markup at all. Selector markup that yields nothing is a
+ * failed parse and says nothing about the account.
+ */
+async function discoverFromHomeHtml(
+  mychartRequest: MyChartRequest,
+  options?: AuthenticatedRequestOptions,
+): Promise<SurfaceVerdict> {
+  const resp = await makeAuthenticatedRequest(mychartRequest, { path: '/Home' }, options);
+  const html = await resp.text();
+
+  const failure = describeResponseFailure(resp, html, {});
+  if (failure) return { answered: false, why: `GET /Home answered ${failure.reason}.` };
+
   const targets = parseProxyTargetsFromHomeHtml(mychartRequest, html);
-  debugLog(`discovered targets source=home-html count=${targets.length} [${summarizeTargets(targets)}]`);
-  return targets;
+  if (targets.length > 0) return { answered: true, targets };
+  if (PROXY_SELECTOR_MARKUP_RE.test(html)) {
+    return { answered: false, why: 'GET /Home carried the proxy selector markup but no record could be read from it.' };
+  }
+  return { answered: true, targets: [] };
+}
+
+/**
+ * Every patient record this account can reach.
+ *
+ * An empty array means exactly one thing: the portal answered, and there is no
+ * other chart to switch to. A discovery that could not establish that throws
+ * `ProxyDiscoveryFailedError` rather than returning empty — the two decisions a
+ * caller makes from the result are opposite, and returning `[]` for both is
+ * what let a failure read as "safe to go on".
+ *
+ * To ask instead *which* record the portal is on, call `checkProxyContext`:
+ * it answers that directly (`current`, `active`, `determinedBy`) rather than
+ * leaving the caller to infer it from `isSelected` over this list, which
+ * carries no selection flag at all on the script-block surface.
+ */
+export async function discoverProxyTargets(
+  mychartRequest: MyChartRequest,
+  options?: AuthenticatedRequestOptions,
+): Promise<ProxyTarget[]> {
+  const json = await discoverFromProxySwitchJson(mychartRequest, options);
+  if (json.answered && json.targets.length > 0) {
+    debugLog(`discovered targets source=proxy-switch-json count=${json.targets.length} [${summarizeTargets(json.targets)}]`);
+    return json.targets;
+  }
+  if (!json.answered) debugLog('proxy-switch-json discovery failed', json.why);
+
+  const html = await discoverFromHomeHtml(mychartRequest, options);
+  if (html.answered) {
+    debugLog(`discovered targets source=home-html count=${html.targets.length} [${summarizeTargets(html.targets)}]`);
+    return html.targets;
+  }
+  debugLog('home-html discovery failed', html.why);
+
+  // The JSON payload parsed and listed nothing. That is the portal's own
+  // answer, and the most trustworthy surface here, so take it even though the
+  // HTML fallback then went wrong.
+  if (json.answered) {
+    debugLog('discovered targets source=proxy-switch-json count=0 (empty payload)');
+    return json.targets;
+  }
+
+  throw new ProxyDiscoveryFailedError([json.why, html.why]);
 }
 
 export async function verifyActiveProxyTarget(

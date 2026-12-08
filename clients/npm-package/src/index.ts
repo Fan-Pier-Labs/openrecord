@@ -93,10 +93,13 @@ export {
 } from '../../../scrapers/myChart/chart/profile/profile';
 export {
   discoverProxyTargets,
+  ProxyDiscoveryFailedError,
   switchProxyTarget,
   verifyActiveProxyTarget,
+  checkProxyContext,
   compareProfileNames,
   type ProxyTarget,
+  type ProxyContextCheck,
 } from '../../../scrapers/myChart/proxy/proxyContext';
 
 // ─── Health summary / vitals ──────────────────────────────────────────────

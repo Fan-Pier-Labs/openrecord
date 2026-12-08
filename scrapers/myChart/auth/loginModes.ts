@@ -203,6 +203,10 @@ export async function humanLogin(params: StoredLoginParams): Promise<HumanLoginO
  *
  * `fallback` is that free read, and it is what comes back whole if either
  * request fails, because a login that worked must not be failed over this.
+ * `ProxyDiscoveryFailedError` is the failure to expect: since #662 a discovery
+ * that nothing answered throws rather than returning `[]`, and that has to stay
+ * an honest `source: 'login-page'` — labelling "could not tell" as `confirmed`
+ * is the one thing this function must never do.
  *
  * `autoRenew: false` because a login does not re-enter itself: a session this
  * new cannot legitimately be expired, and the caller has not wired its renewal

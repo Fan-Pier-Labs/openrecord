@@ -80,6 +80,33 @@ sharp` and the pure-JS alternative when it isn't there; decoding and `convertClo
 
 No API change: every exporter was already `async`.
 
+## Unreleased — `discoverProxyTargets` throws instead of returning `[]` when it cannot tell (breaking)
+
+`[]` used to mean two opposite things: *this account reaches no other chart*, and *discovery did
+not land*. A caller deciding whether it is reading the account holder's own record read the second
+as the first — `targets.some(t => t.isSelected && !t.isSelf)` is false for an empty list — and went
+on reading.
+
+Now `[]` means only the first. When no discovery surface answers, `discoverProxyTargets` throws
+`ProxyDiscoveryFailedError` (exported; `code: 'MYCHART_PROXY_DISCOVERY_FAILED'`, and `.reasons`
+lists what each surface did, statuses only, never page text). `SessionExpiredError` still comes
+through untouched.
+
+| Was | Now |
+| --- | --- |
+| `const targets = await discoverProxyTargets(req).catch(() => [])` | Let it throw, or catch `ProxyDiscoveryFailedError` and treat it as *unknown*, never as *none* |
+
+A surface "did not answer" when: `/ProxySwitch` failed, answered a non-success status or Epic's
+error page, answered something that is not the proxy payload, or listed records none of which could
+be read; or `/Home` came back as an error page, or carried the proxy selector markup with no record
+readable from it. A healthy `/Home` with no selector markup at all still means *no proxy access*, so
+single-patient accounts on instances that do not serve `/ProxySwitch` are unaffected.
+
+Also exported: `checkProxyContext(req, patient?)` and `MyChartClient.checkProxyContext(patient?)`,
+which answer *which record is the portal on* directly — `{ current, active, determinedBy }`, where
+`determinedBy: 'unknown'` says `active` is not evidence — rather than leaving a caller to infer it
+from `isSelected` over a list that carries no selection flag at all on one discovery surface.
+
 ## Unreleased — `getMyChartSite(hostname)`: exact host lookup
 
 The directory entry for one host, or `null` when it isn't listed — exact, with no ranking, no
