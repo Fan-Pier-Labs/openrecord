@@ -15,11 +15,14 @@ import { describe, it, expect, beforeEach, afterAll, setSystemTime } from 'bun:t
 import { setupTotp, disableTotp } from '../setupTotp'
 import { generateTotpCode } from '../totp'
 import { setLogSink, resetLogSink } from '../../../../shared/logger'
+import { myChartErrorCode } from '../../../../shared/errorCodes'
+import { SessionExpiredError } from '../../core/makeAuthenticatedRequest'
 import {
   createMockRequest,
   jsonResponse,
   htmlResponse,
   pageWithCsrfToken,
+  SIGNED_OUT_LOGIN_PAGE,
   type RouteHandler,
 } from './mockMyChartRequest'
 
@@ -245,6 +248,20 @@ describe('setupTotp — successful setup', () => {
 // ---------------------------------------------------------------------------
 
 describe('setupTotp — failure paths', () => {
+  it('lets a dead session through as a throw, not as a coded result', async () => {
+    // Every failure setupTotp detects itself comes back as a null secret with
+    // a `code`. An expired session is the exception: makeAuthenticatedRequest
+    // throws for one it cannot renew and this flow does not catch it, so it
+    // leaves by the other channel. A caller reading only `result.code` would
+    // miss it, which is why both the docblock and docs/error-codes.md say so.
+    const { req } = createMockRequest({ '*': () => htmlResponse(SIGNED_OUT_LOGIN_PAGE) })
+
+    const thrown = await setupTotp(req, PASSWORD).then(() => null, (err: unknown) => err)
+
+    expect(thrown).toBeInstanceOf(SessionExpiredError)
+    expect(myChartErrorCode(thrown)).toBe('MYCHART_SESSION_EXPIRED')
+  })
+
   it('reports a 500 from GetTwoFactorInfo as the status, not as a verdict on the host', async () => {
     // This used to be read as proof the authenticator feature is switched off,
     // which made it `MYCHART_CREDENTIAL_SETUP_UNSUPPORTED` — a code documented
