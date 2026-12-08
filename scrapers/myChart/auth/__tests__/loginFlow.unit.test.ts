@@ -412,6 +412,38 @@ describe('login response classification', () => {
     ])
   })
 
+  // Every SendCode POST is a chance that the instance texts or emails the
+  // person, so the walk must never send the same shape twice and must never
+  // exceed the three shapes that exist. The previous code re-tried the detected
+  // channel's shape inside the fallback: an SMS page refusing the legacy shape
+  // got it posted twice, and an email page got the email shape posted twice.
+  const detectionCases: Array<[string, string]> = [
+    ['both channels', '<button>Email to me</button><button>Text to my phone</button>'],
+    ['email only', '<button>Email to me</button>'],
+    ['SMS only', '<button>Text to my phone</button>'],
+    ['no channel named', '<p>Enter your code</p>'],
+  ]
+
+  for (const [label, choice] of detectionCases) {
+    it(`never posts the same SendCode shape twice (${label})`, async () => {
+      const { calls } = fakeMyChart({
+        doLogin: {
+          body: `<html><body>secondaryvalidationcontroller
+            <input name="__RequestVerificationToken" value="2fa_token_123" />
+            ${choice}
+          </body></html>`,
+        },
+        // The worst case: nothing is accepted, so the walk runs to the end.
+        sendCodeSucceeds: false,
+      })
+      await myChartUserPassLogin({ hostname: HOST, user: 'u', pass: 'p' })
+
+      const bodies = calls.filter((c) => c.url.includes('SendCode')).map((c) => c.body)
+      expect(new Set(bodies).size).toBe(bodies.length)
+      expect(bodies.length).toBeLessThanOrEqual(3)
+    })
+  }
+
   // Every shape refused means no code was sent anywhere. Reporting SMS here —
   // which the old `else` branch did — sends a person to watch a phone that will
   // never buzz, so the result has to say nothing instead.
