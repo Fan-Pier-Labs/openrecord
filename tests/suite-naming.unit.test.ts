@@ -77,7 +77,7 @@ describe("test suite naming", () => {
 
   test("no integration suite defaults to a host on the public internet", () => {
     // An integration test names the fake-mychart it talks to, and the fallback
-    // when FAKE_MYCHART_HOST is unset has to be the local compose service. One
+    // when FAKE_MYCHART_HOST is unset has to be the local fake on port 4000. One
     // file defaulted to the hosted instance instead, which was invisible while
     // it had a CI step of its own setting the env var, and reached out to the
     // internet the moment every integration suite started sharing one job.

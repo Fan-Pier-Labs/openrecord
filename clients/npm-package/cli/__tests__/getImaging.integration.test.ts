@@ -8,7 +8,7 @@
  * runs the real capability chain and the real decoder, so the shape the CLI
  * reads is the shape the processor actually returns.
  *
- * Requires `cd clients/npm-package && bun run build` and the docker-compose.ci.yaml
+ * Requires `cd clients/npm-package && bun run build` and
  * fake-mychart on port 4000.
  */
 

@@ -6,8 +6,8 @@
  * Imports from the BUILT artifact (`../../dist/index.js`) so the test
  * exercises the same code consumers will run after `npm install`.
  *
- * Targets `localhost:4000` — the compose service from `docker-compose.ci.yaml`
- * that every other `*.integration.test.ts` in the repo uses. Set
+ * Targets `localhost:4000` — the fake-mychart dev server (`PORT=4000 bun run
+ * fake-mychart`) that every other `*.integration.test.ts` in the repo uses. Set
  * `FAKE_MYCHART_HOST` to point elsewhere (e.g. the hosted
  * `fake-mychart.fanpierlabs.com`). The client auto-detects http for hostnames
  * without a dot.

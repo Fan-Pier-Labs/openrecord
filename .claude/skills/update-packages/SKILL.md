@@ -126,14 +126,15 @@ bun run lint
 bun run test
 ```
 
-If CI integration tests are available (Docker running), also run:
+Also run the integration tests, with the fake on port 4000 in another terminal:
 ```bash
-docker compose -f docker-compose.ci.yaml up -d --build --wait
-bun run test:ci-integration
-docker compose -f docker-compose.ci.yaml down -v
+PORT=4000 bun run fake-mychart
+```
+```bash
+bun run test:integration
 ```
 
-Don't skip the CI integration tests just because they're slow — they're the only thing that catches runtime regressions in the CLI passkey flow against a real fake-mychart server. If Docker isn't running, ask the user whether to start it or skip CI integration (note the skip in the PR description).
+Don't skip the CI integration tests just because they're slow — they're the only thing that catches runtime regressions in the CLI passkey flow against a real fake-mychart server. If the fake won't start, ask the user whether to skip the integration tests (note the skip in the PR description).
 
 For `clients/expo-app/`, also run any unit tests it has and at minimum confirm `bunx expo doctor` is clean.
 

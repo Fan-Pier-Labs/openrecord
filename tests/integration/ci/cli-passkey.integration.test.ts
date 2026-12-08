@@ -6,7 +6,7 @@
  * Tests that the CLI can set up and remove passkeys on a fake-mychart
  * server running in Docker Compose (or locally).
  *
- * Requires the docker-compose.ci.yaml fake-mychart on port 4000.
+ * Requires fake-mychart on port 4000 (`PORT=4000 bun run fake-mychart`).
  *
  * Run: bun run test:integration
  */

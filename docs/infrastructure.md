@@ -20,8 +20,8 @@ in cluster `fake-mychart-cluster`. Uses its own `deploy` dev dependency and `dep
 The `deploy` script sets `DOCKER_DEFAULT_PLATFORM=linux/amd64`: the deploy tool passes no
 `--platform` and registers no `runtimePlatform`, so Fargate defaults to X86_64 — building on an
 Apple Silicon Mac without this pushes an arm64 image and every task crashloops on `exec format
-error`. Don't drop it, and don't pin the platform in the `Dockerfile` instead: that file is also
-what `docker-compose.ci.yaml` builds for the integration suite, which should stay native.
+error`. Don't drop it, and don't pin the platform in the `Dockerfile` instead: a local
+`docker build` of it should stay native.
 
 ## Static splash page + interactive demo (`openrecord-splash/`)
 

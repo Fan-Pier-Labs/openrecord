@@ -4,7 +4,6 @@
 # resolve identically inside and outside the container.
 #
 #   docker build -f fake-mychart/Dockerfile .        # from the repo root
-#   docker compose -f docker-compose.ci.yaml build   # does this for you
 #   cd fake-mychart && bun run deploy                # chdirs to the root first
 FROM oven/bun
 WORKDIR /app/fake-mychart

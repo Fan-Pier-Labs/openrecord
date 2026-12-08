@@ -7,7 +7,7 @@ of three kinds:
 | Suffix | Needs | Runs in CI |
 | --- | --- | --- |
 | `*.unit.test.ts` | nothing — no network, no server, no credentials | yes (`bun run test`) |
-| `*.integration.test.ts` | the fake-mychart server from `docker-compose.ci.yaml` | yes (`bun run test:integration`) |
+| `*.integration.test.ts` | the fake-mychart dev server on port 4000 | yes (`bun run test:integration`) |
 | `*.real-mychart.test.ts` | credentials for a **real** MyChart account | **never** (`bun run test:real-mychart`, by hand) |
 
 Every `test*` script in every `package.json` selects on those suffixes and
@@ -39,14 +39,14 @@ tests/
 
 ## `tests/integration/ci/`
 
-Runs against the fake-mychart service defined in `docker-compose.ci.yaml`
-(served on `localhost:4000`) — the same one every other integration suite uses.
+Runs against the fake-mychart dev server on `localhost:4000` — the same one
+every other integration suite uses.
 `cli-passkey.integration.test.ts` also needs the CLI binary built first
 (`cd clients/npm-package && bun run build`).
 
 There is no script scoped to this directory. `bun run test:integration` runs it
 with everything else; that was the point of merging the two suites, and the
-compose service dropped `FAKE_MYCHART_ACCEPT_ANY=true` — which nothing needed,
+shared server dropped `FAKE_MYCHART_ACCEPT_ANY=true` — which nothing needed,
 and which the suites asserting a bad password is rejected would have failed
 against — so one server can serve them all.
 
@@ -58,8 +58,8 @@ reasons that look nothing like the cause.
 ### Running locally
 
 ```bash
-# Start services
-docker compose -f docker-compose.ci.yaml up -d --build --wait
+# Start the fake (in another terminal)
+PORT=4000 bun run fake-mychart
 
 # Build the CLI binary the passkey test spawns
 cd clients/npm-package && bun run build && cd ..
@@ -69,9 +69,6 @@ bunx playwright install chromium
 
 # Run every integration suite
 bun run test:integration
-
-# Tear down
-docker compose -f docker-compose.ci.yaml down -v
 ```
 
 ### Dependencies

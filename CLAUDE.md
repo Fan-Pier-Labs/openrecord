@@ -88,14 +88,13 @@ fake server. **Never take an action that could trigger a 2FA SMS to the user wit
 | `bun run lint` | ESLint — **type-aware**: install every package's deps and build `clients/npm-package` first, or it lints the wrong thing. See [`docs/testing.md`](docs/testing.md#lint) |
 | `bun run typecheck` | Typecheck the shared core (strict). CI also runs `clients/expo-app` and `clients/npm-package` (the latter needs `bun run build` first) |
 | `bun run test` | Every `*.unit.test.ts`. **Needs `bun install` in `clients/shared` and `clients/claude-desktop-extension` first** — the parity test imports both |
-| `bun run test:integration` | Every `*.integration.test.ts` (needs the compose service + built CLI) |
+| `bun run test:integration` | Every `*.integration.test.ts` (needs fake-mychart on port 4000 + built CLI) |
 | `bun run test:coverage` | Unit + integration with the 75%-per-file gate — see [`docs/testing.md`](docs/testing.md) |
 | `bun run test:real-mychart` | Every `*.real-mychart.test.ts`, against a real account. By hand only |
 | `bun run cli mychart [flags]` | Run the CLI scraper. `--help`, `--list-capabilities` (both take `--show-all`) and `--host <host> --action <id> --arg k=v` are self-documenting — [reference](clients/npm-package/docs/cli.md) |
-| `bun run fake-mychart` | Fake MyChart dev server on a **random port in 4000-5000**, printed at startup, so parallel worktrees don't collide. `PORT=4000` pins it — needed by anything defaulting to `localhost:4000`. Sign in as `homer`/`donuts123` (`marge` for 2FA) |
+| `bun run fake-mychart` | Fake MyChart dev server on a **random port in 4000-5000**, printed at startup, so parallel worktrees don't collide. `PORT=4000` pins it, which is what CI and every integration suite default to. Sign in as `homer`/`donuts123` (`marge` for 2FA) |
 | `cd clients/claude-desktop-extension && bun run pack` | Build `openrecord.mcpb`. `./deploy.sh` there releases it — never sign it, Claude Desktop can't open a signed bundle |
 | `cd clients/npm-package && bun run build` | Build the CLI binary at `clients/npm-package/dist/cli.cjs` |
-| `docker compose -f docker-compose.ci.yaml up -d --build --wait` | Start the CI fake-mychart (port 4000); `down -v` to stop |
 | `bun scrapers/list-all-mycharts/probes/probe-mount-discovery.ts` | Mount discovery against all ~750 directory hosts. Run after touching discovery |
 
 ## Tests
@@ -106,7 +105,7 @@ selects on the suffix and nothing else.
 | Suffix | Needs | Runs in CI |
 | --- | --- | --- |
 | `*.unit.test.ts` | nothing — no network, no server, no credentials | yes |
-| `*.integration.test.ts` | the fake-mychart server from `docker-compose.ci.yaml` | yes |
+| `*.integration.test.ts` | the fake-mychart dev server on port 4000 | yes |
 | `*.real-mychart.test.ts` | credentials for a **real** MyChart account | **never** |
 
 - **A file that forgets its suffix never runs**, which looks exactly like passing.

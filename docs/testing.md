@@ -52,7 +52,7 @@ that suffix and nothing else — no script names a test directory, let alone an 
 | Suffix | Needs | Runs in CI |
 | --- | --- | --- |
 | `*.unit.test.ts` | nothing — no network, no server, no credentials | yes, `bun run test` |
-| `*.integration.test.ts` | the fake-mychart server from `docker-compose.ci.yaml` | yes, `bun run test:integration` |
+| `*.integration.test.ts` | the fake-mychart dev server on port 4000 | yes, `bun run test:integration` |
 | `*.real-mychart.test.ts` | credentials for a **real** MyChart account | **never** — `bun run test:real-mychart`, by hand |
 
 This replaced a root `test` script that was a hand-maintained list of thirteen per-directory globs
@@ -60,10 +60,10 @@ plus two individually-named files, which is how the CLO parser's two healthy tes
 out one by one next to a broken neighbour.
 
 There is deliberately **no `test:fake-mychart` and no `test:ci-integration`**. Those existed because
-the scraper suites and the Docker suites needed different servers: the compose service ran with
+the scraper suites and the Docker suites needed different servers: the Docker one ran with
 `FAKE_MYCHART_ACCEPT_ANY=true`, which the suites asserting that a *bad* password is rejected would
 have failed against. Nothing ever needed the knob — every suite signs in as the seeded `homer` — so
-it is gone, one compose service serves every integration suite, and the two CI jobs are one.
+it is gone, one server serves every integration suite, and the two CI jobs are one.
 
 Two things follow from selecting by suffix, and both are load-bearing:
 
@@ -90,8 +90,8 @@ still leaves the first suite of a run trusting the previous `bun test` invocatio
 
 ## CI integration tests
 
-Integration tests in `tests/integration/ci/` run against the dockerized fake-mychart from
-`docker-compose.ci.yaml` (served on `localhost:4000`):
+Integration tests in `tests/integration/ci/` run against the fake-mychart dev server on
+`localhost:4000`:
 
 - `cli-passkey.integration.test.ts` — spawns the built CLI (`clients/npm-package/dist/cli.cjs`) to exercise
   passkey setup, passkey auto-login, and passkey removal end to end. Build the CLI first
@@ -169,9 +169,9 @@ a *mode* over the two CI kinds, not a fourth suite. It cannot be folded into eit
 measuring the unit suite alone counts every scraper that is only covered end-to-end as untested, and
 measuring the integration suite alone does the reverse. Coverage has to see both at once.
 
-**It needs everything the integration suite needs** — the compose service, clients/npm-package's `dist/`
+**It needs everything the integration suite needs** — fake-mychart on port 4000, clients/npm-package's `dist/`
 built, and every package's deps installed — so the CI step lives in the `integration` job, the only
-one with all of that. Locally: `docker compose -f docker-compose.ci.yaml up -d --build --wait`, then
+one with all of that. Locally: `PORT=4000 bun run fake-mychart`, then
 `cd clients/npm-package && bun install && bun run build`.
 
 Three things to know before touching it:

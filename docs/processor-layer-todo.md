@@ -84,8 +84,8 @@ return the standard object and `runCapability(id, { mode })` picks any mode; `do
 
 - `docs/processor-layer-examples.md` is generated and CI fails when it is stale (the fake-mychart
   job regenerates it and diffs). Regenerate with `bun dev-scripts/generate-processor-examples.ts`
-  in any PR that changes a processor or a fixture — against the **compose service**, not a
-  `bun run start` in the worktree; the generator's header says why.
+  in any PR that changes a processor or a fixture — against the **dev server**
+  (`PORT=4000 bun run fake-mychart`), not a production build; the generator's header says why.
 
 ## 7. Follow-ups from the #388 review
 

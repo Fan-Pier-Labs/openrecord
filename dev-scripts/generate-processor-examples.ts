@@ -6,24 +6,17 @@
  * against fake-mychart in all four output modes, so the examples in the docs
  * are real output rather than hand-typed guesses.
  *
- * Needs a fake-mychart on localhost:4000 (or FAKE_MYCHART_HOST) — and it must
- * be the **container**, not the dev server:
+ * Needs a fake-mychart on localhost:4000 (or FAKE_MYCHART_HOST), and it must
+ * be the dev server, which is what CI regenerates against before it diffs:
  *
- *   docker compose -f docker-compose.ci.yaml up -d --build --wait
+ *   PORT=4000 bun run fake-mychart
  *   bun dev-scripts/generate-processor-examples.ts
  *
- * `bun run dev` renders a handful of pages slightly differently from the
- * production build, which shifts the character counts this doc prints. CI
- * regenerates against the container and diffs, so a doc generated from the dev
- * server fails that check with ~150 lines of byte-count churn and regenerating
- * again from `dev` only entrenches it.
- *
- * A `bun run start` in the worktree is not close enough either, for a second
- * reason: it answers `application/json` where the container answers
- * `application/json;charset=utf-8`, and `raw` mode records each response's
- * header verbatim. That one shows up as a diff in capabilities the PR never
- * touched — the same false signal the pinned clock below exists to remove,
- * arriving from a different direction.
+ * Not a production build: `raw` mode records each response's headers verbatim,
+ * and a server built some other way can answer `application/json;charset=utf-8`
+ * where the dev server answers `application/json`. That shows up as byte-count
+ * churn in capabilities the PR never touched, which is the same false signal
+ * the pinned clock below exists to remove, arriving from a different direction.
  *
  * Signs in as Homer Simpson — fake data only. Nothing here ever touches a real
  * instance.

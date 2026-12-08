@@ -11,7 +11,7 @@
  * `dependencies` would pass here and break `npx` for every user. Under npx the
  * tarball's own dependency list is all it gets.
  *
- * Requires `cd clients/npm-package && bun run build` and the docker-compose.ci.yaml
+ * Requires `cd clients/npm-package && bun run build` and
  * fake-mychart on localhost:4000. The child runs with a temporary HOME (so a
  * fresh npm cache too) and the file secret backend, so it never touches the
  * real ~/.openrecord-mcpb or the OS keystore.
