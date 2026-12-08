@@ -574,6 +574,9 @@ export async function imagingResult(
           total_images: study.totalImages,
           returned: study.images.length,
           shown_inline: preview.images.length,
+          ...(study.unsupportedViewer
+            ? { unsupported_viewer: { vendor: study.unsupportedViewer.vendor, viewer_origin: study.unsupportedViewer.viewerOrigin } }
+            : {}),
           ...(notes.length ? { note: notes.join(' ') } : {}),
           ...(errors.length ? { errors } : {}),
         },
@@ -590,11 +593,14 @@ export async function imagingResult(
   if (study.images.length === 0) {
     content.push({
       type: 'text',
-      text:
-        'No images could be downloaded for this study. ' +
-        (errors.length
-          ? 'See the errors above.'
-          : 'The study may not expose viewable image data, or the viewer session expired — try get_imaging_results again for a fresh image_id.'),
+      // An unsupported viewer must not be answered with "try again": it is the
+      // organization's choice of vendor, and no retry changes it.
+      text: study.unsupportedViewer
+        ? `${study.unsupportedViewer.message} The report itself is still available through get_imaging_results.`
+        : 'No images could be downloaded for this study. ' +
+          (errors.length
+            ? 'See the errors above.'
+            : 'The study may not expose viewable image data, or the viewer session expired — try get_imaging_results again for a fresh image_id.'),
     });
   }
 
