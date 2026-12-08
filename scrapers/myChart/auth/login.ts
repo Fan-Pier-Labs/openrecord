@@ -519,7 +519,7 @@ const RAN_DEVICE_CHECK_QUERY = '?ranDeviceCheck=1';
  * on the page being read. Matched on the controller it loads instead, because
  * that is the one thing the shell positively says about itself.
  */
-export function looksLikeDeviceCheckShell(html: string): boolean {
+function looksLikeDeviceCheckShell(html: string): boolean {
   const lower = html.toLowerCase();
   return lower.includes('devicecheckcontroller') && !lower.includes('secondaryvalidationcontroller');
 }
@@ -532,7 +532,7 @@ export function looksLikeDeviceCheckShell(html: string): boolean {
  * id, which is the case where MyChart's own controller skips its `DeviceCheck`
  * POST and goes straight to the redirect, so the hop is a plain GET.
  */
-export async function fetchSecondaryValidationPage(
+async function fetchSecondaryValidationPage(
   mychartRequest: MyChartRequest,
   landedBody: string,
 ): Promise<string> {
