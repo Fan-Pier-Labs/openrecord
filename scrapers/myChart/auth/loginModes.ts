@@ -234,7 +234,9 @@ export async function readConfirmedActivePatient(
       mrn: confirmed.mrn ?? fallback.mrn,
     };
   } catch (error) {
-    // Never fail a good login over this. The free read stands, nulls and all.
+    // Never fail a good login over this. The free read stands, nulls and all,
+    // which is the right answer for a `ProxyDiscoveryFailedError`: a caller
+    // that must not read the wrong chart checks rather than proceeding.
     logger.warn(`Could not confirm which patient ${mychartRequest.hostname} signed in as: ${(error as Error).message}`);
     return fallback;
   }

@@ -136,6 +136,37 @@ Additive for anyone reading an outcome. Breaking only for code that *constructs*
 outcome — the field is required, not optional, because a caller silently receiving `undefined`
 would read it as "no proxy access" and write the file.
 
+## Unreleased — a login outcome says whose chart the session is on
+
+`machineLogin` / `humanLogin` now report `activePatient` on every `logged_in` outcome, and the new
+`ActivePatient` type is exported. A consumer whose rule is "only ever store the account holder's
+own records" had to spend a second request — `discoverProxyTargets` or `verifyActiveProxyTarget` —
+after every single login to find out whether it was allowed to write what it had just read.
+MyChart's active patient is server-side session state, so there was nothing on the session object
+to consult. The login's own landing page already carries the answer, and we were throwing it away.
+
+Every field is nullable and the nulls are load-bearing: `isAccountHolder: null` means the portal
+did not say which record is active, **not** that there is no proxy access. `source` is
+`'login-page'` for what the login saw for free and `'confirmed'` for a value settled by a request.
+A caller that must not read the wrong family member's chart treats `null` as "don't know" and
+checks, rather than as "it's fine".
+
+`StoredLoginParams.confirmActivePatient: true` spends that check — one request, not two: the
+profile read is skipped when the landing page already carried the print header. It is opt-in
+precisely so the common case stays a single round trip.
+
+What one real instance actually served, probed rather than inferred: `POST …/Login/DoLogin`
+redirects to `/Home` and the full page comes back, print header included, so `name`, `dob` and
+`mrn` populate for free. But that instance names the accessible records in a script payload with
+**no selection flag and no self flag of any kind** — so `isAccountHolder` and `recordId` came back
+`null`, and `confirmActivePatient` is what settles them there. The `/ProxySwitch` JSON, the one
+surface with explicit `IsSelf` / `IsSelected`, is what the confirm step reads.
+
+Additive for anyone reading an outcome. Breaking only for code that *constructs* a `logged_in`
+outcome — the field is required, not optional, because a caller silently receiving `undefined`
+would read it as "no proxy access" and write the file.
+`MyChartClient.connect*` does not surface this yet.
+
 ## Unreleased — `getMyChartSite(hostname)`: exact host lookup
 
 The directory entry for one host, or `null` when it isn't listed — exact, with no ranking, no
