@@ -40,14 +40,12 @@ Break one of these and it fails silently, in production, on someone's medical re
 detail for every line here is in [`docs/architecture.md`](docs/architecture.md).
 
 - **Every post-login call goes through `makeAuthenticatedRequest`**, never raw `request.makeRequest`.
-  It is what detects an expired session, silently re-logs-in, restores the active proxy patient, and
-  retries once. Raw `makeRequest` is only for the pre-login world (discovery, DoLogin, 2FA, terms,
-  keepalive).
+  It detects an expired session, silently re-logs-in, restores the active proxy patient, and retries
+  once. Raw `makeRequest` is only for the pre-login world.
 - **Every outbound request leaves through `scraperFetch` (`scrapers/http.ts`)** — it owns the browser
   headers, the cookie jar, the per-host permit (10 in flight per host, process-wide) and the 2-minute
   deadline. A second fetch path loses all four; `http.unit.test.ts` fails the build if one appears.
-  **There is no injectable `fetchFn`** — the platform picks the transport; tests use
-  `setTestTransport` / `req.transport`.
+  There is no injectable `fetchFn`; tests use `setTestTransport` / `req.transport`.
 - **A read scraper returns the raw MyChart response; its processor decides what a caller sees.**
   `fetch…Raw` records every request into a `RawResponse` and never edits a field; the sibling
   `.processor.ts` builds the standard object (MyChart's own field names, derived fields under new
@@ -63,17 +61,18 @@ detail for every line here is in [`docs/architecture.md`](docs/architecture.md).
   entry and it ships everywhere. `capability-parity.unit.test.ts` fails if a client drops one.
 - **Only a caller that can collect a 2FA code may make MyChart send one** — renewal and background
   work use `machineLogin`, never `humanLogin`. [`docs/login-modes.md`](docs/login-modes.md).
-- **An error message never carries chart data** — it reaches Sentry and analytics. Throw a
-  `DetailedError` (`shared/detailedError.ts`); clients show its `detailedMessage`.
+- **An error says its cause in a code, not in its wording, and carries no chart data in anything a
+  log reads** — a `code` (`shared/errorCodes.ts`) on every throw and every `state: 'error'` result;
+  `code`/`status`/`path`/`message` are safe to log, `detailedMessage` is what clients show. A code is
+  semver-stable, a message is not: [`docs/error-codes.md`](docs/error-codes.md).
 - **Never read a chart without asserting whose it is.** MyChart's active patient is server-side
   session state, so every chart-touching capability asserts the patient first and refuses with the
   fix rather than returning the wrong family member's record.
 - **fake-mychart must behave EXACTLY like real MyChart** — response shapes, field casing, pagination
   sizes, status codes, server-side enforcement. It is a faithful stand-in, not a convenience mock.
   Never simplify a contract to make a test easier; size the fixture around the real behavior.
-  Response shapes are held to skeletons generated from live captures (`realShapes.ts` +
-  `conformToShape`), every `/api/*` POST requires a CSRF token, and a `/mode` knob switches the
-  instance between the two captured Epic releases (November 2025 / August 2025). See `fake-mychart/README.md`.
+  Response shapes are held to skeletons generated from live captures, every `/api/*` POST requires a
+  CSRF token, and `/mode` switches between the two captured Epic releases. See `fake-mychart/README.md`.
 
 ## Verify Against Reality Before Claiming
 
