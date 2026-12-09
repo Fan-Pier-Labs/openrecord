@@ -102,7 +102,7 @@ describe('fetchInsuranceRaw', () => {
     req.firstPathPart = 'MyChart'
     const answers = [TOKEN_PAGE, allNull, envelope()]
     let i = 0
-    req.transport = mock(async () => new Response(answers[i++]!, { status: 200, headers: { 'content-type': 'application/json' } }))
+    req.transport = mock(async () => new Response(answers[i++], { status: 200, headers: { 'content-type': 'application/json' } }))
 
     const raw = await fetchInsuranceRaw(req)
     expect(raw.requests.map((r) => r.path)).toEqual(['/Insurance', GET_COVERAGES_PATH, GET_STANDALONE_COVERAGES_PATH])
