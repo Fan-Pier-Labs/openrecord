@@ -159,6 +159,15 @@ Details — the coverage gate, CI integration setup, known gaps: [`docs/testing.
   **body parts, diagnoses, procedure names, series descriptions, and dates of medical events** taken
   from real patient data. That applies to commit messages, PR descriptions, docs, and code comments,
   not just code. Use generic examples.
+- **Never write PHI into the repo folder, not even for a minute.** Every capability that saves a
+  file defaults its output to the current directory: `download_document`,
+  `download_imaging_study`, `download_billing_statement`, `get_message_attachment`, `save_file`.
+  Pass `--output` with a path outside the checkout, and do the same in any script of your own that
+  saves a response body. `download_imaging_study` names each file after the body part and series
+  description, so the filenames are PHI before you open anything. A `.gitignore` entry is not the
+  answer: an ignored file still sits in the working tree, survives a branch switch, and lands in
+  the first `git add -A` run after someone widens a rule. The ignore lines for patient files are a
+  net, not permission. If you find patient data in the tree, delete it and say so in your report.
 - **NEVER use `dangerouslySetInnerHTML`.** External HTML must be sanitized (DOMPurify) or parsed into
   a typed tree and rendered as React elements. This is a health data app — XSS is unacceptable.
 - **Machine-readable output owns stdout alone.** Under `--mode json` the banners, sign-in progress
