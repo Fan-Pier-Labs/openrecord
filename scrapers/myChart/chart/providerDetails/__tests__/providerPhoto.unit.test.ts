@@ -64,6 +64,12 @@ describe('fetchProviderPhoto', () => {
     expect((await fetchProviderPhoto(req, '/MyChart/photos/')).fileName).toBe('provider-photo.png')
   })
 
+  it('names the file from the content type when the path has no extension', async () => {
+    const { req } = mockRequest(() => new Response(JPEG, { headers: { 'content-type': 'image/jpeg' } }))
+    const file = await fetchProviderPhoto(req, 'https://mychart.example.com/mychart/Image/LoadPublicWithToken?fileId=abc')
+    expect(file.fileName).toBe('provider-photo.jpeg')
+  })
+
   it('passes an expired session through', async () => {
     const { req } = mockRequest(() => {
       throw new SessionExpiredError()

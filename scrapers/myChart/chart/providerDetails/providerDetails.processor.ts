@@ -14,7 +14,7 @@ import { boolOrNull, list, rec, strings, textOrNull } from '../../processors/rea
 import type { GetProviderBioPrivate } from '../careTeam/mychart.types';
 import type { ProviderDetailsStandard } from './standardized.types';
 
-export type { ProviderDetailsStandard, ProviderLicenseStandard, ProviderLocationStandard } from './standardized.types';
+export type { ProviderDetailsStandard } from './standardized.types';
 
 type Location = NonNullable<GetProviderBioPrivate['locations']>[number];
 type License = NonNullable<GetProviderBioPrivate['licenses']>[number];

@@ -42,5 +42,6 @@ export async function fetchProviderPhoto(mychartRequest: MyChartRequest, photoUr
     throw new Error(`MyChart answered the provider photo with ${bytes.byteLength} bytes, which is not a headshot.`);
   }
   const name = decodeURIComponent(url.pathname.split('/').pop() ?? '');
-  return { fileName: safeFileName(name, `provider-photo.${mimeType.slice('image/'.length) || 'jpg'}`), mimeType, bytes };
+  // mychart.tgh.org serves headshots from /Image/LoadPublicWithToken, a name with no extension to open it by.
+  return { fileName: safeFileName(/\.\w+$/.test(name) ? name : '', `provider-photo.${mimeType.slice('image/'.length) || 'jpg'}`), mimeType, bytes };
 }

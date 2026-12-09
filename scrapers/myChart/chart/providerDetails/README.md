@@ -38,8 +38,12 @@ instance's own origin (scheme, host and port); anything else is refused before a
 made, since it would carry the session's cookies elsewhere. The answer must be 2xx, `image/*`,
 and between 1 byte and 512 KB, or it is an error: a sign-in page or a 404 is not a photo.
 
-**Unverified on real instances.** Every bio captured live had `photoUrl: ""`, so where a real
-instance serves headshots, and whether it uses another host, has not been seen. fake-mychart
+**Seen on 1 real instance.** On mychart.tgh.org, 1 of 3 bios checked carried a `photoUrl`: an
+absolute URL on the instance's own origin, `https://<host>/mychart/Image/LoadPublicWithToken?…`
+(lower-case `mychart`, though the mount is `MyChart`), answered as a 200×250 `image/jpeg`
+through the session. The other two had `photoUrl: ""`, as did every bio captured earlier.
+Whether that URL also loads without a session is unchecked. Because its last path segment has
+no extension, the file is named `provider-photo.<type>` from the content type. fake-mychart
 serves a placeholder at its own `photoUrl` (`/MyChart/Content/Photos/<slug>.jpg`) and 404s
 any other slug.
 
@@ -52,7 +56,8 @@ any other slug.
   HTML-escaped (`Allergy &amp; Immunology`) and some `phoneNumber`s wrapped in Unicode bidi
   controls (U+202A–U+202E, U+2066–U+2069). Neither is rewritten here, because a MyChart field is
   never edited in place.
-- `photoUrl` is a portal path; the image behind it is only served to a signed-in session.
+- `photoUrl` is a portal path or an absolute URL on the instance; fetch it through the
+  session with `get_provider_photo`.
 
 ## Modes: what each mode carries
 

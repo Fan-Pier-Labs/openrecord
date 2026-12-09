@@ -6,7 +6,7 @@
  * `GetProviderBioPrivate` in `../careTeam/mychart.types.ts`.
  */
 
-export interface ProviderLocationStandard {
+interface ProviderLocationStandard {
   name: string | null;
   /** One line per entry: street, then city/state/zip. */
   address: string[];
@@ -14,7 +14,7 @@ export interface ProviderLocationStandard {
   isInNetwork: boolean | null;
 }
 
-export interface ProviderLicenseStandard {
+interface ProviderLicenseStandard {
   state: string | null;
   licenseNumber: string | null;
 }
@@ -31,7 +31,7 @@ export interface ProviderDetailsStandard {
   isInternal: boolean | null;
   locations: ProviderLocationStandard[];
   licenses: ProviderLicenseStandard[];
-  /** A portal path; the image is served only to a signed-in session. */
+  /** A portal path or an absolute URL on the instance; fetch it with get_provider_photo. */
   photoUrl: string | null;
   aboutMe: string | null;
 }
