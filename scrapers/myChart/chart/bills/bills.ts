@@ -230,7 +230,7 @@ export interface BillingDetailsModel {
   EncCID: string;
 }
 
-export async function getBillingDetailsModel(
+async function getBillingDetailsModel(
   mychartRequest: MyChartRequest,
   billingAccount: BillingAccount,
 ): Promise<BillingDetailsModel | null> {
