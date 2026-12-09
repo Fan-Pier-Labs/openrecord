@@ -214,6 +214,18 @@ export const TOOL_SPECS: ToolSpec[] = [
   { name: 'get_vitals', group: 'Record', description: 'Vitals history — blood pressure, heart rate, weight, BMI', args: { instance: 'optional' } },
   { name: 'get_immunizations', group: 'Record', description: 'Immunization records', args: { instance: 'optional' } },
   { name: 'get_care_team', group: 'Record', description: 'Care team members and their contact numbers', args: { instance: 'optional' } },
+  {
+    name: 'get_provider_details',
+    group: 'Record',
+    description: "One provider's credentials, specialties, NPI, clinic locations and licenses",
+    args: { provider_id: 'ID from the chosen get_care_team entry', instance: 'optional' },
+  },
+  {
+    name: 'get_provider_photo',
+    group: 'Record',
+    description: "A provider's headshot, by the photoUrl from get_provider_details",
+    args: { photo_url: 'photoUrl from get_provider_details', instance: 'optional' },
+  },
   { name: 'get_emergency_contacts', group: 'Record', description: 'Emergency contacts on file', args: { instance: 'optional' } },
   { name: 'get_goals', group: 'Record', description: 'Care team and patient goals', args: { instance: 'optional' } },
   { name: 'get_preventive_care', group: 'Record', description: 'Preventive care items — what is due, overdue, or complete', args: { instance: 'optional' } },
@@ -908,6 +920,11 @@ const HANDLERS: Record<string, Handler> = {
   get_vitals: (s) => clone(record(s).vitals),
   get_immunizations: (s) => clone(record(s).immunizations),
   get_care_team: (s) => clone(record(s).careTeam),
+  // The demo's care team rows carry no provider ID for this to be handed.
+  get_provider_photo: () =>
+    fail('The demo record has no provider photos. On a real MyChart account this returns the provider\'s headshot.'),
+  get_provider_details: () =>
+    fail('The demo record has no provider profiles. On a real MyChart account this returns the provider\'s credentials, specialties, NPI, clinic locations and licenses.'),
   get_emergency_contacts: (s) => clone(s.emergencyContacts),
   get_goals: (s) => clone(record(s).goals),
   get_preventive_care: (s) => clone(record(s).preventiveCare),
