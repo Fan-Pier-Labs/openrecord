@@ -259,8 +259,7 @@ describe('getNoteContent', () => {
 
   it("names MyChart's errorCode when it refuses the note", async () => {
     const req = mockRequest([TOKEN, LIST(), { body: JSON.stringify({ baseFontSize: 12, errorCode: 'NoSecurity' }), contentType: JSON_TYPE }])
-    const err = await getNoteContent(req, { csn: 'c', lrpId: 'l', hnoId: 'h', hnoDat: 'd' }).catch((e: unknown) => e as Error)
-    expect(err.message).toContain('NoSecurity')
+    await expect(getNoteContent(req, { csn: 'c', lrpId: 'l', hnoId: 'h', hnoDat: 'd' })).rejects.toThrow('NoSecurity')
   })
 
   it('sends the report-content body with all 4 identifiers', async () => {

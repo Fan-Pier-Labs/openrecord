@@ -28,7 +28,7 @@ so this script has nothing to run them against — see [`scrapers/npi/README.md`
 | `get_upcoming_visits` | 6373 | 1983 | 2492 | 619 |
 | `get_past_visits` | 145519 | 42623 | 53629 | 12551 |
 | `get_visit_notes` | 353 | 352 | 424 | 247 |
-| `get_note_content` | 687 | 482 | 497 | 497 |
+| `get_note_content` | 2714 | 482 | 497 | 497 |
 | `get_visit_avs` | 712 | 497 | 526 | 526 |
 | `get_lab_results` | 42001 | 17190 | 21363 | 5338 |
 | `get_imaging_results` | 42725 | 5210 | 6090 | 2781 |
@@ -8054,14 +8054,74 @@ Arguments: ```json
 ```
 
 <details>
-<summary><code>mode: raw</code> (687 chars)</summary>
+<summary><code>mode: raw</code> (2714 chars)</summary>
 
 ```json
 {
-  "reportContent": "<div class=\"note-body\"><h3>Progress Note - Annual Physical</h3><p><strong>Patient:</strong> Homer J. Simpson, age 69</p><p><strong>Provider:</strong> Julius Hibbert, MD</p><p><strong>Subjective:</strong> Patient reports overall feeling well. No acute complaints. Continues to work at Springfield Nuclear Power Plant.</p><p><strong>Objective:</strong> BP 145/95, HR 88, BMI 35.3 (obese).</p><p><strong>Assessment:</strong> Obesity. Hypertension, not at goal. Hypercholesterolemia.</p><p><strong>Plan:</strong> Reinforce dietary counseling. Continue current medications. Return in 3 months for re-evaluation.</p></div>",
-  "reportCss": "",
-  "baseFontSize": 0,
-  "stylesheets": []
+  "requests": [
+    {
+      "path": "/api/report-content/LoadReportContent",
+      "method": "POST",
+      "requestBody": {
+        "reportMnemonic": "OPEN_NOTES",
+        "reportID": "LRP-HOMER-002",
+        "contextID": "HNO-HOMER-002-A",
+        "contextDAT": "67800",
+        "contextINI": "HNO",
+        "csn": "CSN-HOMER-002",
+        "isFullReportPage": false,
+        "uniqueClass": "EID-1",
+        "nonce": ""
+      },
+      "status": 200,
+      "contentType": "application/json;charset=utf-8",
+      "body": {
+        "reportContent": "<div class=\"note-body\"><h3>Progress Note - Annual Physical</h3><p><strong>Patient:</strong> Homer J. Simpson, age 69</p><p><strong>Provider:</strong> Julius Hibbert, MD</p><p><strong>Subjective:</strong> Patient reports overall feeling well. No acute complaints. Continues to work at Springfield Nuclear Power Plant.</p><p><strong>Objective:</strong> BP 145/95, HR 88, BMI 35.3 (obese).</p><p><strong>Assessment:</strong> Obesity. Hypertension, not at goal. Hypercholesterolemia.</p><p><strong>Plan:</strong> Reinforce dietary counseling. Continue current medications. Return in 3 months for re-evaluation.</p></div>",
+        "reportCss": "",
+        "baseFontSize": 0,
+        "stylesheets": []
+      }
+    },
+    {
+      "path": "/api/visit-notes/GetVisitNotes",
+      "method": "POST",
+      "requestBody": {
+        "CSN": "CSN-HOMER-002",
+        "FromPvdPage": true
+      },
+      "status": 200,
+      "contentType": "application/json;charset=utf-8",
+      "body": {
+        "lrpID": "LRP-HOMER-002",
+        "depPhoneNumber": "555-0100",
+        "isAtLeastOneNoteSensitive": false,
+        "noteList": [
+          {
+            "hnoID": "HNO-HOMER-002-A",
+            "hnoDAT": "67800",
+            "displayName": "Progress Note",
+            "iso": "2026-01-10T09:30:00Z",
+            "isAddendum": false,
+            "provider": {
+              "name": "Julius Hibbert, MD",
+              "hasPhotoOnBlob": false,
+              "magicID": "PROV-HIBBERT"
+            },
+            "isNoteSensitive": false,
+            "attachments": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "/Visits/VisitsList",
+      "method": "GET",
+      "status": 200,
+      "contentType": "text/html; charset=utf-8",
+      "body": "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" dir=\"ltr\">\n<head>\n  <title>MyChart</title>\n  <meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\" />\n</head>\n<body>\n  <div class='hidden' id='__CSRFContainer'><input name=\"__RequestVerificationToken\" type=\"hidden\" value=\"fake-csrf-token-00000000000000000000000000000000\" /></div>\n  <script>\n(function () {\n  var originalFetch = window.fetch;\n  window.fetch = function (url, opts) {\n    opts = opts || {};\n    if ((opts.method || 'GET').toUpperCase() === 'POST') {\n      var el = document.querySelector('#__CSRFContainer input[name=__RequestVerificationToken]');\n      if (el) {\n        opts.headers = opts.headers || {};\n        if (!opts.headers['__RequestVerificationToken']) {\n          opts.headers['__RequestVerificationToken'] = el.value;\n        }\n      }\n    }\n    return originalFetch.call(this, url, opts);\n  };\n})();\n</script>\n  <div></div>\n</body>\n</html>",
+      "purpose": "token"
+    }
+  ]
 }
 ```
 
