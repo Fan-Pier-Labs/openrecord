@@ -56,6 +56,7 @@ import { preventiveCareGet, preventiveCarePost } from './preventiveCare';
 import { profileGet, profilePostPatterns } from './profile';
 import { questionnairesPost } from './questionnaires';
 import { referralsGet, referralsPost } from './referrals';
+import { requestedRecordsGet, requestedRecordsPost } from './requestedRecords';
 import { schedulingPost } from './scheduling';
 import { secondaryValidationPost } from './secondaryValidation';
 import { sessionGet, sessionGetPatterns, sessionGetPublic } from './session';
@@ -91,6 +92,7 @@ export const GET_PRIVATE: ExactRoutes = mergeExact(
   preventiveCareGet,
   profileGet,
   referralsGet,
+  requestedRecordsGet,
   visitsGet,
   vitalsGet,
   genericGet,
@@ -139,6 +141,7 @@ export const POST_ROUTES: ExactRoutes = mergeExact(
   preventiveCarePost,
   questionnairesPost,
   referralsPost,
+  requestedRecordsPost,
   schedulingPost,
   secondaryValidationPost,
   upcomingOrdersPost,
