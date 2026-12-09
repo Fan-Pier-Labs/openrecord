@@ -53,6 +53,7 @@ export {
   type MyChartErrorCode,
 } from '../../../shared/errorCodes';
 export { setLogSink, resetLogSink, silenceLogger, type LogSink } from '../../../shared/logger';
+export { MissingVerificationTokenError } from '../../../scrapers/myChart/core/util';
 export {
   machineLogin,
   humanLogin,
@@ -377,6 +378,13 @@ export {
   type CareTeamStandard,
   type CareTeamProviderStandard,
 } from '../../../scrapers/myChart/chart/careTeam/careTeam';
+export {
+  getProviderDetails,
+  fetchProviderDetailsRaw,
+  providerDetailsProcessor,
+  type ProviderDetailsStandard,
+} from '../../../scrapers/myChart/chart/providerDetails/providerDetails';
+export { fetchProviderPhoto, PHOTO_MAX_BYTES } from '../../../scrapers/myChart/chart/providerDetails/providerPhoto';
 export {
   getReferrals,
   fetchReferralsRaw,

@@ -65,6 +65,12 @@ export interface StudyImagePayload {
     pixelData?: Uint8Array;
     /** Raw CLO wrapper (calibration/window metadata) for the same image. */
     wrapperData?: Uint8Array;
+    /**
+     * A JPEG the eUnity viewer page rendered, at the viewer's resolution. Set
+     * instead of `pixelData` when the CLO path failed and the viewer's own
+     * pictures were fetched. `studyImageToBitmap` decodes either form.
+     */
+    jpegData?: Uint8Array;
   }>;
   errors: string[];
   /**
