@@ -86,6 +86,12 @@ const ARGS: Record<string, ArgSupplier> = {
     };
     return { hno_id: letters.letters[0]!.hnoId, csn: letters.letters[0]!.csn };
   },
+  get_provider_details: async (s) => {
+    const team = (await executeCapability(s, 'get_care_team', { mode: 'json' })) as {
+      ProvidersList: Array<{ ID: string }>;
+    };
+    return { provider_id: team.ProvidersList[0]!.ID };
+  },
 };
 
 async function firstVisitCsn(session: MyChartRequest): Promise<string> {
@@ -166,6 +172,15 @@ function sizeOf(payload: unknown): number {
 }
 
 async function main(): Promise<void> {
+  // The examples must be the fixtures, not whatever is left on the server. CI
+  // runs the integration suite against this same container first, and a write
+  // suite can file something a read here would then report — an EHI export
+  // request lands in `get_requested_records` as a pending release, stamped with
+  // the server's own date, which the pinned clock above cannot reach. That
+  // showed up as a doc the generator could not reproduce the next day.
+  const reset = await fetch(`http://${HOST}/reset`, { method: 'POST' });
+  if (!reset.ok) throw new Error(`fake-mychart reset failed: ${reset.status}`);
+
   const login = await myChartUserPassLogin({ hostname: HOST, user: 'homer', pass: 'donuts123', protocol: 'http' });
   if (login.state !== 'logged_in') throw new Error(`fake-mychart login failed: ${login.state}`);
   const session = login.mychartRequest;

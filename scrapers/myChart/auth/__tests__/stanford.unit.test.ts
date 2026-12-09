@@ -151,8 +151,11 @@ describe('Stanford MyHealth login', () => {
 
   it('refuses to register a passkey or an authenticator, which Stanford logins would never use', async () => {
     const req = new MyChartRequest('mychart.stanfordhealthcare.org')
+    // Coded, so a client can tell this permanent refusal from the session and
+    // token failures the same two calls report elsewhere.
+    await expect(setupPasskey(req)).rejects.toMatchObject({ code: 'MYCHART_CREDENTIAL_SETUP_UNSUPPORTED' })
+    await expect(setupTotp(req, 'pw')).rejects.toMatchObject({ code: 'MYCHART_CREDENTIAL_SETUP_UNSUPPORTED' })
     await expect(setupPasskey(req)).rejects.toThrow('own login portal')
-    await expect(setupTotp(req, 'pw')).rejects.toThrow('own login portal')
   })
 
   it('never asks the portal to send a code when skipSendCode is set', async () => {

@@ -55,6 +55,7 @@ import { supportsPasskeyAndTotp } from '../../../scrapers/myChart/auth/customPor
 import {
   ACCOUNT_PARAM,
   CAPABILITIES,
+  DEFAULT_PASSKEY_NAME,
   MODE_PARAM,
   MODEL_FACING_OUTPUT_MODE,
   PATIENT_PARAM,
@@ -191,6 +192,8 @@ function recommendPasskeyMessage(id: string): string {
     'never sent to Anthropic; and it registers a new sign-in credential on their MyChart account that stays ' +
     `valid on the portal until it is removed (\`delete_passkey\` with account "${id}", or ` +
     'disconnect_account, which deletes the local copy). ' +
+    `They will find it in MyChart's own security settings, named "${DEFAULT_PASSKEY_NAME}", which is where ` +
+    'they can revoke it without going through you. ' +
     `If — and only if — they say yes, call register_passkey with account "${id}".`
   );
 }
@@ -571,6 +574,9 @@ export async function imagingResult(
           total_images: study.totalImages,
           returned: study.images.length,
           shown_inline: preview.images.length,
+          ...(study.unsupportedViewer
+            ? { unsupported_viewer: { vendor: study.unsupportedViewer.vendor, viewer_origin: study.unsupportedViewer.viewerOrigin } }
+            : {}),
           ...(notes.length ? { note: notes.join(' ') } : {}),
           ...(errors.length ? { errors } : {}),
         },
@@ -587,11 +593,14 @@ export async function imagingResult(
   if (study.images.length === 0) {
     content.push({
       type: 'text',
-      text:
-        'No images could be downloaded for this study. ' +
-        (errors.length
-          ? 'See the errors above.'
-          : 'The study may not expose viewable image data, or the viewer session expired — try get_imaging_results again for a fresh image_id.'),
+      // An unsupported viewer must not be answered with "try again": it is the
+      // organization's choice of vendor, and no retry changes it.
+      text: study.unsupportedViewer
+        ? `${study.unsupportedViewer.message} The report itself is still available through get_imaging_results.`
+        : 'No images could be downloaded for this study. ' +
+          (errors.length
+            ? 'See the errors above.'
+            : 'The study may not expose viewable image data, or the viewer session expired — try get_imaging_results again for a fresh image_id.'),
     });
   }
 

@@ -20,6 +20,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { MyChartRequest } from '../core/myChartRequest';
 import { type FdiContext, followSamlChain, getImageViewerSamlUrl } from './imagingViewer';
+import type { UnsupportedImagingViewer } from './imagingViewerVendor';
 import { scraperFetch } from '../../http';
 import { sortImagesByPatientPosition } from '../clo-image-parser/sortByPatientPosition';
 import { logger } from '../../../shared/logger';
@@ -873,8 +874,11 @@ export async function initEunitySession(
   const viewerSession = await getImageViewerSamlUrl(mychartRequest, fdiContext);
   if (!viewerSession?.samlUrl) return null;
 
-  const session = await followSamlChain(mychartRequest, viewerSession.samlUrl);
-  if (!session) return null;
+  const handoff = await followSamlChain(mychartRequest, viewerSession.samlUrl);
+  // Null for either outcome here: this entry point has nowhere to report an
+  // unsupported viewer. `downloadImagingStudyDirect` is the one that does.
+  if (handoff?.kind !== 'eunity') return null;
+  const session = handoff;
 
   const studyParams = parseEunityStudyParams(session.viewerUrl, session.viewerBody);
   if (!studyParams) return null;
@@ -945,6 +949,17 @@ export interface DirectDownloadResult {
   errors: string[];
   /** Parsed series info from the AMF response */
   seriesList?: SeriesInfo[];
+  /**
+   * Set when the organization's image viewer is not eUnity, the only vendor
+   * this pipeline speaks to. **Terminal** — do not retry; show
+   * `unsupportedViewer.message` and fall back to opening the study in
+   * MyChart's own viewer. When this is set, `errors` carries the same message
+   * so a caller that ignores the field still says something sensible.
+   *
+   * Absent on every other failure, including a transient one, which leaves
+   * `images` empty and `errors` populated.
+   */
+  unsupportedViewer?: UnsupportedImagingViewer;
 }
 
 export interface DirectDownloadedImage {
@@ -1109,7 +1124,19 @@ function isCloFormat(buf: Buffer): boolean {
  * 4. Calls AmfServicesServlet getStudyListMeta to initialize the session and get series info
  * 5. Downloads CLO image data for each series via CustomImageServlet
  *
- * Returns the download results including file paths, sizes, and any errors.
+ * **Supported viewers: eUnity only** (Client Outlook, now Hyland) — steps 3 to
+ * 5 are one vendor's protocol. MyChart hands imaging off to whatever viewer the
+ * organization bought, and the others (NilRead among them) share none of it.
+ *
+ * So a caller gets one of three answers, and they are not interchangeable:
+ *
+ * | Answer | Means | Do |
+ * | --- | --- | --- |
+ * | `images` non-empty | downloaded | — |
+ * | `unsupportedViewer` set | the organization runs another viewer vendor | **do not retry**; hand the user the viewer link |
+ * | `errors` non-empty, `unsupportedViewer` unset | this attempt failed | retry is reasonable |
+ *
+ * Never throws: every failure, fatal ones included, comes back in `errors`.
  */
 export async function downloadImagingStudyDirect(
   mychartRequest: MyChartRequest,
@@ -1133,19 +1160,30 @@ export async function downloadImagingStudyDirect(
       return result;
     }
 
-    // Step 2: Follow SAML chain to eUnity
+    // Step 2: Follow SAML chain to eUnity. A chain that completes on some
+    // other vendor's viewer is reported as such, not as a failure: the caller
+    // has to choose the viewer-link fallback deliberately, and retrying
+    // cannot change which viewer the organization runs.
     logger.debug('      Following SAML chain...');
-    const session = await followSamlChain(mychartRequest, viewerSession.samlUrl);
-    if (!session) {
+    const handoff = await followSamlChain(mychartRequest, viewerSession.samlUrl);
+    if (!handoff) {
       result.errors.push('Failed to follow SAML chain to eUnity');
       return result;
     }
+    if (handoff.kind === 'unsupported') {
+      result.unsupportedViewer = handoff.viewer;
+      result.errors.push(handoff.viewer.message);
+      return result;
+    }
+    const session = handoff;
     logger.debug(`      Got eUnity session (JSESSIONID: ${session.jsessionId?.substring(0, 12)}...)`);
 
     // Step 3: Extract study params from viewer URL
     const studyParams = parseEunityStudyParams(session.viewerUrl, session.viewerBody);
     if (!studyParams) {
-      result.errors.push(`Could not extract study params from viewer URL: ${session.viewerUrl}`);
+      // Origin only. The full viewer URL is a single-use credential and can
+      // carry an accession number and MRN; this string reaches Sentry.
+      result.errors.push(`Could not extract study params from the eUnity viewer at ${new URL(session.viewerUrl).origin}`);
       return result;
     }
     logger.debug(`      Study params: accession=${studyParams.accession}, serviceInstance=${studyParams.serviceInstance}`);
@@ -1214,7 +1252,7 @@ export async function downloadImagingStudyDirect(
 
     async function downloadOne(series: NonNullable<typeof studyInfo>['series'][0]): Promise<void> {
       try {
-        const { data } = await downloadImage(session!.cookieJar, baseUrl, {
+        const { data } = await downloadImage(session.cookieJar, baseUrl, {
           studyUID: studyInfo!.studyUID,
           seriesUID: series.seriesUID,
           objectUID: series.instanceUID,
@@ -1254,7 +1292,7 @@ export async function downloadImagingStudyDirect(
           const filePath = path.join(outputDir, fileName);
           await fs.promises.writeFile(filePath, data);
 
-          const pixelLevels = await downloadProgressiveClopixel(session!.cookieJar, baseUrl, {
+          const pixelLevels = await downloadProgressiveClopixel(session.cookieJar, baseUrl, {
             studyUID: studyInfo!.studyUID,
             seriesUID: series.seriesUID,
             objectUID: series.instanceUID,

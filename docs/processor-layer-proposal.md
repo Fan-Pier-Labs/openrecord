@@ -232,6 +232,7 @@ of each of the two), with the drop reasons from §2.
 | `get_insurance_benefits` | [`scrapers/myChart/chart/insuranceBenefits/README.md`](../scrapers/myChart/chart/insuranceBenefits/README.md) |
 | `get_insurance_payers` | [`scrapers/myChart/chart/insurancePayers/README.md`](../scrapers/myChart/chart/insurancePayers/README.md) |
 | `get_care_team` | [`scrapers/myChart/chart/careTeam/README.md`](../scrapers/myChart/chart/careTeam/README.md) |
+| `get_provider_details` | [`scrapers/myChart/chart/providerDetails/README.md`](../scrapers/myChart/chart/providerDetails/README.md) |
 | `get_referrals` | [`scrapers/myChart/chart/referrals/README.md`](../scrapers/myChart/chart/referrals/README.md) |
 | `get_upcoming_orders` | [`scrapers/myChart/chart/upcomingOrders/README.md`](../scrapers/myChart/chart/upcomingOrders/README.md) |
 | `get_questionnaires` | [`scrapers/myChart/chart/questionnaires/README.md`](../scrapers/myChart/chart/questionnaires/README.md) |
@@ -239,6 +240,7 @@ of each of the two), with the drop reasons from §2.
 | `get_activity_feed` | [`scrapers/myChart/chart/activityFeed/README.md`](../scrapers/myChart/chart/activityFeed/README.md) |
 | `get_education_materials` | [`scrapers/myChart/chart/educationMaterials/README.md`](../scrapers/myChart/chart/educationMaterials/README.md) |
 | `get_ehi_export` | [`scrapers/myChart/chart/ehiExport/README.md`](../scrapers/myChart/chart/ehiExport/README.md) |
+| `get_requested_records` | [`scrapers/myChart/chart/requestedRecords/README.md`](../scrapers/myChart/chart/requestedRecords/README.md) |
 | `get_linked_accounts` | [`scrapers/myChart/chart/otherMyCharts/README.md`](../scrapers/myChart/chart/otherMyCharts/README.md) |
 | `get_emergency_contacts` | [`scrapers/myChart/chart/emergencyContacts/README.md`](../scrapers/myChart/chart/emergencyContacts/README.md) |
 | `get_notification_preferences` | [`scrapers/myChart/chart/notificationPreferences/README.md`](../scrapers/myChart/chart/notificationPreferences/README.md) |
