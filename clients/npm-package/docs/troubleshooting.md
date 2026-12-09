@@ -89,8 +89,15 @@ to `--output`, or `./imaging-output/`. The printed JSON includes each file's pat
 **`sharp` fails to install or load.**
 `sharp` is a native image library used to encode downloaded images. Its prebuilt binaries cover
 macOS, Windows and common Linux, but some platforms (Alpine/musl, unusual architectures) need
-extra steps; see the [sharp installation guide](https://sharp.pixelplumbing.com/install). The
-pure-JS `convertCloToJpgPureJs` avoids it entirely in your own code.
+extra steps; see the [sharp installation guide](https://sharp.pixelplumbing.com/install). It is an
+optional dependency loaded on the first image conversion, so a failed install doesn't fail your
+install and the error points at the call that needs it — run `npm install sharp` to fix it.
+
+Downloading imaging does not need it: without sharp the CLI encodes the study's JPEGs with
+`jpeg-js` instead and says so. Both encoders run at quality 100, so you lose no image quality —
+only the file sizes differ. In your own code `convertCloToJpgPureJs` / `convertBitmapToJpgPureJs`
+avoid sharp the same way.
+PNG, TIFF, WebP and AVIF have no pure-JS encoder and still need sharp.
 
 ## Still stuck?
 

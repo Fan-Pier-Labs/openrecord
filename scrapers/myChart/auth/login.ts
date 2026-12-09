@@ -6,12 +6,16 @@ import * as cheerio from 'cheerio';
 
 import { getRequestVerificationTokenFromBody } from "../core/util";
 import { sendTelemetryEvent } from "../../../shared/telemetry";
-import { acceptTermsAndConditions } from "./termsAndConditions";
+import { landedOnTermsAndConditions, resolveTermsAndConditions } from "./termsAndConditions";
 import { isBlockedInstance } from "./blockedInstances";
-import { MASKED_EMAIL_RE, MASKED_PHONE_RE } from "./maskedContact";
+import { MASKED_EMAIL_RE, MASKED_PHONE_IN_DOCUMENT_RE, MASKED_PHONE_RE } from "./maskedContact";
 import { customPortalFor, completeCustomPortal2fa } from "./customPortals";
 import { createAssertion, type PasskeyCredential } from "./softwareAuthenticator";
+import { readActivePatientFromHomeHtml, type ActivePatient } from "./activePatient";
+import { looksLikeSignedOutPage, SIGNED_OUT_URL_RE } from '../core/signedOutPage';
 import { logger } from '../../../shared/logger';
+import { CodedError } from '../../../shared/detailedError';
+import type { MyChartErrorCode } from '../../../shared/errorCodes';
 
 
 // MyChart's login route. When a root redirect lands on it, everything in front
@@ -153,6 +157,28 @@ export function looksLikeLoginPage(html: string): boolean {
     || bodyLower.includes('error: please enable cookies to log in')
     || bodyLower.includes('secondaryvalidationcontroller')
     || bodyLower.includes('mychart® licensed from epic');
+}
+
+/**
+ * Which signal says a post-credential response is MyChart's 2FA page, or null
+ * when neither does.
+ *
+ * Two signals, because an instance may only carry one. Older releases name the
+ * page's own controller in the markup — lowercased in the script URL
+ * (`secondaryvalidationcontroller.min.js`), capitalised in the script itself —
+ * which is why the match is case-insensitive; the check used to run against the
+ * raw body and so only ever matched the URL spelling. Newer React-rendered
+ * instances (`mychart.tgh.org`) name the controller nowhere at all, and only the
+ * landing URL says `/Authentication/SecondaryValidation`.
+ *
+ * Returned rather than a boolean so the login log says WHICH signal fired: on an
+ * instance we have no capture of, that is the difference between a report we can
+ * act on and three `false`s.
+ */
+export function secondaryValidationSignal(html: string, url: string): 'controller' | 'url' | null {
+  if (html.toLowerCase().includes('secondaryvalidationcontroller')) return 'controller';
+  if (url.toLowerCase().includes('secondaryvalidation')) return 'url';
+  return null;
 }
 
 /**
@@ -470,6 +496,84 @@ export async function determineFirstPathPart(mychartRequest: MyChartRequest): Pr
   return mychartRequest;
 }
 
+/**
+ * The query MyChart's own device-check controller appends when it sends the
+ * browser back for the real challenge page.
+ */
+const RAN_DEVICE_CHECK_QUERY = '?ranDeviceCheck=1';
+
+/**
+ * Whether this is MyChart's device-check interstitial rather than the 2FA
+ * challenge page.
+ *
+ * `/Authentication/SecondaryValidation` can answer 200 with a shell that only
+ * loads `devicecheckcontroller.min.js`. That controller looks for a remembered
+ * device id in `localStorage`, POSTs it to `SecondaryValidation/DeviceCheck`
+ * if it finds one, and then — either way — redirects to the same path with
+ * `?ranDeviceCheck=1`, which is where the challenge actually lives. Verified
+ * on mychart.tgh.org: the shell is 30 KB with no delivery method, no masked
+ * contact and no `TwoFactorSettings`, while `?ranDeviceCheck=1` is 114 KB and
+ * has all three.
+ *
+ * Reading the shell as the challenge page is what #670 was: the controller
+ * check came back false and no delivery method was found, because neither was
+ * on the page being read. Matched on the controller it loads instead, because
+ * that is the one thing the shell positively says about itself.
+ */
+function looksLikeDeviceCheckShell(html: string): boolean {
+  const lower = html.toLowerCase();
+  return lower.includes('devicecheckcontroller') && !lower.includes('secondaryvalidationcontroller');
+}
+
+/**
+ * The 2FA challenge page, given whatever body we landed on.
+ *
+ * Returns the body unchanged on an instance that serves the challenge directly;
+ * takes the device-check hop on one that doesn't. We carry no remembered device
+ * id, which is the case where MyChart's own controller skips its `DeviceCheck`
+ * POST and goes straight to the redirect, so the hop is a plain GET.
+ */
+async function fetchSecondaryValidationPage(
+  mychartRequest: MyChartRequest,
+  landedBody: string,
+): Promise<string> {
+  if (!looksLikeDeviceCheckShell(landedBody)) return landedBody;
+  logger.debug('[login] Landed on the device-check interstitial — asking for the challenge page itself');
+  const res = await mychartRequest.makeRequest({
+    path: '/Authentication/SecondaryValidation' + RAN_DEVICE_CHECK_QUERY,
+  });
+  return res.text();
+}
+
+/** One way of asking `SendCode` for a code, and the channel it asks for. */
+type SendCodeShape = { body: string; label: string; method: 'email' | 'sms' };
+
+/**
+ * The `SendCode` parameter shapes, per channel.
+ *
+ * Instances disagree about the parameter name, and an instance that doesn't take
+ * a shape answers `Success: false` rather than erroring (seen on bilh.org), so
+ * the only way to use a channel is to try its shapes until one is accepted.
+ * SMS has two: `deliveryMethodSMS=true` on newer instances, and the legacy
+ * `deliveryMethodEmail=false`. The newer one goes first — an instance that takes
+ * both would otherwise be sent the legacy shape and, if it merely ignores the
+ * unknown parameter, could text the person twice.
+ *
+ * The order costs a legacy-only instance one refused POST before the shape it
+ * takes. That is the deliberate trade: no ordering is best for both populations,
+ * and a refused POST is cheaper than a second text. Don't flip it back without a
+ * capture showing which population is actually larger.
+ */
+const EMAIL_SEND_CODE_SHAPES: readonly SendCodeShape[] = [
+  { body: 'deliveryMethodEmail=true&resendCode=false&workflow=1', label: 'email', method: 'email' },
+];
+const SMS_SEND_CODE_SHAPES: readonly SendCodeShape[] = [
+  { body: 'deliveryMethodSMS=true&resendCode=false&workflow=1', label: 'sms-new', method: 'sms' },
+  { body: 'deliveryMethodEmail=false&resendCode=false&workflow=1', label: 'sms-legacy', method: 'sms' },
+];
+/** SMS first: a text-only instance is the common case for a page that names nothing. */
+const ALL_SEND_CODE_SHAPES: readonly SendCodeShape[] = [...SMS_SEND_CODE_SHAPES, ...EMAIL_SEND_CODE_SHAPES];
+
 export type TwoFaDeliveryInfo = {
   method: 'email' | 'sms';
   // Masked contact, e.g. "***-***-1234" or "ab***@example.com". Scraped, so it
@@ -478,20 +582,61 @@ export type TwoFaDeliveryInfo = {
 }
 
 export type LoginResult = {
-  state: 'logged_in' | 'need_2fa' | 'invalid_login' | 'error'
+  /**
+   * `terms_not_accepted` only happens when the caller passed `acceptTerms: false`:
+   * MyChart showed its Terms & Conditions wall and we left it standing, so the
+   * session is NOT usable. A person has to sign in and accept.
+   */
+  state: 'logged_in' | 'need_2fa' | 'invalid_login' | 'terms_not_accepted' | 'error'
   error?: string
+  /**
+   * Why, as a stable code (`shared/errorCodes.ts`), on every `error` state.
+   * `error` is prose for a person; this is what a caller branches and logs on.
+   */
+  code?: MyChartErrorCode
   mychartRequest: MyChartRequest;
 
   // only set if need2fa is true
   twoFaSentTime?: number;
   twoFaDelivery?: TwoFaDeliveryInfo | undefined;
 
+  /**
+   * MyChart put its Terms & Conditions wall in front of this login. True on a
+   * `logged_in` result means we accepted them on the person's behalf just now;
+   * on `terms_not_accepted` it means we didn't. Absent means the wall never
+   * appeared — nothing was agreed to.
+   */
+  termsPresented?: boolean;
+
+  /**
+   * Who the session landed on, read off the page this login already fetched —
+   * no extra request. Only set on `logged_in`, and absent when the login ended
+   * somewhere other than `/Home` (the Terms & Conditions wall), where there is
+   * nothing to read. See {@link ActivePatient}.
+   */
+  activePatient?: ActivePatient | undefined;
+
 }
 
 /**
- * Parse the secondary validation (2FA) page to detect which delivery methods are available.
- * Real MyChart pages show buttons like "Email to me" or "Text to my phone".
- * Returns which methods are available and any masked contact info found near the buttons.
+ * Which delivery methods MyChart's 2FA page offers, and the masked contact it
+ * printed for each.
+ *
+ * Older instances render the choice as buttons ("Email to me", "Text to my
+ * phone"), which is what the two DOM passes below read. React-rendered ones
+ * (`mychart.tgh.org`) render an empty mount point instead: no buttons, no
+ * paragraphs, nothing for a selector to match, so a DOM-only read reports
+ * "neither" on an instance that texts — and the caller then has to guess, which
+ * is what the `SendCode` fallback in `myChartUserPassLogin` is for.
+ *
+ * The last pass is for those: it reads the document as text, where an embedded
+ * model's JSON lives too. The only thing it looks for is the masked contact the
+ * page has to show the person so they know where to look — a channel MyChart
+ * prints an address or number for is a channel it offers.
+ *
+ * Unverified on `mychart.tgh.org`: we have no capture of its 2FA page, so
+ * whether it prints a masked contact anywhere in the document is unknown. See
+ * [README](README.md#two-factor-delivery-detection).
  */
 export function parse2faDeliveryMethods(html: string): {
   hasEmail: boolean;
@@ -537,6 +682,25 @@ export function parse2faDeliveryMethods(html: string): {
       if (phoneMatch) smsContact = phoneMatch[0];
     }
   });
+
+  // Nothing in the DOM: read the whole document as text, which is where a
+  // React page's model JSON sits. The number is matched with the document
+  // pattern, not the one used above — inline minified JS is in scope here, and
+  // `**` there is the exponent operator, so `2**1024` otherwise reads as a phone
+  // masked down to its last four digits.
+  if (!emailContact) {
+    const emailMatch = MASKED_EMAIL_RE.exec(html);
+    if (emailMatch) emailContact = emailMatch[0];
+  }
+  if (!smsContact) {
+    const phoneMatch = MASKED_PHONE_IN_DOCUMENT_RE.exec(html);
+    if (phoneMatch) smsContact = phoneMatch[0];
+  }
+
+  // A printed contact is MyChart naming the channel, so it counts as the method
+  // being on offer — the buttons are just the one place it used to be found.
+  if (emailContact) hasEmail = true;
+  if (smsContact) hasSms = true;
 
   return { hasEmail, hasSms, emailContact, smsContact };
 }
@@ -601,7 +765,7 @@ export async function detectUsernameField(mychartRequest: MyChartRequest, loginP
   }
 }
 
-export async function myChartUserPassLogin ({hostname, user, pass, skipSendCode, protocol, trustedDeviceId}: {hostname: string, user: string, pass: string, skipSendCode?: boolean | undefined, protocol?: string | undefined, trustedDeviceId?: string | null | undefined}): Promise<LoginResult> {
+export async function myChartUserPassLogin ({hostname, user, pass, skipSendCode, protocol, trustedDeviceId, acceptTerms}: {hostname: string, user: string, pass: string, skipSendCode?: boolean | undefined, protocol?: string | undefined, trustedDeviceId?: string | null | undefined, acceptTerms?: boolean | undefined}): Promise<LoginResult> {
   // Fire-and-forget telemetry — never blocks or breaks the scraper
   sendTelemetryEvent('scraper_login_started', { hostname }, 'scraper');
 
@@ -617,7 +781,7 @@ export async function myChartUserPassLogin ({hostname, user, pass, skipSendCode,
   }
 
   if (isBlockedInstance(hostname)) {
-    throw new Error(`${hostname} is not supported. central.mychart.org is a portal aggregator and cannot be scraped directly. Please use the individual hospital MyChart instance instead.`);
+    throw new CodedError('MYCHART_UNSUPPORTED_HOST', `${hostname} is not supported. central.mychart.org is a portal aggregator and cannot be scraped directly. Please use the individual hospital MyChart instance instead.`);
   }
 
   const portal = customPortalFor(hostname);
@@ -637,7 +801,7 @@ export async function myChartUserPassLogin ({hostname, user, pass, skipSendCode,
 
   if (!foundMyChartFirstPathPart) {
     logger.debug('could not determine first path part')
-    return {state: 'error', error: 'could not determine first path part', mychartRequest}
+    return {state: 'error', error: 'could not determine first path part', code: 'MYCHART_MOUNT_NOT_FOUND', mychartRequest}
   }
 
 
@@ -686,7 +850,8 @@ export async function myChartUserPassLogin ({hostname, user, pass, skipSendCode,
   const responseUrl = res.url || '';
 
   logger.debug(`[login] DoLogin response: status=${res.status} url=${responseUrl}`);
-  logger.debug(`[login] Page checks: has_secondaryvalidationcontroller=${secondaryAuthPage.includes('secondaryvalidationcontroller')} has_md_home_index=${secondaryAuthPage.toLowerCase().includes('md_home_index')} has_termsconditions=${responseUrl.toLowerCase().includes('termsconditions')}`);
+  const twoFaSignal = secondaryValidationSignal(secondaryAuthPage, responseUrl);
+  logger.debug(`[login] Page checks: secondary_validation=${twoFaSignal ?? 'no'} has_md_home_index=${secondaryAuthPage.toLowerCase().includes('md_home_index')} has_termsconditions=${responseUrl.toLowerCase().includes('termsconditions')}`);
 
   // If the user is required to set up 2fa but hasn't set up 2fa yet, there may be a message stating that they have to set up 2fa.
 
@@ -702,19 +867,23 @@ export async function myChartUserPassLogin ({hostname, user, pass, skipSendCode,
     }
   }
 
-  // If we need to do 2fa (check both body content and response URL):
-  if (secondaryAuthPage.includes('secondaryvalidationcontroller') || urlLower.includes('secondaryvalidation')) {
+  // 2FA, by whichever signal said so (see `secondaryValidationSignal`).
+  if (twoFaSignal) {
 
-    requestVerificationToken = getRequestVerificationTokenFromBody(secondaryAuthPage)
+    // What we landed on may be the device-check interstitial rather than the
+    // challenge page — everything below has to read the real one.
+    const challengePage = await fetchSecondaryValidationPage(mychartRequest, secondaryAuthPage);
+
+    requestVerificationToken = getRequestVerificationTokenFromBody(challengePage)
     if (!requestVerificationToken) {
       logger.debug('could not find request verification token on the 2FA page')
-      return {state: 'error', error: 'could not find request verification token', mychartRequest}
+      return {state: 'error', error: 'could not find request verification token', code: 'MYCHART_NO_VERIFICATION_TOKEN', mychartRequest}
     }
 
     const codeSendTimeBefore = Date.now()
 
     // Detect which 2FA delivery methods are available on the page
-    const deliveryMethods = parse2faDeliveryMethods(secondaryAuthPage);
+    const deliveryMethods = parse2faDeliveryMethods(challengePage);
     logger.debug('2FA delivery methods:', JSON.stringify(deliveryMethods));
 
     let twoFaDelivery: TwoFaDeliveryInfo | undefined;
@@ -724,15 +893,6 @@ export async function myChartUserPassLogin ({hostname, user, pass, skipSendCode,
       // I don't think we need to do this, but just in case
       await mychartRequest.makeRequest({path: '/Authentication/SecondaryValidation/GetSMSConsentStrings?noCache=' + Math.random()})
 
-      // Determine delivery method:
-      // - Both detected → use email (deliveryMethodEmail=true)
-      // - Only one detected → use that one
-      // - Neither detected (JS-rendered page) → try all three param formats
-      //
-      // MyChart instances use different SendCode parameter names:
-      //   - deliveryMethodEmail=true  (send via email)
-      //   - deliveryMethodEmail=false (send via SMS on older instances)
-      //   - deliveryMethodSMS=true    (send via SMS on newer instances like bilh.org)
       let sentMethod: 'email' | 'sms' | null = null;
 
       const sendCodeHeaders = {
@@ -740,63 +900,65 @@ export async function myChartUserPassLogin ({hostname, user, pass, skipSendCode,
         '__RequestVerificationToken': requestVerificationToken,
       };
 
-      async function trySendCode(body: string, label: string): Promise<boolean> {
+      async function trySendCode(shape: SendCodeShape): Promise<boolean> {
         const resp = await mychartRequest.makeRequest({
           path: "/Authentication/SecondaryValidation/SendCode?noCache=" + Math.random(),
           headers: sendCodeHeaders,
-          body,
+          body: shape.body,
           method: "POST",
         });
         const respBody = await resp.text();
         const success = respBody.includes('"Success":true');
-        logger.debug(`[login] SendCode ${label}: status=${resp.status} success=${success}`);
+        logger.debug(`[login] SendCode ${shape.label}: status=${resp.status} success=${success}`);
         return success;
       }
 
-      if (deliveryMethods.hasEmail && deliveryMethods.hasSms) {
-        logger.debug('[login] Both email and SMS detected, using email');
-        if (await trySendCode('deliveryMethodEmail=true&resendCode=false&workflow=1', 'email')) {
-          sentMethod = 'email';
+      async function sendFirstThatWorks(shapes: readonly SendCodeShape[]): Promise<'email' | 'sms' | null> {
+        for (const shape of shapes) {
+          if (await trySendCode(shape)) return shape.method;
         }
-      } else if (deliveryMethods.hasEmail) {
-        logger.debug('[login] Only email detected, using email');
-        if (await trySendCode('deliveryMethodEmail=true&resendCode=false&workflow=1', 'email')) {
-          sentMethod = 'email';
-        }
-      } else if (deliveryMethods.hasSms) {
-        logger.debug('[login] Only SMS detected, using SMS');
-        if (await trySendCode('deliveryMethodEmail=false&resendCode=false&workflow=1', 'sms-legacy')) {
-          sentMethod = 'sms';
-        }
+        return null;
       }
 
-      // If nothing detected or detected method failed, try all formats
+      // What the page said, if it said anything. Email wins when both are on
+      // offer: it is the channel that doesn't cost the person a text.
+      const detected = deliveryMethods.hasEmail
+        ? EMAIL_SEND_CODE_SHAPES
+        : deliveryMethods.hasSms ? SMS_SEND_CODE_SHAPES : [];
+
+      if (detected.length) {
+        logger.debug(`[login] Page offers ${deliveryMethods.hasEmail ? 'email' : 'SMS'}, sending that`);
+        sentMethod = await sendFirstThatWorks(detected);
+      }
+
+      // Fallback, and only a fallback: the page named no channel, or the one it
+      // named refused every parameter shape. Trying all of them can make an
+      // instance send on a channel the caller never heard about, so it is worth
+      // knowing which hosts land here — that is the list of 2FA pages still
+      // needing a capture.
       if (!sentMethod) {
-        logger.debug('[login] Trying all SendCode formats...');
-        // Try SMS formats first (more common for text-only instances)
-        if (await trySendCode('deliveryMethodSMS=true&resendCode=false&workflow=1', 'sms-new')) {
-          sentMethod = 'sms';
-        } else if (await trySendCode('deliveryMethodEmail=false&resendCode=false&workflow=1', 'sms-legacy')) {
-          sentMethod = 'sms';
-        } else if (await trySendCode('deliveryMethodEmail=true&resendCode=false&workflow=1', 'email')) {
-          sentMethod = 'email';
-        }
+        logger.debug(detected.length
+          ? '[login] Detected delivery method refused every SendCode shape — trying the rest'
+          : '[login] 2FA page named no delivery method — falling back to trying every SendCode shape');
+        sendTelemetryEvent('scraper_2fa_delivery_undetected', { hostname, detected: detected.length > 0 }, 'scraper');
+        sentMethod = await sendFirstThatWorks(ALL_SEND_CODE_SHAPES.filter((shape) => !detected.includes(shape)));
       }
 
-      if (!sentMethod) {
-        logger.debug('[login] All SendCode attempts failed — could not send 2FA code');
-      }
-
-      // Try to extract masked contact info
-      let contact: string | undefined;
+      // The channel the instance accepted is the only thing we know for certain
+      // about where the code went, so it — not the markup read — is what the
+      // caller is told. Nothing accepted means nothing was sent: leaving
+      // `twoFaDelivery` unset says "we don't know", where the old `else` branch
+      // claimed SMS and sent a person looking at a phone that never buzzed.
       if (sentMethod === 'email') {
-        contact = deliveryMethods.emailContact;
+        const contact = deliveryMethods.emailContact;
         twoFaDelivery = { method: 'email', contact };
         logger.debug(`Asked for a 2FA code to be sent to email${contact ? ` (${contact})` : ''}, waiting for email to arrive`);
-      } else {
-        contact = deliveryMethods.smsContact;
+      } else if (sentMethod === 'sms') {
+        const contact = deliveryMethods.smsContact;
         twoFaDelivery = { method: 'sms', contact };
         logger.debug(`Asked for a 2FA code to be sent via SMS${contact ? ` (${contact})` : ''}`);
+      } else {
+        logger.debug('[login] All SendCode attempts failed — could not send 2FA code');
       }
     } else {
       logger.debug("Skipping SendCode (using TOTP)")
@@ -815,27 +977,41 @@ export async function myChartUserPassLogin ({hostname, user, pass, skipSendCode,
   if (bodyLower.includes('md_home_index')) {
     return {
       state: 'logged_in',
-      mychartRequest
+      mychartRequest,
+      // This page IS /Home, so it carries the print header and the patient
+      // selector. Reading them here is what spares every caller a round trip.
+      activePatient: readActivePatientFromHomeHtml(secondaryAuthPage)
     }
   }
 
-  // Check if we landed on Terms & Conditions page — auto-accept silently
-  // Use the response URL to avoid false positives from pages that merely
-  // reference "termsconditions" in CSS/JS/footer links.
-  if (urlLower.includes('termsconditions') || (bodyLower.includes('terms and conditions') && !urlLower.includes('/home'))) {
-    logger.debug('Landed on Terms & Conditions page after login, auto-accepting');
-    const accepted = await acceptTermsAndConditions(mychartRequest);
-    if (accepted) {
+  // Terms & Conditions wall. Accepting is a click on the person's account, so
+  // the caller's policy decides (`acceptTerms: false` refuses), and either way
+  // the result says the wall was there.
+  if (landedOnTermsAndConditions(responseUrl, secondaryAuthPage)) {
+    logger.debug('Landed on Terms & Conditions page after login');
+    const terms = await resolveTermsAndConditions(mychartRequest, acceptTerms);
+    if (terms === 'accepted') {
       return {
         state: 'logged_in',
-        mychartRequest
+        mychartRequest,
+        termsPresented: true
+      }
+    }
+    if (terms === 'refused') {
+      return {
+        state: 'terms_not_accepted',
+        error: 'MyChart requires accepting new Terms & Conditions, which this login was told not to do',
+        mychartRequest,
+        termsPresented: true
       }
     }
     logger.debug('Failed to auto-accept Terms & Conditions');
     return {
       state: 'error',
       error: 'Failed to accept MyChart Terms & Conditions',
-      mychartRequest
+      code: 'MYCHART_TERMS_ACCEPT_FAILED',
+      mychartRequest,
+      termsPresented: true
     }
   }
 
@@ -845,6 +1021,7 @@ export async function myChartUserPassLogin ({hostname, user, pass, skipSendCode,
   return {
     state: 'error',
     error: 'Login failed: ended up on an unexpected page',
+    code: 'MYCHART_UNEXPECTED_PAGE',
     mychartRequest
   }
 
@@ -855,11 +1032,18 @@ export async function myChartUserPassLogin ({hostname, user, pass, skipSendCode,
 // then we have full access to the user's mychart account.
 
 export type TwoFaResult = {
-  state: 'logged_in' | 'invalid_2fa' | 'error'
+  /** `terms_not_accepted`: see {@link LoginResult.state}. */
+  state: 'logged_in' | 'invalid_2fa' | 'terms_not_accepted' | 'error'
   mychartRequest: MyChartRequest
+  /** Why, as a stable code (`shared/errorCodes.ts`), on every `error` state. */
+  code?: MyChartErrorCode
+  /** See {@link LoginResult.termsPresented}. */
+  termsPresented?: boolean
+  /** See {@link LoginResult.activePatient}. */
+  activePatient?: ActivePatient | undefined
 }
 
-export async function complete2faFlow({mychartRequest, code, twofaCodeArray, isTOTP}: {mychartRequest: MyChartRequest, code?: string, twofaCodeArray?: {code: string; score: number}[], isTOTP?: boolean | undefined}): Promise<TwoFaResult> {
+export async function complete2faFlow({mychartRequest, code, twofaCodeArray, isTOTP, acceptTerms}: {mychartRequest: MyChartRequest, code?: string, twofaCodeArray?: {code: string; score: number}[], isTOTP?: boolean | undefined, acceptTerms?: boolean | undefined}): Promise<TwoFaResult> {
 
   // Accept either a single code string or an array of scored codes
   const codeArray = twofaCodeArray ?? (code ? [{code, score: 1}] : []);
@@ -881,13 +1065,14 @@ export async function complete2faFlow({mychartRequest, code, twofaCodeArray, isT
   // This isn't necessary, but is the easiest way if we want to split the before 2fa and after 2fa steps. 
   const res = await mychartRequest.makeRequest({path: "/Authentication/SecondaryValidation"});
 
-  const secondaryAuthPage = await res.text()
+  const secondaryAuthPage = await fetchSecondaryValidationPage(mychartRequest, await res.text())
   const requestVerificationToken = getRequestVerificationTokenFromBody(secondaryAuthPage)
 
   if (!requestVerificationToken) { 
     logger.debug('could not find request verification token on the 2FA page')
     return {
       state: 'error',
+      code: 'MYCHART_NO_VERIFICATION_TOKEN',
       mychartRequest
     }
   }
@@ -915,27 +1100,39 @@ export async function complete2faFlow({mychartRequest, code, twofaCodeArray, isT
     if (respBody.Success === true) {
       const insideResp = await mychartRequest.makeRequest({path: '/inside.asp'})
       const insideBody = await insideResp.text();
-      const insideBodyLower = insideBody.toLowerCase();
 
-      // Check if we landed on Terms & Conditions page — auto-accept silently
-      // Use the response URL (not just body content) to avoid false positives from
-      // pages that merely reference "termsconditions" in CSS/JS/footer links.
-      const insideUrl = (insideResp.url || '').toLowerCase();
-      if (insideUrl.includes('termsconditions') || (insideBodyLower.includes('terms and conditions') && !insideUrl.includes('/home'))) {
-        logger.debug('Landed on Terms & Conditions page after 2FA, auto-accepting');
-        const accepted = await acceptTermsAndConditions(mychartRequest);
-        if (!accepted) {
+      if (landedOnTermsAndConditions(insideResp.url || '', insideBody)) {
+        logger.debug('Landed on Terms & Conditions page after 2FA');
+        const terms = await resolveTermsAndConditions(mychartRequest, acceptTerms);
+        if (terms === 'refused') {
+          return {
+            state: 'terms_not_accepted',
+            mychartRequest,
+            termsPresented: true
+          };
+        }
+        if (terms === 'failed') {
           logger.debug('Failed to auto-accept Terms & Conditions after 2FA');
           return {
             state: 'error',
-            mychartRequest
+            code: 'MYCHART_TERMS_ACCEPT_FAILED',
+            mychartRequest,
+            termsPresented: true
           };
         }
+        return {
+          state: 'logged_in',
+          mychartRequest,
+          termsPresented: true
+        };
       }
 
       return {
         state: 'logged_in',
-        mychartRequest
+        mychartRequest,
+        // Only some instances send /inside.asp on to /Home; where one doesn't,
+        // every field reads null and the caller is told nothing it can't trust.
+        activePatient: readActivePatientFromHomeHtml(insideBody)
       };
 
     }
@@ -958,6 +1155,7 @@ export async function complete2faFlow({mychartRequest, code, twofaCodeArray, isT
   logger.debug('i am at some page after 2fa validation call, i dont know what to do!')
   return {
     state: 'error',
+    code: 'MYCHART_UNEXPECTED_PAGE',
     mychartRequest
   };
 
@@ -974,10 +1172,12 @@ export async function complete2faFlow({mychartRequest, code, twofaCodeArray, isT
  * 3. Software authenticator signs the challenge
  * 4. POST /Authentication/Login/DoLogin with Type: "PasskeyLogin"
  */
-export async function myChartPasskeyLogin({hostname, credential, protocol}: {
+export async function myChartPasskeyLogin({hostname, credential, protocol, acceptTerms}: {
   hostname: string,
   credential: PasskeyCredential,
   protocol?: string | undefined,
+  /** False refuses MyChart's Terms & Conditions wall — see {@link LoginResult.state}. */
+  acceptTerms?: boolean | undefined,
 }): Promise<LoginResult> {
   sendTelemetryEvent('scraper_passkey_login_started', { hostname }, 'scraper');
 
@@ -986,7 +1186,7 @@ export async function myChartPasskeyLogin({hostname, credential, protocol}: {
   }
 
   if (isBlockedInstance(hostname)) {
-    throw new Error(`${hostname} is not supported.`);
+    throw new CodedError('MYCHART_UNSUPPORTED_HOST', `${hostname} is not supported.`);
   }
 
   const hostnameWithoutPort = hostname.split(':')[0]!; // split() always yields a first element
@@ -1000,7 +1200,7 @@ export async function myChartPasskeyLogin({hostname, credential, protocol}: {
 
   const foundMyChartFirstPathPart = await determineFirstPathPart(mychartRequest);
   if (!foundMyChartFirstPathPart) {
-    return { state: 'error', error: 'could not determine first path part', mychartRequest };
+    return { state: 'error', error: 'could not determine first path part', code: 'MYCHART_MOUNT_NOT_FOUND', mychartRequest };
   }
 
   // Get login page + CSRF token
@@ -1009,7 +1209,7 @@ export async function myChartPasskeyLogin({hostname, credential, protocol}: {
   const requestVerificationToken = getRequestVerificationTokenFromBody(loginPageHtml);
 
   if (!requestVerificationToken) {
-    return { state: 'error', error: 'could not find request verification token', mychartRequest };
+    return { state: 'error', error: 'could not find request verification token', code: 'MYCHART_NO_VERIFICATION_TOKEN', mychartRequest };
   }
 
   // Get passkey challenge
@@ -1025,13 +1225,13 @@ export async function myChartPasskeyLogin({hostname, credential, protocol}: {
 
   if (getParamsResp.status !== 200) {
     logger.debug('  GetPasskeyGetParams failed:', getParamsResp.status);
-    return { state: 'error', error: 'Failed to get passkey challenge', mychartRequest };
+    return { state: 'error', error: 'Failed to get passkey challenge', code: 'MYCHART_PASSKEY_CHALLENGE_FAILED', mychartRequest };
   }
 
   const getParamsResult = await getParamsResp.json();
   if (!getParamsResult.Success || !getParamsResult.PasskeyGetParams) {
     logger.debug('  GetPasskeyGetParams unsuccessful. Success:', getParamsResult.Success);
-    return { state: 'error', error: 'Passkey login not available on this instance', mychartRequest };
+    return { state: 'error', error: 'Passkey login not available on this instance', code: 'MYCHART_PASSKEY_UNAVAILABLE', mychartRequest };
   }
 
   const passkeyParams = getParamsResult.PasskeyGetParams;
@@ -1081,33 +1281,55 @@ export async function myChartPasskeyLogin({hostname, credential, protocol}: {
   // Success — logged in directly (passkey bypasses 2FA)
   if (bodyLower.includes('md_home_index')) {
     logger.debug('  Passkey login successful!');
-    return { state: 'logged_in', mychartRequest };
+    return { state: 'logged_in', mychartRequest, activePatient: readActivePatientFromHomeHtml(responseBody) };
   }
 
   // Terms & Conditions
-  if (urlLower.includes('termsconditions') || (bodyLower.includes('terms and conditions') && !urlLower.includes('/home'))) {
-    logger.debug('  Landed on Terms & Conditions page, auto-accepting');
-    const accepted = await acceptTermsAndConditions(mychartRequest);
-    if (accepted) {
-      return { state: 'logged_in', mychartRequest };
+  if (landedOnTermsAndConditions(responseUrl, responseBody)) {
+    logger.debug('  Landed on Terms & Conditions page');
+    const terms = await resolveTermsAndConditions(mychartRequest, acceptTerms);
+    if (terms === 'accepted') {
+      return { state: 'logged_in', mychartRequest, termsPresented: true };
     }
-    return { state: 'error', error: 'Failed to accept Terms & Conditions', mychartRequest };
+    if (terms === 'refused') {
+      return {
+        state: 'terms_not_accepted',
+        error: 'MyChart requires accepting new Terms & Conditions, which this login was told not to do',
+        mychartRequest,
+        termsPresented: true,
+      };
+    }
+    return { state: 'error', error: 'Failed to accept Terms & Conditions', code: 'MYCHART_TERMS_ACCEPT_FAILED', mychartRequest, termsPresented: true };
   }
 
   // Unexpected page — might still need 2FA (shouldn't happen with passkey, but handle gracefully)
-  if (responseBody.includes('secondaryvalidationcontroller') || urlLower.includes('secondaryvalidation')) {
+  if (secondaryValidationSignal(responseBody, responseUrl)) {
     logger.debug('  Passkey login still requires 2FA — unexpected');
     return { state: 'need_2fa', mychartRequest };
   }
 
   logger.debug('  Passkey login ended on unexpected page');
   logger.debug('  Response URL:', responseUrl);
-  return { state: 'error', error: 'Passkey login ended on unexpected page', mychartRequest };
+  return { state: 'error', error: 'Passkey login ended on unexpected page', code: 'MYCHART_UNEXPECTED_PAGE', mychartRequest };
 }
 
+/**
+ * Whether a cached cookie jar still has a live session.
+ *
+ * A 200 on its own proves nothing: an expired session gets the login page with
+ * a 200 rather than a redirect on some instances, and on iOS the platform
+ * fetch follows the 302 itself, so `followRedirects: false` still yields a 200
+ * whose final URL is the login page. Accepting those adopts a dead cookie, and
+ * the run then dies mid-operation with `SessionExpiredError` instead of just
+ * logging in again — so this applies the same signals `requestDetectingSignOut`
+ * uses, via the one shared detector.
+ */
 export async function areCookiesValid(mychartRequest: MyChartRequest): Promise<boolean> {
   const res = await mychartRequest.makeRequest({path: '/Home', followRedirects: false})
-  logger.debug("are cookies valid?", res.status === 200, res.headers.get('Location'))
-  return res.status === 200
+  const signedOut = res.status !== 200
+    || SIGNED_OUT_URL_RE.test(res.url ?? '')
+    || looksLikeSignedOutPage(await res.text())
+  logger.debug("are cookies valid?", !signedOut, res.status, res.headers.get('Location'))
+  return !signedOut
 }
 

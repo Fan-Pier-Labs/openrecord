@@ -83,6 +83,10 @@ export const RESULT_CAPABILITIES: readonly CapabilityImpl[] = [
       return {
         studyName: result.studyName,
         totalImages: result.images.length,
+        // An unsupported viewer is a different answer from a failed download,
+        // and a client that can't tell them apart will tell the user to retry
+        // something that can never work.
+        ...(result.unsupportedViewer ? { unsupportedViewer: result.unsupportedViewer } : {}),
         images: result.images.map((img, index) => ({
           index,
           seriesUID: img.seriesUID,
@@ -91,6 +95,7 @@ export const RESULT_CAPABILITIES: readonly CapabilityImpl[] = [
           // reporting it as present-and-undefined.
           ...(img.pixelData !== undefined ? { pixelData: img.pixelData } : {}),
           ...(img.wrapperData !== undefined ? { wrapperData: img.wrapperData } : {}),
+          ...(img.jpegData !== undefined ? { jpegData: img.jpegData } : {}),
         })),
         errors: result.errors,
       };

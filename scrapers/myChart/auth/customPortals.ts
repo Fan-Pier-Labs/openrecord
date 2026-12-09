@@ -58,5 +58,5 @@ export function supportsPasskeyAndTotp(hostname: string): boolean {
 const UNSUPPORTED_TEXT = 'This health system signs in through its own login portal, so a MyChart passkey or authenticator app would never be used. OpenRecord remembers this device after the first verification code instead.';
 
 export function passkeyAndTotpUnsupported(): DetailedError {
-  return new DetailedError(UNSUPPORTED_TEXT, UNSUPPORTED_TEXT);
+  return new DetailedError(UNSUPPORTED_TEXT, UNSUPPORTED_TEXT, 'MYCHART_CREDENTIAL_SETUP_UNSUPPORTED');
 }

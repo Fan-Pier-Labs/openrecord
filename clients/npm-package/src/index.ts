@@ -41,8 +41,17 @@ export {
   SessionExpiredError,
   type AuthenticatedRequestOptions,
 } from '../../../scrapers/myChart/core/makeAuthenticatedRequest';
-export { MyChartResponseError } from '../../../scrapers/myChart/core/rawResponse';
-export { DetailedError, detailedMessage } from '../../../shared/detailedError';
+export {
+  MyChartResponseError,
+  type RawResponse,
+  type RawRequestRecord,
+} from '../../../scrapers/myChart/core/rawResponse';
+export { DetailedError, CodedError, detailedMessage } from '../../../shared/detailedError';
+export {
+  MYCHART_ERROR_CODES,
+  myChartErrorCode,
+  type MyChartErrorCode,
+} from '../../../shared/errorCodes';
 export { setLogSink, resetLogSink, silenceLogger, type LogSink } from '../../../shared/logger';
 export {
   machineLogin,
@@ -51,6 +60,7 @@ export {
   type StoredLoginParams,
   type MachineLoginOutcome,
   type HumanLoginOutcome,
+  type ActivePatient,
 } from '../../../scrapers/myChart/auth/loginModes';
 
 export { generateTotpCode, parseTotpUri } from '../../../scrapers/myChart/auth/totp';
@@ -63,6 +73,9 @@ export {
   setupPasskey,
   listPasskeys,
   deletePasskey,
+  renamePasskey,
+  passkeyRawId,
+  PASSKEY_NAME_MAX_LENGTH,
 } from '../../../scrapers/myChart/auth/setupPasskey';
 export {
   serializeCredential,
@@ -84,10 +97,13 @@ export {
 } from '../../../scrapers/myChart/chart/profile/profile';
 export {
   discoverProxyTargets,
+  ProxyDiscoveryFailedError,
   switchProxyTarget,
   verifyActiveProxyTarget,
+  checkProxyContext,
   compareProfileNames,
   type ProxyTarget,
+  type ProxyContextCheck,
 } from '../../../scrapers/myChart/proxy/proxyContext';
 
 // ─── Health summary / vitals ──────────────────────────────────────────────
@@ -185,6 +201,16 @@ export {
   type DirectDownloadOptions,
   type SeriesInfo,
 } from '../../../scrapers/myChart/eunity/imagingDirectDownload';
+// Which viewer an organization runs, and the terminal "we don't speak it"
+// answer. Branch on `DirectDownloadResult.unsupportedViewer` to fall back to
+// the study's own viewer link instead of retrying.
+export {
+  detectImagingViewerVendor,
+  describeImagingViewerVendor,
+  SUPPORTED_IMAGING_VIEWER_VENDOR,
+  type ImagingViewerVendor,
+  type UnsupportedImagingViewer,
+} from '../../../scrapers/myChart/eunity/imagingViewerVendor';
 
 // ─── CLO image conversion ────────────────────────────────────────────────
 // Two steps, deliberately not one: decode the raw CLO bytes from
@@ -337,6 +363,13 @@ export {
   type CareTeamStandard,
   type CareTeamProviderStandard,
 } from '../../../scrapers/myChart/chart/careTeam/careTeam';
+export {
+  getProviderDetails,
+  fetchProviderDetailsRaw,
+  providerDetailsProcessor,
+  type ProviderDetailsStandard,
+} from '../../../scrapers/myChart/chart/providerDetails/providerDetails';
+export { fetchProviderPhoto, PHOTO_MAX_BYTES } from '../../../scrapers/myChart/chart/providerDetails/providerPhoto';
 export {
   getReferrals,
   fetchReferralsRaw,
@@ -499,6 +532,23 @@ export {
   type EhiExportStandard,
   type EhiTemplateStandard,
 } from '../../../scrapers/myChart/chart/ehiExport/ehiExport';
+export {
+  requestEhiExport,
+  type EhiExportRequestParams,
+  type EhiExportRequestResult,
+} from '../../../scrapers/myChart/chart/ehiExport/ehiExportRequest';
+export {
+  getRequestedRecords,
+  fetchRequestedRecordsRaw,
+  requestedRecordsProcessor,
+  RELEASE_STATUS,
+  type RequestedRecordsStandard,
+  type ReleaseStandard,
+} from '../../../scrapers/myChart/chart/requestedRecords/requestedRecords';
+export {
+  downloadRequestedRecord,
+  type RequestedRecordFile,
+} from '../../../scrapers/myChart/chart/requestedRecords/recordDownload';
 
 // ─── Visit notes ─────────────────────────────────────────────────────────
 export {

@@ -19,7 +19,8 @@ import type * as tough from 'tough-cookie';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { MyChartRequest } from '../core/myChartRequest';
-import { type FdiContext, followSamlChain, getImageViewerSamlUrl } from './imagingViewer';
+import { type FdiContext, followSamlChain, getImageViewerSamlUrl, parseWadoUrls } from './imagingViewer';
+import type { UnsupportedImagingViewer } from './imagingViewerVendor';
 import { scraperFetch } from '../../http';
 import { sortImagesByPatientPosition } from '../clo-image-parser/sortByPatientPosition';
 import { logger } from '../../../shared/logger';
@@ -873,8 +874,11 @@ export async function initEunitySession(
   const viewerSession = await getImageViewerSamlUrl(mychartRequest, fdiContext);
   if (!viewerSession?.samlUrl) return null;
 
-  const session = await followSamlChain(mychartRequest, viewerSession.samlUrl);
-  if (!session) return null;
+  const handoff = await followSamlChain(mychartRequest, viewerSession.samlUrl);
+  // Null for either outcome here: this entry point has nowhere to report an
+  // unsupported viewer. `downloadImagingStudyDirect` is the one that does.
+  if (handoff?.kind !== 'eunity') return null;
+  const session = handoff;
 
   const studyParams = parseEunityStudyParams(session.viewerUrl, session.viewerBody);
   if (!studyParams) return null;
@@ -945,6 +949,17 @@ export interface DirectDownloadResult {
   errors: string[];
   /** Parsed series info from the AMF response */
   seriesList?: SeriesInfo[];
+  /**
+   * Set when the organization's image viewer is not eUnity, the only vendor
+   * this pipeline speaks to. **Terminal** — do not retry; show
+   * `unsupportedViewer.message` and fall back to opening the study in
+   * MyChart's own viewer. When this is set, `errors` carries the same message
+   * so a caller that ignores the field still says something sensible.
+   *
+   * Absent on every other failure, including a transient one, which leaves
+   * `images` empty and `errors` populated.
+   */
+  unsupportedViewer?: UnsupportedImagingViewer;
 }
 
 export interface DirectDownloadedImage {
@@ -957,6 +972,8 @@ export interface DirectDownloadedImage {
   format: string;
   pixelData?: Buffer;
   wrapperData?: Buffer;
+  /** A JPEG the viewer page rendered, when the CLO path failed. */
+  jpegData?: Buffer;
 }
 
 export interface DirectDownloadOptions {
@@ -1098,6 +1115,67 @@ function isCloFormat(buf: Buffer): boolean {
 
 // ─── Self-Contained Download Entry Point ───
 
+/** A viewer JPEG bigger than this is not a rendered slice. */
+export const VIEWER_PICTURE_MAX_BYTES = 4 * 1024 * 1024;
+
+/**
+ * The fallback when the CLO path fails: the JPEGs the viewer page itself
+ * draws (`parseWadoUrls`), fetched with the viewer session's cookies. They are
+ * at the viewer's resolution, not full resolution, so this runs only after the
+ * CLO path has failed. Returns how many pictures it added.
+ */
+export async function downloadViewerPictures(
+  session: { viewerUrl: string; viewerBody: string; cookieJar: tough.CookieJar },
+  result: DirectDownloadResult,
+  output: { outputDir: string; skipFileWrite: boolean },
+): Promise<number> {
+  const urls = parseWadoUrls(session.viewerBody, session.viewerUrl);
+  if (urls.length === 0) return 0;
+  if (!output.skipFileWrite) await fs.promises.mkdir(output.outputDir, { recursive: true });
+  const safeName = result.studyName.replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 80);
+  let added = 0;
+  for (const [index, url] of urls.entries()) {
+    const params = new URL(url).searchParams;
+    let bytes: Buffer;
+    try {
+      const response = await scraperFetch(
+        url,
+        { headers: { Referer: session.viewerUrl, Accept: 'image/*,*/*', 'Sec-Fetch-Dest': 'image', 'Sec-Fetch-Mode': 'no-cors' } },
+        { cookieJar: session.cookieJar },
+      );
+      if (!response.ok) {
+        result.errors.push(`Viewer picture ${index + 1} answered HTTP ${response.status}`);
+        continue;
+      }
+      bytes = Buffer.from(await response.arrayBuffer());
+    } catch (err) {
+      result.errors.push(`Viewer picture ${index + 1} failed: ${detailedMessage(err)}`);
+      continue;
+    }
+    if (bytes.length === 0 || bytes.length > VIEWER_PICTURE_MAX_BYTES || bytes[0] !== 0xff || bytes[1] !== 0xd8) {
+      result.errors.push(`Viewer picture ${index + 1} was not a JPEG (${bytes.length} bytes)`);
+      continue;
+    }
+    let filePath = '';
+    if (!output.skipFileWrite) {
+      filePath = path.join(output.outputDir, `${safeName}_viewer_${String(index + 1).padStart(3, '0')}.jpg`);
+      await fs.promises.writeFile(filePath, bytes);
+    }
+    result.images.push({
+      filePath,
+      sizeBytes: bytes.length,
+      seriesUID: params.get('seriesUID') ?? '',
+      instanceUID: params.get('objectUID') ?? '',
+      seriesDescription: '',
+      accessionNumber: '',
+      format: 'JPEG',
+      jpegData: bytes,
+    });
+    added++;
+  }
+  return added;
+}
+
 /**
  * Download all images from an imaging study using direct HTTP requests.
  *
@@ -1109,7 +1187,19 @@ function isCloFormat(buf: Buffer): boolean {
  * 4. Calls AmfServicesServlet getStudyListMeta to initialize the session and get series info
  * 5. Downloads CLO image data for each series via CustomImageServlet
  *
- * Returns the download results including file paths, sizes, and any errors.
+ * **Supported viewers: eUnity only** (Client Outlook, now Hyland) — steps 3 to
+ * 5 are one vendor's protocol. MyChart hands imaging off to whatever viewer the
+ * organization bought, and the others (NilRead among them) share none of it.
+ *
+ * So a caller gets one of three answers, and they are not interchangeable:
+ *
+ * | Answer | Means | Do |
+ * | --- | --- | --- |
+ * | `images` non-empty | downloaded | — |
+ * | `unsupportedViewer` set | the organization runs another viewer vendor | **do not retry**; hand the user the viewer link |
+ * | `errors` non-empty, `unsupportedViewer` unset | this attempt failed | retry is reasonable |
+ *
+ * Never throws: every failure, fatal ones included, comes back in `errors`.
  */
 export async function downloadImagingStudyDirect(
   mychartRequest: MyChartRequest,
@@ -1133,25 +1223,42 @@ export async function downloadImagingStudyDirect(
       return result;
     }
 
-    // Step 2: Follow SAML chain to eUnity
+    // Step 2: Follow SAML chain to eUnity. A chain that completes on some
+    // other vendor's viewer is reported as such, not as a failure: the caller
+    // has to choose the viewer-link fallback deliberately, and retrying
+    // cannot change which viewer the organization runs.
     logger.debug('      Following SAML chain...');
-    const session = await followSamlChain(mychartRequest, viewerSession.samlUrl);
-    if (!session) {
+    const handoff = await followSamlChain(mychartRequest, viewerSession.samlUrl);
+    if (!handoff) {
       result.errors.push('Failed to follow SAML chain to eUnity');
       return result;
     }
+    if (handoff.kind === 'unsupported') {
+      result.unsupportedViewer = handoff.viewer;
+      result.errors.push(handoff.viewer.message);
+      return result;
+    }
+    const session = handoff;
     logger.debug(`      Got eUnity session (JSESSIONID: ${session.jsessionId?.substring(0, 12)}...)`);
 
     // Step 3: Extract study params from viewer URL
+    const skipFileWrite = options?.skipFileWrite ?? false;
+    const fallBack = async (reason: string): Promise<DirectDownloadResult> => {
+      result.errors.push(reason);
+      const added = await downloadViewerPictures(session, result, { outputDir, skipFileWrite });
+      if (added > 0) logger.debug(`      Fell back to ${added} viewer JPEG(s)`);
+      return result;
+    };
+
     const studyParams = parseEunityStudyParams(session.viewerUrl, session.viewerBody);
     if (!studyParams) {
-      result.errors.push(`Could not extract study params from viewer URL: ${session.viewerUrl}`);
-      return result;
+      // Origin only. The full viewer URL is a single-use credential and can
+      // carry an accession number and MRN; this string reaches Sentry.
+      return await fallBack(`Could not extract study params from the eUnity viewer at ${new URL(session.viewerUrl).origin}`);
     }
     logger.debug(`      Study params: accession=${studyParams.accession}, serviceInstance=${studyParams.serviceInstance}`);
 
     const baseUrl = new URL(session.viewerUrl).origin;
-    const skipFileWrite = options?.skipFileWrite ?? false;
     if (!skipFileWrite) {
       await fs.promises.mkdir(outputDir, { recursive: true });
     }
@@ -1167,8 +1274,7 @@ export async function downloadImagingStudyDirect(
     );
 
     if (!amfResult) {
-      result.errors.push('AMF session initialization failed');
-      return result;
+      return await fallBack('AMF session initialization failed');
     }
 
     const { amfBuf: amfResponse, effectiveServiceInstance } = amfResult;
@@ -1181,8 +1287,7 @@ export async function downloadImagingStudyDirect(
     // first, positional heuristic as loud fallback
     const studyInfo = parseStudySeries(amfResponse, studyParams.accession);
     if (!studyInfo || studyInfo.series.length === 0) {
-      result.errors.push('Could not parse series info from AMF response');
-      return result;
+      return await fallBack('Could not parse series info from AMF response');
     }
     logger.debug(`      Found ${studyInfo.series.length} series, studyUID: ${studyInfo.studyUID.substring(0, 30)}...`);
 
@@ -1214,7 +1319,7 @@ export async function downloadImagingStudyDirect(
 
     async function downloadOne(series: NonNullable<typeof studyInfo>['series'][0]): Promise<void> {
       try {
-        const { data } = await downloadImage(session!.cookieJar, baseUrl, {
+        const { data } = await downloadImage(session.cookieJar, baseUrl, {
           studyUID: studyInfo!.studyUID,
           seriesUID: series.seriesUID,
           objectUID: series.instanceUID,
@@ -1254,7 +1359,7 @@ export async function downloadImagingStudyDirect(
           const filePath = path.join(outputDir, fileName);
           await fs.promises.writeFile(filePath, data);
 
-          const pixelLevels = await downloadProgressiveClopixel(session!.cookieJar, baseUrl, {
+          const pixelLevels = await downloadProgressiveClopixel(session.cookieJar, baseUrl, {
             studyUID: studyInfo!.studyUID,
             seriesUID: series.seriesUID,
             objectUID: series.instanceUID,
