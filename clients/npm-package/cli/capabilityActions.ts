@@ -44,6 +44,7 @@ import { savePasskeyCredential } from './passkeyStore';
 import { readLocalFile } from '../../shared/readLocalFile';
 import type { PasskeyCredential } from '../../../scrapers/myChart/auth/softwareAuthenticator';
 import { detailedMessage } from '../../../shared/detailedError';
+import { myChartErrorCode } from '../../../shared/errorCodes';
 import { logger } from '../../../shared/logger';
 
 /**
@@ -353,6 +354,15 @@ export async function writeFilePayload(payload: FilePayload, outputDir: string):
 }
 
 /**
+ * The payload, and only the payload, on stdout. Under `--mode json` the CLI
+ * points `console.log` at stderr (`cli.ts`), so banners, progress and the
+ * request log stay off the stream a caller pipes into `jq`.
+ */
+export function printPayload(text: string): void {
+  process.stdout.write(`${text}\n`);
+}
+
+/**
  * Run one capability against one session and print its JSON result.
  *
  * Dispatch goes through `executeCapability`, never `capability.run` — that is
@@ -368,6 +378,8 @@ export async function runCapabilityAction(
   outputDir?: string,
   patient?: string,
   mode?: string,
+  /** The full scrape's one JSON object: the result goes in under the capability id instead of to stdout. */
+  collect?: Record<string, unknown>,
 ): Promise<boolean> {
   console.log(`\n${'='.repeat(60)}\n  ${capability.title}: ${session.hostname}\n${'='.repeat(60)}`);
   try {
@@ -393,7 +405,7 @@ export async function runCapabilityAction(
       // A file payload becomes exactly that: the file, under --output (default: the current directory).
       const { bytes, ...rest } = result as FilePayload;
       const filePath = await writeFilePayload(result as FilePayload, path.resolve(outputDir ?? process.cwd()));
-      console.log(JSON.stringify({ filePath, sizeBytes: bytes.length, ...rest }, jsonSafeReplacer, 2));
+      printPayload(JSON.stringify({ filePath, sizeBytes: bytes.length, ...rest }, jsonSafeReplacer, 2));
       return true;
     }
 
@@ -402,7 +414,7 @@ export async function runCapabilityAction(
       const payload = result as StudyImagePayload;
       const dir = path.resolve(outputDir ?? path.join(process.cwd(), 'imaging-output'));
       const files = await writeStudyImages(payload, dir);
-      console.log(JSON.stringify({
+      printPayload(JSON.stringify({
         studyName: payload.studyName,
         totalImages: payload.totalImages,
         outputDir: dir,
@@ -414,11 +426,16 @@ export async function runCapabilityAction(
       return files.length > 0 || payload.errors.length === 0;
     }
 
+    if (collect) {
+      collect[capability.id] = JSON.parse(JSON.stringify(result, jsonSafeReplacer)) as unknown;
+      return true;
+    }
     // The markdown modes are text already; the data modes are printed as JSON.
-    console.log(typeof result === 'string' ? result : JSON.stringify(result, jsonSafeReplacer, 2));
+    printPayload(typeof result === 'string' ? result : JSON.stringify(result, jsonSafeReplacer, 2));
     return true;
   } catch (err) {
     console.log(`  ${detailedMessage(err)}`);
+    if (collect) collect[capability.id] = { error: { code: myChartErrorCode(err), message: detailedMessage(err) } };
     return false;
   }
 }
@@ -442,7 +459,7 @@ export async function runPublicCapabilityAction(
     // executeCapability with no session: a public capability's `run` cannot
     // take one, and this keeps "no client reaches capability.run" absolute.
     const result = await executeCapability(null, capability.id, coerced);
-    console.log(typeof result === 'string' ? result : JSON.stringify(result, jsonSafeReplacer, 2));
+    printPayload(typeof result === 'string' ? result : JSON.stringify(result, jsonSafeReplacer, 2));
     return true;
   } catch (err) {
     console.log(`  ${detailedMessage(err)}`);
