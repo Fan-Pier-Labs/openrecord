@@ -1,7 +1,7 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
 import { describe, it, expect, mock } from 'bun:test'
-import { COVERAGE_BUCKETS, GET_COVERAGES_PATH, fetchInsuranceRaw, getInsurance, insuranceProcessor } from '../insurance'
+import { COVERAGE_BUCKETS, GET_COVERAGES_PATH, GET_STANDALONE_COVERAGES_PATH, fetchInsuranceRaw, getInsurance, insuranceProcessor } from '../insurance'
 import { MyChartRequest } from '../../../core/myChartRequest'
 import { MissingVerificationTokenError } from '../../../core/util'
 import { renderOutput } from '../../../processors/processor'
@@ -88,6 +88,33 @@ describe('fetchInsuranceRaw', () => {
       'isStandAlone=true&encounterCsn=&encounterDepartmentId=&encounterDTE=',
     )
     expect(renderOutput(insuranceProcessor, raw, 'raw')).toEqual(JSON.parse(envelope()))
+  })
+
+  it('asks GetStandaloneCoverages when GetCoverages answers every list null, and reads that', async () => {
+    // The shape two live instances answer GetCoverages with, while their own
+    // Insurance page loads the coverage from GetStandaloneCoverages.
+    const allNull = JSON.stringify({
+      ActiveCoverages: null, CoveragesPendingSubmission: null, CoveragesPendingDeletion: null,
+      CoveragesInReview: null, CoveragesInVerification: null, IsProxyContext: false, Settings: null,
+      HasExistingCoveragesInRTE: false,
+    })
+    const req = new MyChartRequest('mychart.example.com')
+    req.firstPathPart = 'MyChart'
+    const answers = [TOKEN_PAGE, allNull, envelope()]
+    let i = 0
+    req.transport = mock(async () => new Response(answers[i++]!, { status: 200, headers: { 'content-type': 'application/json' } }))
+
+    const raw = await fetchInsuranceRaw(req)
+    expect(raw.requests.map((r) => r.path)).toEqual(['/Insurance', GET_COVERAGES_PATH, GET_STANDALONE_COVERAGES_PATH])
+    expect(raw.requests[2]!.requestBody).toBe('encounterCsn=&encounterDepartmentId=&encounterDTE=')
+    const standard = insuranceProcessor.standard(raw)
+    expect(standard.ActiveCoverages.map((c) => c.CoverageId)).toEqual(['WP-1'])
+    expect(standard.hasNoCoverages).toBe(false)
+  })
+
+  it('does not ask GetStandaloneCoverages when GetCoverages answered', async () => {
+    const raw = await fetchInsuranceRaw(mockRequest({ body: envelope() }))
+    expect(raw.requests.some((r) => r.path === GET_STANDALONE_COVERAGES_PATH)).toBe(false)
   })
 
   it('throws when the page carries no antiforgery token', async () => {
