@@ -42,6 +42,7 @@ export async function fetchConversationsRaw(mychartRequest: MyChartRequest): Pro
 
   let localLoadParams: Record<string, unknown> = { loadStartInstantISO: '', loadEndInstantISO: '', pagingInfo: 1 };
   for (let page = 1; ; page++) {
+    mychartRequest.checkAborted();
     const { body } = await collector.send({
       path: '/api/conversations/GetConversationList',
       method: 'POST',

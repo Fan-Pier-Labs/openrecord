@@ -679,3 +679,19 @@ describe('labResultsProcessor.concise', () => {
     expect(concise).not.toContain('abnormalFlagCategoryValue')
   })
 })
+
+describe('session abort signal', () => {
+  it('stops the collect before detailing orders', async () => {
+    const req = routedRequest({
+      '/app/test-results': [{ body: TOKEN_PAGE }],
+      'GetList': [{ body: JSON.stringify({ newResultGroups: [{ key: 'order-1' }] }) }, emptyList],
+      'GetDetails': [{ body: JSON.stringify({ orderName: 'Lab', results: [] }) }],
+      'GetMultipleHistoricalResultComponents': [emptyHistory],
+    })
+    const controller = new AbortController()
+    const reason = new Error('user pressed stop')
+    controller.abort(reason)
+    req.signal = controller.signal
+    await expect(fetchLabResultsRaw(req)).rejects.toBe(reason)
+  })
+})

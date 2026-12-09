@@ -273,6 +273,11 @@ export class RawCollector {
     private readonly options?: AuthenticatedRequestOptions,
   ) {}
 
+  /** Throw the session caller's abort reason, for loops that walk many orders. */
+  checkAborted(): void {
+    this.request.checkAborted();
+  }
+
   /**
    * Issue a request (named `send`, not `fetch`: http.unit.test.ts greps the
    * scrapers for bare `fetch(` calls, and this is not a second network path —

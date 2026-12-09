@@ -18,4 +18,6 @@ export type RequestConfig = {
   headers?: Record<string, string>;
   cookies?: Record<string, string>;
   followRedirects?: boolean;
+  /** Cancel this request (and, on redirect hops, the chain) through the deadline composition in `scraperFetch`. */
+  signal?: AbortSignal;
 }
