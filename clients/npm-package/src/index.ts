@@ -195,6 +195,20 @@ export {
   type HistoricalPointStandard,
   type HistoricalComponentStandard,
 } from '../../../scrapers/myChart/chart/labs/labResults';
+// The raw (pre-processor) shapes behind those calls, for callers driving the
+// raw scrapers or matching on portal fields the standard object renames.
+export type {
+  TestResultList,
+  TestResultDetails,
+  GetMultipleHistoricalResultComponents,
+  ReferenceRange,
+} from '../../../scrapers/myChart/chart/labs/mychart.types';
+export type { VisitsLoadPast } from '../../../scrapers/myChart/chart/visits/mychart.types';
+export type {
+  GetConversationList,
+  GetConversationDetails,
+  GetConversationMessages,
+} from '../../../scrapers/myChart/chart/messages/mychart.types';
 export {
   downloadImagingStudyDirect,
   type DirectDownloadResult,
