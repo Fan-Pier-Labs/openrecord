@@ -46,6 +46,7 @@ import { getMyChartProfile, getEmail } from '../../../scrapers/myChart/chart/pro
 import { fetchHospitalNetworkProfile, type NetworkProfileOptions } from '../../../scrapers/myChart/prelogin';
 import type { HospitalNetworkProfile } from '../../../scrapers/myChart/prelogin/types';
 import {
+  checkProxyContext,
   discoverProxyTargets,
   switchProxyTarget,
   verifyActiveProxyTarget,
@@ -88,6 +89,8 @@ import { deleteMessage } from '../../../scrapers/myChart/chart/messages/deleteMe
 import { getBillingHistory, downloadBillingStatement } from '../../../scrapers/myChart/chart/bills/bills';
 
 import { getCareTeam } from '../../../scrapers/myChart/chart/careTeam/careTeam';
+import { getProviderDetails } from '../../../scrapers/myChart/chart/providerDetails/providerDetails';
+import { fetchProviderPhoto } from '../../../scrapers/myChart/chart/providerDetails/providerPhoto';
 import { getReferrals } from '../../../scrapers/myChart/chart/referrals/referrals';
 import { getInsurance } from '../../../scrapers/myChart/chart/insurance/insurance';
 import { getInsuranceBenefits } from '../../../scrapers/myChart/chart/insuranceBenefits/insuranceBenefits';
@@ -116,9 +119,12 @@ import { getLinkedMyChartAccounts } from '../../../scrapers/myChart/chart/otherM
 import { getNotificationPreferences } from '../../../scrapers/myChart/chart/notificationPreferences/notificationPreferences';
 import { getAccountSettings } from '../../../scrapers/myChart/chart/accountSettings/accountSettings';
 import { getEhiExportTemplates } from '../../../scrapers/myChart/chart/ehiExport/ehiExport';
+import { requestEhiExport, type EhiExportRequestParams } from '../../../scrapers/myChart/chart/ehiExport/ehiExportRequest';
+import { getRequestedRecords } from '../../../scrapers/myChart/chart/requestedRecords/requestedRecords';
+import { downloadRequestedRecord } from '../../../scrapers/myChart/chart/requestedRecords/recordDownload';
 
 import { getVisitNotes, getNoteContent, getVisitAVS } from '../../../scrapers/myChart/chart/notes/notes';
-import { setupPasskey, listPasskeys, deletePasskey } from '../../../scrapers/myChart/auth/setupPasskey';
+import { setupPasskey, listPasskeys, deletePasskey, renamePasskey } from '../../../scrapers/myChart/auth/setupPasskey';
 import { setupTotp, disableTotp } from '../../../scrapers/myChart/auth/setupTotp';
 import {
   CAPABILITIES,
@@ -482,6 +488,12 @@ export class MyChartClient {
   discoverProxyTargets() { return discoverProxyTargets(this.req()); }
   switchProxyTarget(target: { id?: string; displayName?: string }) { return switchProxyTarget(this.req(), target); }
   verifyActiveProxyTarget() { return verifyActiveProxyTarget(this.req()); }
+  /**
+   * Which record the portal is on, reported rather than thrown — the
+   * non-throwing counterpart to `assertProxyReadContext`. Read `current` and
+   * `determinedBy`; `determinedBy: 'unknown'` means `active` is not evidence.
+   */
+  checkProxyContext(patient?: string) { return checkProxyContext(this.req(), patient); }
 
   // ── Patient records (proxy access) ──────────────────────────────────────
   // The client-facing pair the other three clients expose as tools. The three
@@ -559,6 +571,8 @@ export class MyChartClient {
 
   // ── Care coordination ──────────────────────────────────────────────────
   getCareTeam()           { return getCareTeam(this.req()); }
+  getProviderDetails(providerId: string) { return getProviderDetails(this.req(), providerId); }
+  getProviderPhoto(photoUrl: string) { return fetchProviderPhoto(this.req(), photoUrl); }
   getReferrals()          { return getReferrals(this.req()); }
   getInsurance()          { return getInsurance(this.req()); }
   getInsuranceBenefits()  { return getInsuranceBenefits(this.req()); }
@@ -588,14 +602,33 @@ export class MyChartClient {
   // ── Linked accounts / EHI export ───────────────────────────────────────
   getLinkedMyChartAccounts() { return getLinkedMyChartAccounts(this.req()); }
   getEhiExportTemplates()    { return getEhiExportTemplates(this.req()); }
+  /**
+   * File an EHI export request — a real request staff process over hours to
+   * days, which cannot be withdrawn from here. MyChart answering is not proof
+   * it was queued: confirm with {@link getRequestedRecords}, where a queued
+   * export appears under `pendingReleases` with `type: 'EHI'`.
+   */
+  async requestEhiExport(params: EhiExportRequestParams = {}) {
+    return (await requestEhiExport(this.req(), params)).result;
+  }
+  /** Every release MyChart is preparing or holding — the status poll for an EHI export. */
+  getRequestedRecords() { return getRequestedRecords(this.req()); }
+  /** One released package's bytes, by a `releaseId` from {@link getRequestedRecords}. */
+  downloadRequestedRecord(releaseId: string) { return downloadRequestedRecord(this.req(), releaseId); }
 
   // ── Account security ───────────────────────────────────────────────────
   // These change how the patient signs in. Persisting whatever they hand back
   // (the passkey credential, the TOTP secret) is the caller's job — this
   // library deliberately owns no credential store.
-  setupPasskey()                { return setupPasskey(this.req()); }
+  // `name` is what the patient sees in MyChart's security settings. Omitted,
+  // MyChart names the credential itself ("Passkey 2"), which they cannot tell
+  // from their own passkeys.
+  setupPasskey(name?: string)   { return setupPasskey(this.req(), name); }
   listPasskeys()                { return listPasskeys(this.req()); }
   deletePasskey(rawId: string)  { return deletePasskey(this.req(), rawId); }
+  renamePasskey(rawId: string, newName: string) {
+    return renamePasskey(this.req(), rawId, newName);
+  }
   setupTotp(password: string)   { return setupTotp(this.req(), password); }
   disableTotp(password: string, totpSecret: string) {
     return disableTotp(this.req(), password, totpSecret);

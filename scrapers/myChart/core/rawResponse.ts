@@ -31,6 +31,26 @@ import { requireVerificationToken } from './util';
 import { DetailedError } from '../../../shared/detailedError';
 import type { MyChartErrorCode } from '../../../shared/errorCodes';
 
+/**
+ * One request a scraper made, as it was sent and as MyChart answered.
+ *
+ * **The record holds the request and the response payload, and nothing else:
+ * never transport credentials, and never request or response headers.**
+ * `Cookie`, `set-cookie` and the antiforgery token belong to the cookie jar
+ * and the session, not here. A caller of `fetch…Raw` keeps the envelope
+ * precisely because it wants what MyChart sent, which means these records get
+ * written to long-term storage beside the medical record — so a field added
+ * here lands in that storage on the next version bump, with no change on the
+ * caller's side and nothing to review.
+ *
+ * The shape is therefore a contract, not an internal detail. Any addition is
+ * payload of the same kind as these fields, and is called out in
+ * `clients/npm-package/CHANGELOG.md` so a consumer can read one line instead
+ * of re-reviewing the type. If headers are ever wanted for debugging they go
+ * behind an explicit opt-in on the call, leaving the default safe.
+ * `__tests__/rawResponse.unit.test.ts` pins the key set so an accidental
+ * field fails CI instead of shipping.
+ */
 export interface RawRequestRecord {
   /** The path as sent, minus the `noCache` cache-buster. */
   path: string;
@@ -71,8 +91,12 @@ export interface RawResponse {
  * detailed message as-is; nothing about it is an empty chart.
  */
 export class MyChartResponseError extends DetailedError {
-  /** Narrower than {@link DetailedError.code}: a thrown response failure is always classified. */
-  declare readonly code: MyChartErrorCode;
+  /**
+   * Narrower than {@link DetailedError.code}: a thrown response failure is
+   * always classified. Assigned, not just declared — see the note on
+   * `CodedError` in `shared/detailedError.ts`.
+   */
+  override readonly code: MyChartErrorCode;
   readonly method: string;
   readonly path: string;
   readonly status: number;
@@ -94,6 +118,7 @@ export class MyChartResponseError extends DetailedError {
     // What the page said only in the detailed message: a MyChart page can carry the patient's name.
     super(lead + rest, lead + (excerpt ? `: "${excerpt}"` : '') + rest, code);
     this.name = 'MyChartResponseError';
+    this.code = code;
     this.method = record.method;
     this.path = record.path;
     this.status = record.status;

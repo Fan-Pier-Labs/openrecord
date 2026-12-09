@@ -1,7 +1,7 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
 import { describe, it, expect, mock } from 'bun:test'
-import { areCookiesValid, parse2faDeliveryMethods, parseFirstPathPartFromLocation, parseFirstPathPartFromHtml, parseMetaRefreshTarget, parseFirstPathPartFromInput, extractMountsFromLinks, parseScriptRedirectTarget, determineFirstPathPart, parseLoginPageFields, usernameFieldFromControllerJs, detectUsernameField, probeFirstPathPartByTryingCommonLoginPaths, landsOnMyChartRoute } from '../login'
+import { areCookiesValid, parse2faDeliveryMethods, secondaryValidationSignal, parseFirstPathPartFromLocation, parseFirstPathPartFromHtml, parseMetaRefreshTarget, parseFirstPathPartFromInput, extractMountsFromLinks, parseScriptRedirectTarget, determineFirstPathPart, parseLoginPageFields, usernameFieldFromControllerJs, detectUsernameField, probeFirstPathPartByTryingCommonLoginPaths, landsOnMyChartRoute } from '../login'
 import { MyChartRequest } from '../../core/myChartRequest'
 import { landedOnTermsAndConditions } from '../termsAndConditions'
 
@@ -87,6 +87,73 @@ describe('areCookiesValid', () => {
 
     expect(await areCookiesValid(req)).toBe(false)
   })
+
+  // The gap this closes: some instances serve the login page with a 200 instead
+  // of bouncing, so a dead cookie looked valid and the run died mid-operation.
+  it('returns false when a 200 body is really the login page', async () => {
+    const req = new MyChartRequest('mychart.example.com')
+    req.firstPathPart = 'MyChart'
+    req.transport = mock(async () => {
+      return new Response(
+        `<!DOCTYPE html><html><body class="loginPage isPrelogin">
+  <form action="/MyChart/Authentication/Login/DoLogin" method="post"></form>
+</body></html>`,
+        { status: 200, headers: { 'Content-Type': 'text/html' } },
+      )
+    })
+
+    expect(await areCookiesValid(req)).toBe(false)
+  })
+
+  // On iOS the platform fetch follows the 302 itself, so followRedirects: false
+  // still yields a 200 — only the final URL says the session is gone.
+  it('returns false when a 200 lands on the login page URL', async () => {
+    const req = new MyChartRequest('mychart.example.com')
+    req.firstPathPart = 'MyChart'
+    req.transport = mock(async () => {
+      const res = new Response('<html><body>Sign in below</body></html>', {
+        status: 200,
+        headers: { 'Content-Type': 'text/html' },
+      })
+      Object.defineProperty(res, 'url', { value: 'https://mychart.example.com/MyChart/Authentication/Login' })
+      return res
+    })
+
+    expect(await areCookiesValid(req)).toBe(false)
+  })
+
+  // Guards against loosening the detector back to a bare substring match: a
+  // signed-in /Home embeds "isPrelogin":false in its routing JSON.
+  it('returns true for a signed-in Home whose routing JSON says "isPrelogin":false', async () => {
+    const req = new MyChartRequest('mychart.example.com')
+    req.firstPathPart = 'MyChart'
+    req.transport = mock(async () => {
+      return new Response(
+        `<!DOCTYPE html><html><body>
+  <script>var config = {"routing":{"isPrelogin":false,"activity":"home"}};</script>
+</body></html>`,
+        { status: 200, headers: { 'Content-Type': 'text/html' } },
+      )
+    })
+
+    expect(await areCookiesValid(req)).toBe(true)
+  })
+})
+
+describe('secondaryValidationSignal', () => {
+  it('matches the controller name in either casing', () => {
+    expect(secondaryValidationSignal('<div>secondaryvalidationcontroller</div>', '')).toBe('controller')
+    expect(secondaryValidationSignal('<script>new SecondaryValidationController();</script>', '')).toBe('controller')
+  })
+
+  it('matches the landing URL when the markup names nothing', () => {
+    const url = 'https://mychart.example.com/MyChart/Authentication/SecondaryValidation'
+    expect(secondaryValidationSignal('<div id="react-root"></div>', url)).toBe('url')
+  })
+
+  it('is null for a page that is neither', () => {
+    expect(secondaryValidationSignal('<body>MD_HOME_INDEX</body>', 'https://mychart.example.com/MyChart/Home')).toBeNull()
+  })
 })
 
 describe('parse2faDeliveryMethods', () => {
@@ -167,6 +234,52 @@ describe('parse2faDeliveryMethods', () => {
     </body></html>`
     const result = parse2faDeliveryMethods(html)
     expect(result.hasSms).toBe(true)
+  })
+
+  // A React-rendered 2FA page renders an empty mount point: no buttons, no
+  // paragraphs, and the masked contact only in the model JSON a script carries.
+  // The DOM passes see nothing there, which is what left an instance that texts
+  // reported as offering neither channel.
+  it('finds the masked contact in an embedded model when the DOM has nothing', () => {
+    const html = `<html><body><div id="react-root"></div>
+      <script>window.model = {"twoFactor":{"maskedPhone":"***-***-1234"}};</script>
+    </body></html>`
+    const result = parse2faDeliveryMethods(html)
+    expect(result.hasSms).toBe(true)
+    expect(result.smsContact).toBe('***-***-1234')
+    expect(result.hasEmail).toBe(false)
+  })
+
+  it('finds a masked email in an embedded model too', () => {
+    const html = `<html><body><div id="react-root"></div>
+      <script>window.model = {"twoFactor":{"maskedEmail":"ab***@example.com"}};</script>
+    </body></html>`
+    const result = parse2faDeliveryMethods(html)
+    expect(result.hasEmail).toBe(true)
+    expect(result.emailContact).toBe('ab***@example.com')
+    expect(result.hasSms).toBe(false)
+  })
+
+  // `**` is JavaScript's exponent operator, and the document scan reads inline
+  // script too, so `2**1024` in a minified bundle read as a phone masked down to
+  // its last four digits — and "**1024" is exactly the kind of wrong answer the
+  // delivery read exists to stop giving.
+  it('does not read an exponent in inline script as a masked phone number', () => {
+    const html = `<html><body><div id="react-root"></div>
+      <script>var t=Math.floor(n/2**1024),k=p**4096,q=arr[0]**1234;</script>
+      <button>Email to me</button>
+    </body></html>`
+    const result = parse2faDeliveryMethods(html)
+    expect(result.hasSms).toBe(false)
+    expect(result.smsContact).toBeUndefined()
+    expect(result.hasEmail).toBe(true)
+  })
+
+  it('still finds a masked number in a quoted model value', () => {
+    const html = `<html><body><div id="react-root"></div>
+      <script>window.model = {"maskedPhone":"**1234"};</script>
+    </body></html>`
+    expect(parse2faDeliveryMethods(html).smsContact).toBe('**1234')
   })
 
   // A run of mask characters that never reaches an '@' or trailing digits used

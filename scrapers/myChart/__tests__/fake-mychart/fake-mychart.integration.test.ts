@@ -500,7 +500,7 @@ for (const mode of MOUNT_MODES) {
       // Register a fresh passkey using the password-authenticated session.
       const credential = await setupPasskey(session)
       expect(credential).not.toBeNull()
-      const cred = credential!
+      const cred = credential
       expect(cred.signCount).toBe(0)
 
       // First login advances the server's counter to 1 (assertion sends 0+1).
@@ -773,13 +773,17 @@ for (const mode of MOUNT_MODES) {
       const saml = await getImageViewerSamlUrl(session, xray.fdiContext)
       expect(saml).not.toBeNull()
 
-      const viewerSession = await followSamlChain(session, saml!.samlUrl)
-      expect(viewerSession).not.toBeNull()
-      expect(viewerSession!.viewerUrl).toContain('/e/viewer')
+      const handoff = await followSamlChain(session, saml!.samlUrl)
+      expect(handoff).not.toBeNull()
+      // The vendor the chain landed on is the whole point of the discriminant:
+      // anything but 'eunity' means the downloader cannot read this study.
+      expect(handoff!.kind).toBe('eunity')
+      const viewerSession = handoff as Extract<typeof handoff, { kind: 'eunity' }>
+      expect(viewerSession.viewerUrl).toContain('/e/viewer')
       // jsessionId may be empty if Set-Cookie isn't propagated via fetch
-      expect(viewerSession!.jsessionId).toBeDefined()
+      expect(viewerSession.jsessionId).toBeDefined()
       // Viewer body should contain study params
-      expect(viewerSession!.viewerBody).toContain('accessionNumber')
+      expect(viewerSession.viewerBody).toContain('accessionNumber')
     }, 30_000)
 
     it('downloadImagingStudyDirect downloads X-ray CLO image data', async () => {

@@ -57,7 +57,7 @@ export const MYCHART_ERROR_CODES = [
   'MYCHART_TERMS_ACCEPT_FAILED',
   /** The instance does not offer passkey sign-in. Permanent for this host. */
   'MYCHART_PASSKEY_UNAVAILABLE',
-  /** The instance offers passkeys but would not issue a challenge. */
+  /** MyChart would not issue a WebAuthn challenge — signing in, or registering a new passkey. */
   'MYCHART_PASSKEY_CHALLENGE_FAILED',
   /** MyChart rejected the stored passkey itself, after the signature-counter retries. Register a new one. */
   'MYCHART_PASSKEY_REJECTED',
@@ -69,8 +69,16 @@ export const MYCHART_ERROR_CODES = [
   'MYCHART_NO_CREDENTIALS',
   /** MyChart wants a 2FA code and nothing stored can answer it. A person has to sign in. */
   'MYCHART_2FA_REQUIRED',
-  /** MyChart rejected the code generated from the stored TOTP secret. */
+  /** MyChart rejected the code generated from a TOTP secret — a stored one, or one setup just issued. */
   'MYCHART_TOTP_REJECTED',
+  /**
+   * A passkey or authenticator registered here would never be used, so there
+   * is nothing to retry: the health system signs in through its own login
+   * portal. This library's own determination, never a reading of a status.
+   */
+  'MYCHART_CREDENTIAL_SETUP_UNSUPPORTED',
+  /** TOTP is already on, so MyChart will not show the secret again. Turn it off in the portal first. */
+  'MYCHART_TOTP_ALREADY_ENABLED',
   /** MyChart rejected the 2FA code it was given. Ask for it again. */
   'MYCHART_INVALID_2FA_CODE',
   /**
@@ -79,6 +87,14 @@ export const MYCHART_ERROR_CODES = [
    */
   'MYCHART_UNEXPECTED_PAGE',
 
+  // --- Patient records (proxy access) --------------------------------------
+  /**
+   * Which patient records this account can reach could not be determined. NOT
+   * the same as reaching none: nothing may be read on the assumption that the
+   * session is on the account holder's own chart.
+   */
+  'MYCHART_PROXY_DISCOVERY_FAILED',
+
   // --- Documents and files -------------------------------------------------
   /** No such document on this record: MyChart answered the lookup with a literal `null`. */
   'MYCHART_NO_SUCH_DOCUMENT',
@@ -86,6 +102,27 @@ export const MYCHART_ERROR_CODES = [
   'MYCHART_DOCUMENT_NOT_RELEASED',
   /** The download answered, but with an empty body or a web page where the file should be. */
   'MYCHART_DOWNLOAD_FAILED',
+
+  // --- EHI export and record releases --------------------------------------
+  /** No such release on this record. Take the id from a `releaseId` in get_requested_records. */
+  'MYCHART_NO_SUCH_RELEASE',
+  /**
+   * The release is held but MyChart has no file for it yet, or no longer has
+   * one: still being prepared, expired, revoked or failed. `get_requested_records`
+   * says which — an export being built is the one case worth polling.
+   */
+  'MYCHART_RELEASE_NOT_READY',
+  /** This instance offers no EHI export at all: it serves the activity but publishes no template. Permanent for this host. */
+  'MYCHART_EHI_EXPORT_UNAVAILABLE',
+  /** The template asked for is not one this instance offers, or it offers several and none was named. Fixable by the caller. */
+  'MYCHART_NO_SUCH_EHI_TEMPLATE',
+  /**
+   * A write answered with a success and the read-back after it does not list
+   * what it created. The write is the thing to treat as not done.
+   */
+  'MYCHART_WRITE_NOT_CONFIRMED',
+  /** MyChart already holds an EHI export request for this record, so a second was not submitted. */
+  'MYCHART_EHI_EXPORT_EXISTS',
 
   // --- Before login --------------------------------------------------------
   /** A pre-login endpoint (discovery, open scheduling) did not answer with its data. */

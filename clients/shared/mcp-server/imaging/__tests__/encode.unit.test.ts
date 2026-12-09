@@ -12,6 +12,7 @@
 import { describe, it, expect } from 'bun:test';
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import jpegJs from 'jpeg-js';
 import { encodeStudyJpegs } from '../download-study';
 import { encodeImageId, decodeImageId, type StudyImagePayload } from '../../../capabilities';
 
@@ -84,6 +85,16 @@ describe('encodeStudyJpegs', () => {
     expect(result.images[0]!.seriesDescription).toBe('GOOD');
     expect(result.errors[0]!).toBe('upstream warning');
     expect(result.errors.some((e) => e.includes('CORRUPT'))).toBe(true);
+  });
+
+  // The fallback when the CLO path fails: the viewer's own rendered JPEG.
+  it('encodes a viewer JPEG that came without CLO pixels', () => {
+    const data = Buffer.alloc(40 * 30 * 4, 90);
+    const viewerJpeg = new Uint8Array(jpegJs.encode({ data, width: 40, height: 30 }, 90).data);
+    const result = encodeStudyJpegs(makePayload([{ index: 0, seriesUID: 'S1', seriesDescription: '', jpegData: viewerJpeg }]));
+    expect(result.returned).toBe(1);
+    expect([result.images[0]!.width, result.images[0]!.height]).toEqual([40, 30]);
+    expect(result.errors).toEqual([]);
   });
 });
 

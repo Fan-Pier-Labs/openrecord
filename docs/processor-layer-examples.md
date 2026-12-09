@@ -41,6 +41,7 @@ so this script has nothing to run them against — see [`scrapers/npi/README.md`
 | `get_insurance_benefits` | 35302 | 2862 | 3564 | 1562 |
 | `get_insurance_payers` | 1613 | 1936 | 2213 | 502 |
 | `get_care_team` | 25061 | 1144 | 855 | 599 |
+| `get_provider_details` | 1511 | 487 | 561 | 291 |
 | `get_referrals` | 414 | 360 | 413 | 264 |
 | `get_letters` | 637 | 577 | 503 | 424 |
 | `get_letter_details` | 483 | 460 | 475 | 475 |
@@ -51,6 +52,7 @@ so this script has nothing to run them against — see [`scrapers/npi/README.md`
 | `get_activity_feed` | 3220 | 1119 | 1429 | 549 |
 | `get_education_materials` | 862 | 463 | 391 | 151 |
 | `get_ehi_export` | 524 | 165 | 195 | 122 |
+| `get_requested_records` | 792 | 840 | 1038 | 576 |
 | `get_linked_accounts` | 1828 | 571 | 721 | 278 |
 | `get_emergency_contacts` | 2177 | 679 | 833 | 456 |
 | `get_notification_preferences` | 7107 | 4433 | 4879 | 839 |
@@ -17056,6 +17058,191 @@ Providers on the care team, including outside providers, each with their role, s
 
 ---
 
+### `get_provider_details`
+
+One provider's profile: credentials, specialties, NPI, clinic locations with phone numbers, state licenses and photo URL. Identify the provider with the `ID` from get_care_team.
+
+Arguments: ```json
+{"provider_id":"PROV-HIBBERT"}
+```
+
+<details>
+<summary><code>mode: raw</code> (1511 chars)</summary>
+
+```json
+{
+  "name": "Julius Hibbert, MD",
+  "photoUrl": "/MyChart/Content/Photos/julius-hibbert.jpg",
+  "staticPhotoUrl": "",
+  "bioPath": "/MyChart/app/providers/details?id=PROV-HIBBERT",
+  "bioSlug": "julius-hibbert",
+  "bioId": "PROV-HIBBERT-BIO",
+  "nameLastFirst": "Hibbert, Julius, MD",
+  "providerPatientRelation": 1,
+  "gender": "Male",
+  "race": [],
+  "ethnicity": [],
+  "credentials": "MD",
+  "languages": [],
+  "clinicalInterests": [],
+  "specialtyIds": [
+    "17"
+  ],
+  "locations": [
+    {
+      "id": "LOC-IM-1",
+      "recordType": 1,
+      "name": "Springfield General Hospital Internal Medicine",
+      "address": [
+        "742 Evergreen Terrace",
+        "Springfield, IL 62701"
+      ],
+      "discreteAddress": {
+        "streetAddress": [
+          "742 Evergreen Terrace"
+        ],
+        "city": "Springfield",
+        "state": "IL",
+        "stateName": "Illinois",
+        "zip": "62701",
+        "country": "USA"
+      },
+      "coordinates": {
+        "latitude": 39.7817,
+        "longitude": -89.6501
+      },
+      "phoneNumber": "555-555-0110",
+      "accessRestrictions": [],
+      "telehealthStyles": [],
+      "isInNetwork": true,
+      "seesNewPatients": "",
+      "bioSlug": "",
+      "bioId": ""
+    }
+  ],
+  "aboutMe": "",
+  "videos": [],
+  "webPageUrl": "",
+  "npi": "1000000004",
+  "patientGroupsSeen": [],
+  "seesNewPatients": "",
+  "specialties": [
+    "Internal Medicine"
+  ],
+  "standardFilterNames": [],
+  "nrxFilterNames": [],
+  "managedCareFilterName": "",
+  "rating": {
+    "ratingValue": 0,
+    "ratingMaxValue": 0,
+    "ratingCount": 0
+  },
+  "reviews": [],
+  "educationEntries": [],
+  "publications": [],
+  "allPublicationsUrl": "",
+  "affiliations": [],
+  "keywords": [],
+  "boardCertifications": [],
+  "licenses": [
+    {
+      "state": "Illinois",
+      "licenseNumber": "036-118220"
+    }
+  ],
+  "hospitalAffiliations": [],
+  "isInternal": true,
+  "completedCulturalTraining": "",
+  "specialtySearchTerms": [],
+  "id": "PROV-HIBBERT-DETAILS"
+}
+```
+
+</details>
+
+<details>
+<summary><code>mode: standard</code> (561 chars)</summary>
+
+- **name**: Julius Hibbert, MD
+- **nameLastFirst**: Hibbert, Julius, MD
+- **credentials**: MD
+- **gender**: Male
+- **specialties**: Internal Medicine
+- **npi**: 1000000004
+- **isInternal**: true
+
+## locations (1)
+
+| name | address | phoneNumber | isInNetwork |
+| - | - | - | - |
+| Springfield General Hospital Internal Medicine | 742 Evergreen Terrace, Springfield, IL 62701 | 555-555-0110 | true |
+
+## licenses (1)
+
+| state | licenseNumber |
+| - | - |
+| Illinois | 036-118220 |
+- **photoUrl**: /MyChart/Content/Photos/julius-hibbert.jpg
+- **aboutMe**: (empty)
+
+</details>
+
+<details>
+<summary><code>mode: concise</code> (291 chars)</summary>
+
+- **name**: Julius Hibbert, MD
+- **credentials**: MD
+- **specialties**: Internal Medicine
+- **npi**: 1000000004
+
+## locations (1)
+
+| name | address | phoneNumber |
+| - | - | - |
+| Springfield General Hospital Internal Medicine | 742 Evergreen Terrace, Springfield, IL 62701 | 555-555-0110 |
+
+</details>
+
+<details>
+<summary><code>mode: json</code> (487 chars)</summary>
+
+```json
+{
+  "name": "Julius Hibbert, MD",
+  "nameLastFirst": "Hibbert, Julius, MD",
+  "credentials": "MD",
+  "gender": "Male",
+  "specialties": [
+    "Internal Medicine"
+  ],
+  "npi": "1000000004",
+  "isInternal": true,
+  "locations": [
+    {
+      "name": "Springfield General Hospital Internal Medicine",
+      "address": [
+        "742 Evergreen Terrace",
+        "Springfield, IL 62701"
+      ],
+      "phoneNumber": "555-555-0110",
+      "isInNetwork": true
+    }
+  ],
+  "licenses": [
+    {
+      "state": "Illinois",
+      "licenseNumber": "036-118220"
+    }
+  ],
+  "photoUrl": "/MyChart/Content/Photos/julius-hibbert.jpg",
+  "aboutMe": ""
+}
+```
+
+</details>
+
+---
+
 ### `get_referrals`
 
 Active and past referrals.
@@ -19623,6 +19810,152 @@ Electronic Health Information export templates this instance offers.
       "id": "EHI-001"
     }
   ]
+}
+```
+
+</details>
+
+---
+
+### `get_requested_records`
+
+Record releases MyChart is preparing or holding for the patient: EHI exports (type "EHI"), "download my record" packages (type "VDT") and releases sent to a third party. This is the status poll for request_ehi_export — read statusName, and download it with download_requested_record once it is Available.
+
+<details>
+<summary><code>mode: raw</code> (792 chars)</summary>
+
+```json
+{
+  "pendingReleases": [],
+  "currentReleases": [
+    {
+      "releaseId": "REL-EHI-001",
+      "documentId": "DOC-EHI-001",
+      "packageName": "EHI Export.zip",
+      "title": null,
+      "description": "Complete export of all health information",
+      "type": "EHI",
+      "status": "2",
+      "requestDate": "01/14/2026",
+      "requester": "Homer Simpson",
+      "recipient": "",
+      "expireDateAndTime": "02/13/2026 11:59 PM",
+      "isEncrypted": true,
+      "password": "KX7F2QJ9",
+      "isDownloadable": null
+    }
+  ],
+  "pastReleases": [
+    {
+      "releaseId": "REL-VDT-001",
+      "documentId": "DOC-VDT-001",
+      "packageName": "Visit Records.zip",
+      "title": "",
+      "description": "Download my record",
+      "type": "VDT",
+      "status": "4",
+      "requestDate": "09/02/2025",
+      "requester": "Homer Simpson",
+      "recipient": "",
+      "expireDateAndTime": "10/02/2025 11:59 PM",
+      "isEncrypted": false,
+      "password": "",
+      "isDownloadable": false
+    }
+  ],
+  "isNotify": false,
+  "hideDownloadWarning": false
+}
+```
+
+</details>
+
+<details>
+<summary><code>mode: standard</code> (1038 chars)</summary>
+
+- **pendingReleases**: (none)
+
+## currentReleases (1)
+
+| releaseId | documentId | packageName | title | description | type | status | statusName | requestDate | requester | recipient | expireDateAndTime | isEncrypted | password | isDownloadable |
+| - | - | - | - | - | - | - | - | - | - | - | - | - | - | - |
+| REL-EHI-001 | DOC-EHI-001 | EHI Export.zip | (none) | Complete export of all health information | EHI | 2 | Available | 01/14/2026 | Homer Simpson | (empty) | 02/13/2026 11:59 PM | true | KX7F2QJ9 | (none) |
+
+## pastReleases (1)
+
+| releaseId | documentId | packageName | title | description | type | status | statusName | requestDate | requester | recipient | expireDateAndTime | isEncrypted | password | isDownloadable |
+| - | - | - | - | - | - | - | - | - | - | - | - | - | - | - |
+| REL-VDT-001 | DOC-VDT-001 | Visit Records.zip | (empty) | Download my record | VDT | 4 | Expired | 09/02/2025 | Homer Simpson | (empty) | 10/02/2025 11:59 PM | false | (empty) | false |
+- **isNotify**: false
+- **hideDownloadWarning**: false
+
+</details>
+
+<details>
+<summary><code>mode: concise</code> (576 chars)</summary>
+
+- **pendingReleases**: (none)
+
+## currentReleases (1)
+
+| releaseId | packageName | type | statusName | requestDate | expireDateAndTime | isDownloadable | isEncrypted |
+| - | - | - | - | - | - | - | - |
+| REL-EHI-001 | EHI Export.zip | EHI | Available | 01/14/2026 | 02/13/2026 11:59 PM | (none) | true |
+
+## pastReleases (1)
+
+| releaseId | packageName | type | statusName | requestDate | expireDateAndTime | isDownloadable | isEncrypted |
+| - | - | - | - | - | - | - | - |
+| REL-VDT-001 | Visit Records.zip | VDT | Expired | 09/02/2025 | 10/02/2025 11:59 PM | false | false |
+
+</details>
+
+<details>
+<summary><code>mode: json</code> (840 chars)</summary>
+
+```json
+{
+  "pendingReleases": [],
+  "currentReleases": [
+    {
+      "releaseId": "REL-EHI-001",
+      "documentId": "DOC-EHI-001",
+      "packageName": "EHI Export.zip",
+      "title": null,
+      "description": "Complete export of all health information",
+      "type": "EHI",
+      "status": "2",
+      "statusName": "Available",
+      "requestDate": "01/14/2026",
+      "requester": "Homer Simpson",
+      "recipient": "",
+      "expireDateAndTime": "02/13/2026 11:59 PM",
+      "isEncrypted": true,
+      "password": "KX7F2QJ9",
+      "isDownloadable": null
+    }
+  ],
+  "pastReleases": [
+    {
+      "releaseId": "REL-VDT-001",
+      "documentId": "DOC-VDT-001",
+      "packageName": "Visit Records.zip",
+      "title": "",
+      "description": "Download my record",
+      "type": "VDT",
+      "status": "4",
+      "statusName": "Expired",
+      "requestDate": "09/02/2025",
+      "requester": "Homer Simpson",
+      "recipient": "",
+      "expireDateAndTime": "10/02/2025 11:59 PM",
+      "isEncrypted": false,
+      "password": "",
+      "isDownloadable": false
+    }
+  ],
+  "isNotify": false,
+  "hideDownloadWarning": false
 }
 ```
 

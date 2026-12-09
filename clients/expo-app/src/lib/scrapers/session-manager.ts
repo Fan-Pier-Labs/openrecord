@@ -17,6 +17,7 @@ import { complete2faFlow, type TwoFaDeliveryInfo } from "../../../../../scrapers
 // Metro needs (no dynamic import with template literals), and it is the reason
 // this client can no longer fall behind the CLI or the desktop extension.
 import {
+  DEFAULT_PASSKEY_NAME,
   executeCapability,
   getCapability,
   isPublicCapability,
@@ -27,7 +28,8 @@ import {
   type FilePayload,
 } from "../../../../shared/capabilities";
 import { Image } from "react-native";
-import { convertCloToJpgPureJs } from "../../../../../scrapers/myChart/clo-image-parser/exporters/to_jpg_purejs";
+import { convertBitmapToJpgPureJs } from "../../../../../scrapers/myChart/clo-image-parser/exporters/to_jpg_purejs";
+import { hasStudyImage, studyImageToBitmap } from "../../../../../scrapers/myChart/clo-image-parser/studyImageToBitmap";
 import { CAN_SHARE_FILES, deleteAllFiles, putFile } from "@/lib/files/file-store";
 import { putImageAttachment } from "@/lib/imaging/attachment-store";
 
@@ -219,13 +221,13 @@ export async function complete2fa(
 
 /**
  * Register a passkey on an already-logged-in MyChart session and persist it.
- * Returns true on success.
+ * Returns true on success. A MyChart-side failure throws a coded error that
+ * the screen shows — false means only that there is no session to register on.
  */
 export async function registerPasskey(accountId: string): Promise<boolean> {
   const entry = sessions.get(accountId);
   if (entry?.status !== "logged_in") return false;
-  const credential = await setupPasskey(entry.request);
-  if (!credential) return false;
+  const credential = await setupPasskey(entry.request, DEFAULT_PASSKEY_NAME);
   const serialized = serializeCredential(credential);
   await updateMyChartAccount(accountId, { passkeyCredential: serialized });
   entry.account = { ...entry.account, passkeyCredential: serialized };
@@ -518,8 +520,8 @@ async function downloadImagingStudyAsAttachment(
     return { error: `Could not download the image: ${(err as Error).message}` };
   }
 
-  const img = payload.images.find((i) => i.pixelData);
-  if (!img?.pixelData) {
+  const img = payload.images.find(hasStudyImage);
+  if (!img) {
     const why = payload.errors.length ? payload.errors.join("; ") : "No pixel data returned.";
     return { error: `Could not download the image: ${why}` };
   }
@@ -527,10 +529,7 @@ async function downloadImagingStudyAsAttachment(
   let base64: string, width: number, height: number;
   try {
     let buffer: Uint8Array;
-    ({ buffer, width, height } = convertCloToJpgPureJs(
-      Buffer.from(img.pixelData),
-      img.wrapperData ? Buffer.from(img.wrapperData) : undefined,
-    ));
+    ({ buffer, width, height } = convertBitmapToJpgPureJs(studyImageToBitmap(img)));
     base64 = Buffer.from(buffer).toString("base64");
   } catch (err) {
     return { error: `Failed to decode the image: ${(err as Error).message}` };
