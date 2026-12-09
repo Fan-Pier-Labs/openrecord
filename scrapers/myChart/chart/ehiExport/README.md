@@ -107,7 +107,10 @@ measurement, not a rule: the figure this code quotes is common guidance.
 serving the activity's own page 200, and on one was answered by the firewall in
 front of MyChart with a block page. Whoever submits the first real export should
 expect to pick an instance for it rather than any instance working — and a 403
-here is the organization withholding the API, not a wrong request shape.
+here is the organization withholding the API, not a wrong request shape. Two
+more instances answered the same 403 later, so both `get_ehi_export` and
+`request_ehi_export` report it as `MYCHART_EHI_EXPORT_UNAVAILABLE` (permanent),
+not as a retryable `MYCHART_HTTP_ERROR`.
 
 So `CreateROIRelease`'s answer is read exactly as far as Epic's own client
 reads it. The shipped client does this and nothing more:
