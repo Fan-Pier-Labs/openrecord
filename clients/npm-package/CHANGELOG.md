@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — billing that redirects to Home is an error, not "nothing owed"
+
+On an instance that redirects `/Billing/Summary` to its Home page, `getBillingHistory` returned
+`{ totalDue: 0, accounts: [] }` and `getInsuranceBenefits` an empty list, because Home has no
+billing cards to parse. Both now throw the new code `MYCHART_ACTIVITY_NOT_SERVED`: the account or
+organization does not offer the activity, and nothing was read.
+
 ## Unreleased — an unsupported image viewer is distinguishable from a failed download
 
 `downloadImagingStudyDirect` speaks one vendor's protocol — **eUnity** — and MyChart hands imaging

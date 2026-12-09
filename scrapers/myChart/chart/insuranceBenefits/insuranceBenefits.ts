@@ -50,7 +50,7 @@ function detailsPagePath(account: BillingAccount): string {
  */
 export async function fetchInsuranceBenefitsRaw(mychartRequest: MyChartRequest): Promise<RawResponse> {
   const collector = new RawCollector(mychartRequest);
-  const summary = await collector.send({ path: '/Billing/Summary' });
+  const summary = await collector.activityPage('/Billing/Summary');
   const accounts = parseBillingAccountsHtml(summary.text, mychartRequest.hostname);
 
   const failures: Error[] = [];

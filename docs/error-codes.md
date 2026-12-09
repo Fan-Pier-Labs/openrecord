@@ -58,6 +58,7 @@ rest, keeps working across minors.
 | `MYCHART_HTTP_ERROR` | A non-2xx status; `status` says which | Yes |
 | `MYCHART_ERROR_PAGE` | Epic's own ASP.NET error page, served 200 or pointed at by a redirect | Yes |
 | `MYCHART_WAF_BLOCKED` | The firewall in front of MyChart rejected the request; MyChart never saw it | Yes |
+| `MYCHART_ACTIVITY_NOT_SERVED` | An activity page that is the payload (`/Billing/Summary`) redirected to Home: this account or organization does not offer it, so nothing was read — not an empty result | No |
 
 ### Session and tokens
 
