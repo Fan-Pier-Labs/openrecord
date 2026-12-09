@@ -41,6 +41,7 @@ so this script has nothing to run them against — see [`scrapers/npi/README.md`
 | `get_insurance_benefits` | 35302 | 2862 | 3564 | 1562 |
 | `get_insurance_payers` | 1613 | 1936 | 2213 | 502 |
 | `get_care_team` | 25061 | 1144 | 855 | 599 |
+| `get_provider_details` | 1511 | 487 | 561 | 291 |
 | `get_referrals` | 414 | 360 | 413 | 264 |
 | `get_letters` | 637 | 577 | 503 | 424 |
 | `get_letter_details` | 483 | 460 | 475 | 475 |
@@ -17050,6 +17051,191 @@ Providers on the care team, including outside providers, each with their role, s
       "CanMessage": false
     }
   ]
+}
+```
+
+</details>
+
+---
+
+### `get_provider_details`
+
+One provider's profile: credentials, specialties, NPI, clinic locations with phone numbers, state licenses and photo URL. Identify the provider with the `ID` from get_care_team.
+
+Arguments: ```json
+{"provider_id":"PROV-HIBBERT"}
+```
+
+<details>
+<summary><code>mode: raw</code> (1511 chars)</summary>
+
+```json
+{
+  "name": "Julius Hibbert, MD",
+  "photoUrl": "/MyChart/Content/Photos/julius-hibbert.jpg",
+  "staticPhotoUrl": "",
+  "bioPath": "/MyChart/app/providers/details?id=PROV-HIBBERT",
+  "bioSlug": "julius-hibbert",
+  "bioId": "PROV-HIBBERT-BIO",
+  "nameLastFirst": "Hibbert, Julius, MD",
+  "providerPatientRelation": 1,
+  "gender": "Male",
+  "race": [],
+  "ethnicity": [],
+  "credentials": "MD",
+  "languages": [],
+  "clinicalInterests": [],
+  "specialtyIds": [
+    "17"
+  ],
+  "locations": [
+    {
+      "id": "LOC-IM-1",
+      "recordType": 1,
+      "name": "Springfield General Hospital Internal Medicine",
+      "address": [
+        "742 Evergreen Terrace",
+        "Springfield, IL 62701"
+      ],
+      "discreteAddress": {
+        "streetAddress": [
+          "742 Evergreen Terrace"
+        ],
+        "city": "Springfield",
+        "state": "IL",
+        "stateName": "Illinois",
+        "zip": "62701",
+        "country": "USA"
+      },
+      "coordinates": {
+        "latitude": 39.7817,
+        "longitude": -89.6501
+      },
+      "phoneNumber": "555-555-0110",
+      "accessRestrictions": [],
+      "telehealthStyles": [],
+      "isInNetwork": true,
+      "seesNewPatients": "",
+      "bioSlug": "",
+      "bioId": ""
+    }
+  ],
+  "aboutMe": "",
+  "videos": [],
+  "webPageUrl": "",
+  "npi": "1000000004",
+  "patientGroupsSeen": [],
+  "seesNewPatients": "",
+  "specialties": [
+    "Internal Medicine"
+  ],
+  "standardFilterNames": [],
+  "nrxFilterNames": [],
+  "managedCareFilterName": "",
+  "rating": {
+    "ratingValue": 0,
+    "ratingMaxValue": 0,
+    "ratingCount": 0
+  },
+  "reviews": [],
+  "educationEntries": [],
+  "publications": [],
+  "allPublicationsUrl": "",
+  "affiliations": [],
+  "keywords": [],
+  "boardCertifications": [],
+  "licenses": [
+    {
+      "state": "Illinois",
+      "licenseNumber": "036-118220"
+    }
+  ],
+  "hospitalAffiliations": [],
+  "isInternal": true,
+  "completedCulturalTraining": "",
+  "specialtySearchTerms": [],
+  "id": "PROV-HIBBERT-DETAILS"
+}
+```
+
+</details>
+
+<details>
+<summary><code>mode: standard</code> (561 chars)</summary>
+
+- **name**: Julius Hibbert, MD
+- **nameLastFirst**: Hibbert, Julius, MD
+- **credentials**: MD
+- **gender**: Male
+- **specialties**: Internal Medicine
+- **npi**: 1000000004
+- **isInternal**: true
+
+## locations (1)
+
+| name | address | phoneNumber | isInNetwork |
+| - | - | - | - |
+| Springfield General Hospital Internal Medicine | 742 Evergreen Terrace, Springfield, IL 62701 | 555-555-0110 | true |
+
+## licenses (1)
+
+| state | licenseNumber |
+| - | - |
+| Illinois | 036-118220 |
+- **photoUrl**: /MyChart/Content/Photos/julius-hibbert.jpg
+- **aboutMe**: (empty)
+
+</details>
+
+<details>
+<summary><code>mode: concise</code> (291 chars)</summary>
+
+- **name**: Julius Hibbert, MD
+- **credentials**: MD
+- **specialties**: Internal Medicine
+- **npi**: 1000000004
+
+## locations (1)
+
+| name | address | phoneNumber |
+| - | - | - |
+| Springfield General Hospital Internal Medicine | 742 Evergreen Terrace, Springfield, IL 62701 | 555-555-0110 |
+
+</details>
+
+<details>
+<summary><code>mode: json</code> (487 chars)</summary>
+
+```json
+{
+  "name": "Julius Hibbert, MD",
+  "nameLastFirst": "Hibbert, Julius, MD",
+  "credentials": "MD",
+  "gender": "Male",
+  "specialties": [
+    "Internal Medicine"
+  ],
+  "npi": "1000000004",
+  "isInternal": true,
+  "locations": [
+    {
+      "name": "Springfield General Hospital Internal Medicine",
+      "address": [
+        "742 Evergreen Terrace",
+        "Springfield, IL 62701"
+      ],
+      "phoneNumber": "555-555-0110",
+      "isInNetwork": true
+    }
+  ],
+  "licenses": [
+    {
+      "state": "Illinois",
+      "licenseNumber": "036-118220"
+    }
+  ],
+  "photoUrl": "/MyChart/Content/Photos/julius-hibbert.jpg",
+  "aboutMe": ""
 }
 ```
 

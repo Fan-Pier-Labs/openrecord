@@ -35,7 +35,7 @@ import {
   type StudyImagePayload,
   type FilePayload,
 } from '../../shared/capabilities';
-import { convertCloToBitmap } from '../../../scrapers/myChart/clo-image-parser/clo_to_bitmap';
+import { hasStudyImage, studyImageToBitmap } from '../../../scrapers/myChart/clo-image-parser/studyImageToBitmap';
 import { convertBitmapToJpg } from '../../../scrapers/myChart/clo-image-parser/exporters/to_jpg';
 import { convertBitmapToJpgPureJs } from '../../../scrapers/myChart/clo-image-parser/exporters/to_jpg_purejs';
 import { tryLoadSharp } from '../../../scrapers/myChart/clo-image-parser/exporters/load_sharp';
@@ -300,20 +300,17 @@ export async function writeStudyImages(
   }
 
   for (const image of payload.images) {
-    if (!image.pixelData) continue;
+    if (!hasStudyImage(image)) continue;
     const safeSeries = image.seriesDescription.replace(/[^a-zA-Z0-9_-]/g, '_');
     const baseName = `${safeStudy}_${String(image.index).padStart(3, '0')}_${safeSeries}`;
     const filePath = path.join(outputDir, `${baseName}.jpg`);
-    if (options.saveClo) {
+    if (options.saveClo && image.pixelData) {
       await fs.promises.writeFile(path.join(outputDir, `${baseName}_pixel.clo`), image.pixelData);
       if (image.wrapperData) {
         await fs.promises.writeFile(path.join(outputDir, `${baseName}_wrapper.clo`), image.wrapperData);
       }
     }
-    const bitmap = convertCloToBitmap(
-      Buffer.from(image.pixelData),
-      image.wrapperData ? Buffer.from(image.wrapperData) : undefined,
-    );
+    const bitmap = studyImageToBitmap(image);
     let jpegBytes: number;
     if (useSharp) {
       jpegBytes = (await convertBitmapToJpg(bitmap, filePath)).length;

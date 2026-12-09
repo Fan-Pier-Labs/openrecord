@@ -90,6 +90,8 @@ import { deleteMessage } from '../../../scrapers/myChart/chart/messages/deleteMe
 import { getBillingHistory, downloadBillingStatement } from '../../../scrapers/myChart/chart/bills/bills';
 
 import { getCareTeam } from '../../../scrapers/myChart/chart/careTeam/careTeam';
+import { getProviderDetails } from '../../../scrapers/myChart/chart/providerDetails/providerDetails';
+import { fetchProviderPhoto } from '../../../scrapers/myChart/chart/providerDetails/providerPhoto';
 import { getReferrals } from '../../../scrapers/myChart/chart/referrals/referrals';
 import { getInsurance } from '../../../scrapers/myChart/chart/insurance/insurance';
 import { getInsuranceBenefits } from '../../../scrapers/myChart/chart/insuranceBenefits/insuranceBenefits';
@@ -602,6 +604,8 @@ export class MyChartClient {
 
   // ── Care coordination ──────────────────────────────────────────────────
   getCareTeam()           { return getCareTeam(this.req()); }
+  getProviderDetails(providerId: string) { return getProviderDetails(this.req(), providerId); }
+  getProviderPhoto(photoUrl: string) { return fetchProviderPhoto(this.req(), photoUrl); }
   getReferrals()          { return getReferrals(this.req()); }
   getInsurance()          { return getInsurance(this.req()); }
   getInsuranceBenefits()  { return getInsuranceBenefits(this.req()); }
