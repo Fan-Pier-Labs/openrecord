@@ -412,10 +412,10 @@ await MyChartClient.runPublicCapability('lookup_npi', { npi: '1234567893' });  /
 | `SessionExpiredError` | The session expired and couldn't be renewed: `autoRenew: false`, a client from `fromSerialized`, or the renewal sign-in failed |
 | `MyChartResponseError` | MyChart answered with something the scraper can't use. Has `method`, `path`, `status` |
 | `PreloginEndpointError` | A public health-system endpoint failed. Has `path`, `status` |
-| `Error` named `MissingVerificationTokenError` | A page didn't carry its CSRF token, usually an expired session or a feature the portal doesn't offer. Check `err.name` |
+| `MissingVerificationTokenError` | A page didn't carry its CSRF token, usually an expired session or a feature the portal doesn't offer |
 | Plain `Error` | An active-patient mismatch (the message includes the switch to run), an unknown capability id, missing arguments, or `MyChartClient has been closed` |
 
-All of these error classes are exported except `MissingVerificationTokenError`.
+All of these error classes are exported.
 
 **Show `detailedMessage(err)`, not `err.message`.** An error whose explanation names chart data — a
 family member, a document, a provider, what MyChart's page said — is a `DetailedError`

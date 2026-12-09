@@ -53,6 +53,7 @@ export {
   type MyChartErrorCode,
 } from '../../../shared/errorCodes';
 export { setLogSink, resetLogSink, silenceLogger, type LogSink } from '../../../shared/logger';
+export { MissingVerificationTokenError } from '../../../scrapers/myChart/core/util';
 export {
   machineLogin,
   humanLogin,
