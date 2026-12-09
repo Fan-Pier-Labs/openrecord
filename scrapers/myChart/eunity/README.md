@@ -1,14 +1,16 @@
 # `eunity` — downloading the actual pictures
 
-MyChart hands imaging off to **eUnity** (by Client Outlook), a separate DICOM viewer on its
-own host, reached through a SAML chain. eUnity speaks a proprietary binary protocol — raw
+MyChart hands imaging off to whichever DICOM viewer the organization bought, on its own host,
+reached through a SAML chain. **This package speaks exactly one of them: eUnity** (by Client
+Outlook, now Hyland). Everything below is that vendor's protocol; see
+[Other viewers](#other-viewers) for what happens at an organization running something else. eUnity speaks a proprietary binary protocol — raw
 AMF3 over two servlets — and returns pixels in a proprietary compressed format. This package
 gets the bytes; [`../clo-image-parser/`](../clo-image-parser/) turns them into images.
 
 | | |
 | --- | --- |
 | **Capabilities** | `download_imaging_study` (read, media) — the discovery half is [`../chart/labs/`](../chart/labs/) |
-| **Source** | [`imagingViewer.ts`](imagingViewer.ts) (FDI context, SAML chain) · [`imagingDirectDownload.ts`](imagingDirectDownload.ts) (AMF session, downloads) · [`shared/amf3Reader.ts`](../../../shared/amf3Reader.ts) (strict AMF3 decoder) |
+| **Source** | [`imagingViewerVendor.ts`](imagingViewerVendor.ts) (which vendor, supported or not) · [`imagingViewer.ts`](imagingViewer.ts) (FDI context, SAML chain) · [`imagingDirectDownload.ts`](imagingDirectDownload.ts) (AMF session, downloads) · [`shared/amf3Reader.ts`](../../../shared/amf3Reader.ts) (strict AMF3 decoder) |
 | **Protocol reference** | [`docs/EUNITY_PROTOCOL.md`](docs/EUNITY_PROTOCOL.md) — the byte-level notes |
 
 The AMF3 **writer** is [`shared/amf3Writer.ts`](../../../shared/amf3Writer.ts), shared with
@@ -130,6 +132,62 @@ Don't spend a session rediscovering these:
   JSON — which is why the FDI extraction in [`imagingViewer.ts`](imagingViewer.ts) exists.
 - **`CustomImageServlet` without the AMF init is a 403**, and **`image/CLJPEG` is a
   `CLOERROR`** — both covered above.
+
+## Other viewers
+
+`downloadImagingStudyDirect` **supports eUnity and nothing else.** Steps 3 to 7 of the
+pipeline above — the viewer URL parse, the AMF3 servlet, CLO pixel data — are one vendor's
+proprietary protocol, and no other viewer shares any of it.
+
+An organization on another viewer has to be *distinguishable* from a download that failed,
+because the two call for opposite handling: the first is terminal and the fallback is to hand
+the user the (single-use, ~1–2 minute) SAML URL so they open the images in a browser
+themselves; the second is worth retrying. So the handoff has three outcomes, not two:
+
+| `followSamlChain` | `DirectDownloadResult` | Means | Caller should |
+| --- | --- | --- | --- |
+| `kind: 'eunity'` | `images` non-empty | a viewer we can read | — |
+| `kind: 'unsupported'` | `unsupportedViewer` set | the chain **completed** somewhere that isn't eUnity | **not retry**; offer the viewer link |
+| `null` | `errors` set, `unsupportedViewer` unset | the chain **did not complete** — non-2xx hop, redirect with no target, network error, step limit | retry |
+
+That split is the contract, and it does not depend on recognising the vendor:
+[`imagingViewerVendor.ts`](imagingViewerVendor.ts) puts a *name* on the viewer where it can
+(`eunity`, `nilread`, else `unknown`), but `unknown` is just as unsupported. `vendor` is a
+label for the message a user reads, never a claim about a protocol.
+
+`UnsupportedImagingViewer` carries the viewer's **origin only**. The full viewer URL is a
+credential and can carry an accession number and an MRN, and these strings reach Sentry.
+
+### NilRead — out of scope, and why
+
+[Hyland NilRead](https://www.hyland.com/en/solutions/products/nilread) is the other viewer
+that turns up behind MyChart imaging pages. **Nothing in this repo has ever talked to a
+NilRead server.** Support was investigated and deliberately not attempted:
+
+- **There is no public protocol documentation.** Hyland's product page advertises
+  "standards-based APIs" but names no endpoint, standard or docs site. The OnBase
+  integration guide configures the viewer by *server hostname* plus a **shared secret** that
+  must match the NilRead server's — i.e. the launch URL is signed or encrypted by the EMR
+  side, which is the opposite of a documented client API.
+- **Public deployments confirm only the shape of the handoff**, not its protocol: a NilRead
+  instance serves a viewer and its help bundle under a `/Read/` path on its own host (UNC
+  Health publishes one at `imaging.unch.unc.edu/Help/Read/…`), and the published patient
+  guidance at organizations using it tells patients to open the images in a browser. That is
+  the entire externally visible surface.
+- **Whether image bytes are fetchable at all is unknown.** eUnity's are, but only through a
+  reverse-engineered binary protocol, and its *own* DICOMweb endpoints (`WADO-RS`,
+  `WADO-URI`) 404 — see [Not exposed](#not-exposed--dead-ends-already-probed). A
+  zero-footprint viewer rendering client-side is just as likely here.
+
+Doing it would need, in order: an account at an organization that serves imaging through
+NilRead; a capture of that viewer's own post-SAML network traffic; a decision on whether
+pixel data comes over HTTP in a format we can decode or only onto a canvas; and a
+fake-mychart stand-in built from those captures. Steps two onward are the eUnity effort over
+again, and step one cannot be substituted — fixtures and inference are exactly what the
+repo's [verify-against-reality rule](../../../CLAUDE.md) forbids modelling a contract from.
+
+Until someone has that account, the useful answer is the one above: a consumer is told
+plainly that the organization's viewer is unsupported, and can offer the viewer link instead.
 
 ## Response format
 

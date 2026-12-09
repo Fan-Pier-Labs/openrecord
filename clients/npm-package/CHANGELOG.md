@@ -1,5 +1,171 @@
 # Changelog
 
+## Unreleased — an unsupported image viewer is distinguishable from a failed download
+
+`downloadImagingStudyDirect` speaks one vendor's protocol — **eUnity** — and MyChart hands imaging
+off to whichever viewer the organization bought. An organization on another one (NilRead, say) came
+back as the error `Failed to follow SAML chain to eUnity`, which a consumer cannot tell from a
+transient failure. The two want opposite handling: an unsupported viewer is permanent and the
+fallback is to hand the user the study's own short-lived viewer link, while a failure is worth
+retrying.
+
+`DirectDownloadResult` and `StudyImagePayload` now carry `unsupportedViewer` —
+`{ vendor, viewerOrigin, message }` — set only when the imaging handoff **completed** on a viewer
+that is not eUnity. A transient failure leaves it unset and reports in `errors`, as before. Also
+`detectImagingViewerVendor(url, body?)`, `describeImagingViewerVendor(vendor)`,
+`SUPPORTED_IMAGING_VIEWER_VENDOR` and the `ImagingViewerVendor` / `UnsupportedImagingViewer` types.
+`followSamlChain` returns a discriminated `ImagingViewerHandoff` rather than a session-or-null.
+
+The signal does not depend on recognising the vendor: `vendor` is `'nilread'` or `'unknown'`, a
+label for the message a user reads and never a claim about a protocol. **NilRead is not supported**
+and nothing here has ever talked to a NilRead server — what it would take is written up in
+[scrapers/myChart/eunity/README.md](../../scrapers/myChart/eunity/README.md#other-viewers).
+
+`viewerOrigin` is the origin alone, and the "could not extract study params" error no longer
+carries the full viewer URL: that URL is a single-use credential and can carry an accession number
+and an MRN, and these strings reach logs.
+
+## Unreleased — `RawResponse` and `RawRequestRecord` are exported, and the envelope is a contract
+
+The types the `fetch…Raw` family returns are now exported, so code that stores or post-processes an
+envelope can name them instead of redeclaring the shape.
+
+With that, the record's shape is a documented contract: **it holds the request and the response
+payload, and nothing else — no transport credentials, and no request or response headers.** An
+envelope written to long-term storage will not start carrying `Cookie` or `set-cookie` on a version
+bump. Every future addition is payload of the same kind and gets a line here. If headers are ever
+wanted for debugging they go behind an explicit opt-in on the call, so the default stays safe.
+
+## Unreleased — imaging downloads survive a missing `sharp`
+
+`sharp` became optional in the previous release, which left `download_imaging_study` failing
+outright on an install without it. The CLI now picks its JPEG encoder once per study: sharp when
+it loads, `jpeg-js` when it doesn't, with a warning saying which. Both encode at quality 100, so
+the fallback costs no image quality; the file sizes differ only because the encoders do.
+
+Only JPEG has a pure-JS encoder; PNG, TIFF, WebP and AVIF still need sharp. The MCP server and the
+Expo app already encoded with `jpeg-js` unconditionally and are unchanged; a new test fails the
+build if anything under the MCP server starts reaching a sharp-backed exporter, which would bake a
+native binary into the `.mcpb` bundle.
+
+## Unreleased — a registered passkey is named, so the patient can find it
+
+`setupPasskey(req, name)` takes the name the patient sees in MyChart's own security settings, and
+every client registers as `OpenRecord` unless it passes its own (`register_passkey --arg name="…"`,
+`client.setupPasskey(name)`). Without it MyChart names the credential itself — "Passkey 2" — which
+a patient auditing their account cannot tell from the passkeys they added on a phone or a laptop,
+and so cannot confidently revoke.
+
+Registration itself accepts no name: `CreatePasskey` takes only the attestation and
+`indexForDefaultName` (9 live instances, both captured web builds). `RenamePasskey` is the only
+way to set one, so this is a second request after registration, and if it fails the passkey is
+still returned with MyChart's default name. Also `renamePasskey(rawId, newName)` and
+`PASSKEY_NAME_MAX_LENGTH`.
+
+Two things to know, both exercised against a real account rather than inferred: the server
+**truncates a name to 50 characters** silently, and it answers `{success:true}` to a `rawId` the
+account does not have — so `renamePasskey` returning `true` is not proof that anything was
+renamed. Read `listPasskeys` back if you need one.
+
+## Unreleased — credential setup says why it failed, in a code
+
+`setupPasskey` returned a bare `null` for a failed CSRF step, a non-200 from either endpoint and
+creation options with no challenge alike, and `register_passkey` characterised that null itself:
+*"Some instances disable passkey registration from the patient portal."* On the one instance where
+that message was seen it was untrue twice over — the CSRF step had failed, and the passkey
+registered on the next attempt.
+
+So `setupPasskey` now returns `PasskeyCredential` and **throws** a coded error instead:
+`MYCHART_NO_VERIFICATION_TOKEN` for the CSRF step, `MYCHART_HTTP_ERROR` (with `status` and `path`)
+for a non-200, `MYCHART_PASSKEY_CHALLENGE_FAILED` for a 200 with nothing to sign,
+`MYCHART_CREDENTIAL_SETUP_UNSUPPORTED` for a host behind its own login portal. `SetupTotpResult`
+gains `code`, set on every failure, including the new `MYCHART_TOTP_ALREADY_ENABLED`; its 403-is-a-
+dead-session guess is gone, and a 500 from the 2FA-settings read is now a retryable
+`MYCHART_HTTP_ERROR` rather than a permanent verdict that the host offers no authenticator setup.
+Nothing claims the instance disables registration — no instance has been observed doing so.
+[docs/error-codes.md](../../docs/error-codes.md#credential-setup).
+
+Callers that checked `setupPasskey()` for null should catch instead; `myChartErrorCode(err)` reads
+the cause.
+
+## Unreleased — `sharp` loads on the first image conversion, not at import
+
+Importing `mychart-cli` no longer loads `sharp`. It is a native module with per-platform prebuilt
+binaries, and the entry point re-exports every image exporter, so every consumer paid for the load
+— including the many that only read chart text. A `sharp` that can't load on the runtime platform,
+the usual container build/runtime mismatch, now fails on the imaging call instead of at import.
+
+`sharp` is also an `optionalDependency` now, so an install that can't build it no longer fails
+the whole install. The five `sharp`-backed encoders throw a `DetailedError` naming `npm install
+sharp` and the pure-JS alternative when it isn't there; decoding and `convertCloToJpgPureJs` /
+`convertBitmapToJpgPureJs` never needed it.
+
+No API change: every exporter was already `async`.
+
+## Unreleased — `discoverProxyTargets` throws instead of returning `[]` when it cannot tell (breaking)
+
+`[]` used to mean two opposite things: *this account reaches no other chart*, and *discovery did
+not land*. A caller deciding whether it is reading the account holder's own record read the second
+as the first — `targets.some(t => t.isSelected && !t.isSelf)` is false for an empty list — and went
+on reading.
+
+Now `[]` means only the first. When no discovery surface answers, `discoverProxyTargets` throws
+`ProxyDiscoveryFailedError` (exported; `code: 'MYCHART_PROXY_DISCOVERY_FAILED'`, and `.reasons`
+lists what each surface did, statuses only, never page text). `SessionExpiredError` still comes
+through untouched.
+
+| Was | Now |
+| --- | --- |
+| `const targets = await discoverProxyTargets(req).catch(() => [])` | Let it throw, or catch `ProxyDiscoveryFailedError` and treat it as *unknown*, never as *none* |
+
+A surface "did not answer" when: `/ProxySwitch` failed, answered a non-success status or Epic's
+error page, answered something that is not the proxy payload, or listed records none of which could
+be read; or `/Home` came back as an error page, or carried the proxy selector markup with no record
+readable from it. A healthy `/Home` with no selector markup at all still means *no proxy access*, so
+single-patient accounts on instances that do not serve `/ProxySwitch` are unaffected.
+
+Also exported: `checkProxyContext(req, patient?)` and `MyChartClient.checkProxyContext(patient?)`,
+which answer *which record is the portal on* directly — `{ current, active, determinedBy }`, where
+`determinedBy: 'unknown'` says `active` is not evidence — rather than leaving a caller to infer it
+from `isSelected` over a list that carries no selection flag at all on one discovery surface.
+
+## Unreleased — a login outcome says whose chart the session is on
+
+`machineLogin` / `humanLogin` now report `activePatient` on every `logged_in` outcome, and the new
+`ActivePatient` type is exported. A consumer whose rule is "only ever store the account holder's
+own records" had to spend a second request — `discoverProxyTargets` or `verifyActiveProxyTarget` —
+after every single login to find out whether it was allowed to write what it had just read.
+MyChart's active patient is server-side session state, so there was nothing on the session object
+to consult. The login's own landing page already carries the answer, and we were throwing it away.
+
+Every field is nullable and the nulls are load-bearing: `isAccountHolder: null` means the portal
+did not say which record is active, **not** that there is no proxy access. A caller that must
+not read the wrong family member's chart treats `null` as "don't know" and checks, rather than as
+"it's fine". The login spends no request beyond itself to fill a null: a caller that needs one
+settled calls `discoverProxyTargets`, whose `/ProxySwitch` JSON marks the active record and the
+account holder's own.
+
+What one real instance actually served, probed rather than inferred: `POST …/Login/DoLogin`
+redirects to `/Home` and the full page comes back, print header included, so `name`, `dob` and
+`mrn` populate for free. But that instance names the accessible records in a script payload with
+**no selection flag and no self flag of any kind** — so `isAccountHolder` and `recordId` came back
+`null`, and a caller there has to call `discoverProxyTargets` to settle them.
+
+Additive for anyone reading an outcome. Breaking only for code that *constructs* a `logged_in`
+outcome — the field is required, not optional, because a caller silently receiving `undefined`
+would read it as "no proxy access" and write the file.
+
+## Unreleased — `getMyChartSite(hostname)`: exact host lookup
+
+The directory entry for one host, or `null` when it isn't listed — exact, with no ranking, no
+limit and no request. Takes a bare host or a login URL, ignoring case, port, trailing dot and
+userinfo; for a host serving several tenants it returns the host's own portal. Reads the same
+list `searchMyChartDirectory` reads. Also `MyChartClient.getMyChartSite`.
+
+A search cannot answer this: it ranks by name and truncates, so search-then-find-the-exact-host
+comes back empty — indistinguishable from *not listed* — once more entries than the limit outrank
+the host under its own name.
+
 ## Unreleased — `mychart-cli mcp`: OpenRecord's MCP server for any MCP client
 
 `npx -y mychart-cli mcp` runs the same stdio MCP server as the Claude Desktop extension — every

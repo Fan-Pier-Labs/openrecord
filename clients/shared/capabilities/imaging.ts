@@ -11,6 +11,7 @@
 import { Base64 } from 'js-base64';
 
 import type { FdiContext } from '../../../scrapers/myChart/eunity/imagingViewer';
+import type { UnsupportedImagingViewer } from '../../../scrapers/myChart/eunity/imagingViewerVendor';
 
 /**
  * Pack an {@link FdiContext} into one opaque `image_id` token.
@@ -72,4 +73,11 @@ export interface StudyImagePayload {
     jpegData?: Uint8Array;
   }>;
   errors: string[];
+  /**
+   * Set when the organization's image viewer is not eUnity — the only vendor
+   * the downloader speaks to. **Terminal**: show the message and offer the
+   * study's own viewer link rather than retrying. Absent on every other
+   * failure, which leaves `images` empty and `errors` populated.
+   */
+  unsupportedViewer?: UnsupportedImagingViewer;
 }

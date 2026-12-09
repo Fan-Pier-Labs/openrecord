@@ -17,6 +17,7 @@ import { complete2faFlow, type TwoFaDeliveryInfo } from "../../../../../scrapers
 // Metro needs (no dynamic import with template literals), and it is the reason
 // this client can no longer fall behind the CLI or the desktop extension.
 import {
+  DEFAULT_PASSKEY_NAME,
   executeCapability,
   getCapability,
   isPublicCapability,
@@ -151,6 +152,10 @@ export async function connectAccount(account: StoredMyChartAccount): Promise<Con
         return { state: "need_2fa", accountId: account.id, twoFaDelivery: outcome.delivery };
       case "invalid_login":
         return { state: "invalid_login", accountId: account.id, error: "Invalid credentials" };
+      // Unreachable — the app never passes `acceptTerms: false` — but the
+      // state exists, and a person reading the terms is the only way through.
+      case "terms_not_accepted":
+        return { state: "needs_human", accountId: account.id, error: outcome.reason };
       case "failed":
         return { state: "error", accountId: account.id, error: outcome.reason };
     }
@@ -172,6 +177,9 @@ async function connectAccountSilently(account: StoredMyChartAccount): Promise<Co
       case "logged_in":
         return adoptLoggedIn(account, outcome.mychartRequest);
       case "needs_human":
+        return { state: "needs_human", accountId: account.id, error: outcome.reason };
+      // Unreachable (see above), and the fix is the same: a person signs in.
+      case "terms_not_accepted":
         return { state: "needs_human", accountId: account.id, error: outcome.reason };
       case "failed":
         return { state: "error", accountId: account.id, error: outcome.reason };
@@ -206,18 +214,20 @@ export async function complete2fa(
     return { state: "logged_in" };
   }
 
-  return { state: result.state };
+  // terms_not_accepted can't happen here (the app never refuses them) and the
+  // screen has nothing to show for it, so it reads as a plain error.
+  return { state: result.state === "invalid_2fa" ? "invalid_2fa" : "error" };
 }
 
 /**
  * Register a passkey on an already-logged-in MyChart session and persist it.
- * Returns true on success.
+ * Returns true on success. A MyChart-side failure throws a coded error that
+ * the screen shows — false means only that there is no session to register on.
  */
 export async function registerPasskey(accountId: string): Promise<boolean> {
   const entry = sessions.get(accountId);
   if (entry?.status !== "logged_in") return false;
-  const credential = await setupPasskey(entry.request);
-  if (!credential) return false;
+  const credential = await setupPasskey(entry.request, DEFAULT_PASSKEY_NAME);
   const serialized = serializeCredential(credential);
   await updateMyChartAccount(accountId, { passkeyCredential: serialized });
   entry.account = { ...entry.account, passkeyCredential: serialized };

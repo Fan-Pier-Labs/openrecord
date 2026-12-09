@@ -62,7 +62,7 @@ describe('downloadViewerPictures', () => {
     setTestTransport(async (url, init) => {
       seen.push({ url, headers: init.headers as Record<string, string> })
       const object = new URL(url).searchParams.get('objectUID')
-      if (object === 'O1') return new Response(jpeg(8, 8, 128))
+      if (object === 'O1') return new Response(new Uint8Array(jpeg(8, 8, 128)))
       if (object === 'O2') return new Response('<html>error</html>', { status: 500 })
       if (object === 'O3') return new Response('<html>not a picture</html>')
       return new Response(big)
