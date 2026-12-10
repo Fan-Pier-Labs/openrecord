@@ -550,3 +550,30 @@ describe('pastVisits', () => {
     await expect(pastVisits(req)).rejects.toThrow(/Expected JSON/)
   })
 })
+
+describe('pastVisits options', () => {
+  const page = (csn: string, cursor: string) => ({
+    body: JSON.stringify(pastPage([{ Csn: csn, Instant: instant('2026-01-01T00:00:00Z') }], { hasMore: true, cursor })),
+  })
+
+  it('maxPages caps the walk', async () => {
+    const { req, calls } = mockRecordingRequest([TOKEN, page('v3', 'c1'), page('v2', 'c2'), page('v1', 'c3')])
+    await fetchPastVisitsRaw(req, { maxPages: 1 })
+    expect(calls.filter((c) => c.url.includes('LoadPast'))).toHaveLength(1)
+  })
+
+  it('stopWhen stops after the first page holding a matching visit', async () => {
+    const { req, calls } = mockRecordingRequest([TOKEN, page('v3', 'c1'), page('v2', 'c2'), page('v1', 'c3')])
+    const raw = await fetchPastVisitsRaw(req, { stopWhen: (v) => v.Csn === 'v2' })
+    expect(calls.filter((c) => c.url.includes('LoadPast'))).toHaveLength(2)
+    // The matching page is recorded whole — stopping never truncates a page.
+    expect(raw.requests).toHaveLength(3)
+  })
+
+  it('without options the walk still exhausts the cursor chain', async () => {
+    const last = { body: JSON.stringify(pastPage([{ Csn: 'v1' }], { hasMore: false })) }
+    const { req, calls } = mockRecordingRequest([TOKEN, page('v3', 'c1'), page('v2', 'c2'), last])
+    await fetchPastVisitsRaw(req)
+    expect(calls.filter((c) => c.url.includes('LoadPast'))).toHaveLength(3)
+  })
+})
