@@ -159,14 +159,53 @@ keeps refusing. Either way `machineLogin` / `humanLogin` report `termsPresented:
 appeared, so a caller that accepted still knows it happened. More:
 [login modes](../../../docs/login-modes.md#terms-and-conditions-acceptterms).
 
-**Whose chart you landed on.** `machineLogin` / `humanLogin` report `activePatient` on a
-`logged_in` outcome — `isAccountHolder`, the record's id, and the patient's name, DOB and MRN —
-so an unattended pull that must only ever store the account holder's own records can check
-before it writes anything, without a second request. `null` means the portal didn't say, not
-"no proxy access"; a caller that needs it settled calls `discoverProxyTargets`, and on the one
-instance probed it has to — that instance's `/Home` names the records without saying which is
-active.
-`MyChartClient.connect*` does not surface it yet. More:
+**Whose chart you landed on.** Every login reports `activePatient` — `isAccountHolder`, the
+record's id, and the patient's name, DOB and MRN — read off the page it had already fetched, so
+an unattended pull that must only ever store the account holder's own records can check before it
+writes anything, without a second request. A connect puts it on the result and on the client;
+`machineLogin` / `humanLogin` put it on the `logged_in` outcome.
+
+```ts
+const result = await MyChartClient.connect({ hostname, user, pass });
+if (result.state !== 'connected') throw new Error(result.state);
+
+// Same object either way: result.activePatient === result.client.activePatient.
+if (result.activePatient.isAccountHolder !== true) {
+  throw new Error(`refusing to store records for ${result.activePatient.name ?? 'an unnamed record'}`);
+}
+```
+
+After 2FA there is no result object to carry it — `complete()` resolves to the client itself — so
+read it from there:
+
+```ts
+const client = await pending.complete(code);
+if (client.activePatient.isAccountHolder !== true) return bail();
+```
+
+**`null` means the portal didn't say — not "no proxy access".** A login that ends somewhere other
+than `/Home`, and an instance that writes its patient selector in markup we don't recognise, both
+read as all-nulls. So a caller that must not write one person's records against another refuses on
+`null` exactly as it does on `false`. Which chart a fresh session starts on is not confirmed
+against a live proxy-capable instance, which is why this is reported rather than promised.
+
+The login spends no request beyond itself, so settling a `null` is the caller's call — and on the
+one instance probed it has to be settled, because that instance's `/Home` names the accessible
+records without saying which one is active:
+
+```ts
+let isSelf = client.activePatient.isAccountHolder;
+if (isSelf === null) {
+  // /ProxySwitch marks both flags. Throws ProxyDiscoveryFailedError if no surface answered —
+  // which is "don't know", never "no proxy access".
+  const targets = await client.discoverProxyTargets();
+  isSelf = targets.length === 0 || targets.some((t) => t.selectionKnown && t.isSelected && t.isSelf);
+}
+if (isSelf !== true) return askAPersonToCheck();
+```
+
+`client.activePatient` is what the login read, not a live answer: `fromSerialized` never logged in
+and reports all nulls, and a silent re-login mid-session does not refresh it. More:
 [login modes](../../../docs/login-modes.md#which-chart-the-session-landed-on).
 
 **Restoring a saved session.** `fromSerialized` revives a session saved with `serialize()`
@@ -412,10 +451,10 @@ await MyChartClient.runPublicCapability('lookup_npi', { npi: '1234567893' });  /
 | `SessionExpiredError` | The session expired and couldn't be renewed: `autoRenew: false`, a client from `fromSerialized`, or the renewal sign-in failed |
 | `MyChartResponseError` | MyChart answered with something the scraper can't use. Has `method`, `path`, `status` |
 | `PreloginEndpointError` | A public health-system endpoint failed. Has `path`, `status` |
-| `Error` named `MissingVerificationTokenError` | A page didn't carry its CSRF token, usually an expired session or a feature the portal doesn't offer. Check `err.name` |
+| `MissingVerificationTokenError` | A page didn't carry its CSRF token, usually an expired session or a feature the portal doesn't offer |
 | Plain `Error` | An active-patient mismatch (the message includes the switch to run), an unknown capability id, missing arguments, or `MyChartClient has been closed` |
 
-All of these error classes are exported except `MissingVerificationTokenError`.
+All of these error classes are exported.
 
 **Show `detailedMessage(err)`, not `err.message`.** An error whose explanation names chart data — a
 family member, a document, a provider, what MyChart's page said — is a `DetailedError`

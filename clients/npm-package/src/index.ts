@@ -53,6 +53,7 @@ export {
   type MyChartErrorCode,
 } from '../../../shared/errorCodes';
 export { setLogSink, resetLogSink, silenceLogger, type LogSink } from '../../../shared/logger';
+export { MissingVerificationTokenError } from '../../../scrapers/myChart/core/util';
 export {
   machineLogin,
   humanLogin,
@@ -194,6 +195,20 @@ export {
   type HistoricalPointStandard,
   type HistoricalComponentStandard,
 } from '../../../scrapers/myChart/chart/labs/labResults';
+// The raw (pre-processor) shapes behind those calls, for callers driving the
+// raw scrapers or matching on portal fields the standard object renames.
+export type {
+  TestResultList,
+  TestResultDetails,
+  GetMultipleHistoricalResultComponents,
+  ReferenceRange,
+} from '../../../scrapers/myChart/chart/labs/mychart.types';
+export type { VisitsLoadPast } from '../../../scrapers/myChart/chart/visits/mychart.types';
+export type {
+  GetConversationList,
+  GetConversationDetails,
+  GetConversationMessages,
+} from '../../../scrapers/myChart/chart/messages/mychart.types';
 export {
   downloadImagingStudyDirect,
   type DirectDownloadResult,
@@ -365,6 +380,13 @@ export {
   type CareTeamStandard,
   type CareTeamProviderStandard,
 } from '../../../scrapers/myChart/chart/careTeam/careTeam';
+export {
+  getProviderDetails,
+  fetchProviderDetailsRaw,
+  providerDetailsProcessor,
+  type ProviderDetailsStandard,
+} from '../../../scrapers/myChart/chart/providerDetails/providerDetails';
+export { fetchProviderPhoto, PHOTO_MAX_BYTES } from '../../../scrapers/myChart/chart/providerDetails/providerPhoto';
 export {
   getReferrals,
   fetchReferralsRaw,
