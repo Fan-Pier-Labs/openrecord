@@ -29,7 +29,9 @@
  * need "just a quick request", call this.
  */
 
+import * as tls from 'tls';
 import type { CookieJar } from 'tough-cookie';
+import { MISSING_INTERMEDIATES } from './missingIntermediates';
 import { cookieHeaderFor, storeSetCookies } from './cookies';
 import { withHostLimit } from '../shared/hostConcurrency';
 import { CodedError } from '../shared/detailedError';
@@ -134,7 +136,38 @@ function resolveTransport(override: Transport | undefined, cookieJar: CookieJar 
   if (testTransport) return testTransport;
   if (override) return override;
   if (cookieJar && expoFetch) return expoFetch;
-  return (url, init) => globalThis.fetch(url, init);
+  return (url, init) => globalThis.fetch(url, withMissingIntermediates(init));
+}
+
+const IS_BUN = typeof process !== 'undefined' && typeof process.versions?.bun === 'string';
+let bunCa: string[] | null = null;
+let nodeCaInstalled = false;
+
+/**
+ * Let Node and Bun verify the MyChart servers that leave an intermediate out of
+ * their chain ({@link MISSING_INTERMEDIATES}). Verification stays on: the
+ * intermediates are added beside the platform's roots, not in place of them.
+ *
+ * The two runtimes take them differently, and each ignores the other's way:
+ * Bun's fetch reads `tls.ca` per request, Node's reads only the process-wide
+ * default, which only a Node with `tls.setDefaultCACertificates` can replace —
+ * on an older one these hosts keep failing as before. Done on first use
+ * rather than at import, since the npm package declares no side effects. In
+ * Expo `tls` is an empty shim, so this does nothing there.
+ */
+function withMissingIntermediates(init: RequestInit): RequestInit {
+  if (IS_BUN) {
+    if (!bunCa) {
+      const defaults = typeof tls.getCACertificates === 'function' ? tls.getCACertificates('default') : tls.rootCertificates;
+      bunCa = [...defaults, ...MISSING_INTERMEDIATES];
+    }
+    return { ...init, tls: { ca: bunCa } } as RequestInit;
+  }
+  if (!nodeCaInstalled && typeof tls.setDefaultCACertificates === 'function') {
+    nodeCaInstalled = true;
+    tls.setDefaultCACertificates([...tls.getCACertificates('default'), ...MISSING_INTERMEDIATES]);
+  }
+  return init;
 }
 
 /**
