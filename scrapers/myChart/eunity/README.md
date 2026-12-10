@@ -100,6 +100,22 @@ surface as an error rather than as a plausible-but-wrong download request.
   levels for maximum quality.
 - **The pipeline is modality-agnostic.** X-ray, CT and MRI are all the same CLO format;
   nothing needs special-casing by modality or by study name.
+- **Fallback: the viewer's own JPEGs.** When the CLO path fails (study params not found,
+  AMF init fails, or no series parsed), `downloadViewerPictures` reads the viewer page the
+  SAML chain already fetched for
+  `<img src="wado/?requestType=XERO&studyUID=…&seriesUID=…&objectUID=…">` tags
+  (`parseWadoUrls`) and fetches each through `scraperFetch` with the chain's cookie jar and
+  the viewer page as `Referer`. Each answer must be a JPEG (`FF D8`) of at most 4 MB. The
+  images arrive as `jpegData` instead of `pixelData`, at the viewer's resolution (one
+  picture per series, not every slice), which is why this is only a fallback.
+  `studyImageToBitmap` turns either form into the grayscale bitmap every client encodes.
+  **Unverified here:** the markup and the JPEG answer were reported by one downstream
+  consumer on one health system, where the CLO path failed; that report also said the
+  viewer page returned HTTP 500 unless the request looked like Chrome, which `scraperFetch`
+  already does. No capture of that system is in this repo, so fake-mychart does not serve
+  `wado/` and no integration test covers the fallback. Capture it before relying on it:
+  the SAML hop URLs and statuses, the final viewer URL (does `followSamlChain` recognise
+  it?), the viewer HTML, and one `wado/` response's headers.
 
 ## Not exposed — dead ends already probed
 
@@ -136,7 +152,7 @@ themselves; the second is worth retrying. So the handoff has three outcomes, not
 
 That split is the contract, and it does not depend on recognising the vendor:
 [`imagingViewerVendor.ts`](imagingViewerVendor.ts) puts a *name* on the viewer where it can
-(`eunity`, `nilread`, else `unknown`), but `unknown` is just as unsupported. `vendor` is a
+(`eunity`, `nilread`, `pureweb`, else `unknown`), but `unknown` is just as unsupported. `vendor` is a
 label for the message a user reads, never a claim about a protocol.
 
 `UnsupportedImagingViewer` carries the viewer's **origin only**. The full viewer URL is a

@@ -31,6 +31,7 @@ import { RawCollector, type RawResponse } from '../../core/rawResponse';
 import { bool, list, rec, text } from '../../processors/read';
 import { CodedError } from '../../../../shared/detailedError';
 import { getRequestedRecords } from '../requestedRecords/requestedRecords';
+import { postEhiTemplates } from './ehiExport';
 import { allReleases } from '../requestedRecords/requestedRecords.processor';
 import type { ReleaseStandard } from '../requestedRecords/standardized.types';
 import type { GetEhiETemplates } from './mychart.types';
@@ -87,7 +88,7 @@ export async function requestEhiExport(
       .filter((id): id is string => id !== null),
   );
   const token = await collector.pageToken('/app/release-of-information');
-  const templates = rec<GetEhiETemplates>(await collector.postJson('/api/release-of-information/GetEHIETemplates', token, {}));
+  const templates = rec<GetEhiETemplates>(await postEhiTemplates(collector, token));
 
   const isNoBuildEhie = bool(templates.isNoBuildEhie);
   if (bool(templates.existingEHIE)) {
