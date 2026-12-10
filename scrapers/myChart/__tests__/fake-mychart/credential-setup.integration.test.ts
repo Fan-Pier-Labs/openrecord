@@ -20,10 +20,11 @@
 
 import { describe, it, expect, beforeEach, afterAll } from 'bun:test'
 import { myChartUserPassLogin } from '../../auth/login'
-import type { MyChartRequest } from '../../core/myChartRequest'
+import { MyChartRequest } from '../../core/myChartRequest'
 import { setupTotp, disableTotp } from '../../auth/setupTotp'
 import { setupPasskey, listPasskeys, deletePasskey, renamePasskey } from '../../auth/setupPasskey'
-import { myChartPasskeyLogin } from '../../auth/login'
+import { determineFirstPathPart, myChartPasskeyLogin } from '../../auth/login'
+import { createAssertion, type PasskeyCredential } from '../../auth/softwareAuthenticator'
 import { generateTotpCode } from '../../auth/totp'
 import { resetFakeMyChart } from './mountMode'
 
@@ -193,6 +194,9 @@ describe('setupPasskey against fake-mychart', () => {
     expect(passkeys.length).toBe(1)
     // The server must have stored the same credential id the scraper kept.
     expect(passkeys[0]!.rawId).toBe(credential.credentialId)
+    // It also stored the credential's public key, to verify assertions
+    // against — but no real instance hands that back, so it must not be here.
+    expect(Object.keys(passkeys[0]!)).not.toContain('publicKey')
   }, 30_000)
 
   it('registers under the name it was given, and the account list keeps it', async () => {
@@ -301,5 +305,115 @@ describe('setupPasskey against fake-mychart', () => {
   it('reports an empty list for an account with no passkeys', async () => {
     // Distinct from null, which means the request itself failed.
     expect(await listPasskeys(await login())).toEqual([])
+  }, 30_000)
+})
+
+// ---------------------------------------------------------------------------
+// Passkey login: what the server does with an assertion it should refuse
+// ---------------------------------------------------------------------------
+
+const ORIGIN = `http://${HOST}`
+
+/** A session that has not logged in — the state passkey sign-in starts from. */
+async function anonymousRequest(): Promise<MyChartRequest> {
+  const req = new MyChartRequest(HOST, { protocol: 'http' })
+  if (!(await determineFirstPathPart(req))) throw new Error('could not find the fake-mychart mount')
+  return req
+}
+
+/** A challenge the server has actually issued, as the login page asks for one. */
+async function freshChallenge(req: MyChartRequest): Promise<string> {
+  const resp = await req.makeRequest({
+    path: '/Authentication/Login/GetPasskeyGetParams?force=true&noCache=' + Math.random(),
+    method: 'POST',
+    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+  })
+  const body = await resp.json() as { PasskeyGetParams?: { Challenge?: string } }
+  const challenge = body.PasskeyGetParams?.Challenge
+  if (!challenge) throw new Error('GetPasskeyGetParams returned no challenge')
+  return challenge
+}
+
+/**
+ * Post one assertion to DoLogin the way `myChartPasskeyLogin` does, and say
+ * whether it got in. Built here rather than going through the login scraper
+ * because the point is to send assertions a correct client never would.
+ */
+async function submitAssertion(req: MyChartRequest, credentials: unknown): Promise<'logged_in' | 'refused'> {
+  const res = await req.makeRequest({
+    path: '/Authentication/Login/DoLogin',
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'LoginInfo=' + encodeURIComponent(JSON.stringify({ Type: 'PasskeyLogin', Credentials: credentials })),
+  })
+  const body = (await res.text()).toLowerCase()
+  if (body.includes('md_home_index')) return 'logged_in'
+  if (body.includes('login failed')) return 'refused'
+  throw new Error(`DoLogin answered neither success nor failure (HTTP ${res.status})`)
+}
+
+/** An assertion over a challenge the server issued, signed by the real authenticator. */
+async function goodAssertion(req: MyChartRequest, credential: PasskeyCredential) {
+  return createAssertion(credential, await freshChallenge(req), ORIGIN)
+}
+
+describe('passkey login refuses an assertion that does not verify', () => {
+  // All four refusals answer the same page a replayed signature counter does,
+  // because what a real instance answers for a bad assertion has never been
+  // observed — see the note in `fake-mychart/src/handlers/auth.ts`. So each
+  // test also lands a good assertion afterwards: that is what shows the
+  // refusal came from the tampering and not from a credential the server had
+  // already written off.
+  it('refuses a tampered signature, and still accepts a sound one', async () => {
+    const credential = await setupPasskey(await login())
+    const req = await anonymousRequest()
+
+    const assertion = await goodAssertion(req, credential)
+    const signature = Buffer.from(assertion.authenticatorAssertion.signature, 'base64')
+    const last = signature.length - 1
+    signature[last] = signature[last]! ^ 0xff
+    expect(await submitAssertion(req, {
+      ...assertion,
+      authenticatorAssertion: { ...assertion.authenticatorAssertion, signature: signature.toString('base64') },
+    })).toBe('refused')
+
+    expect(await submitAssertion(req, await goodAssertion(req, credential))).toBe('logged_in')
+  }, 30_000)
+
+  it('refuses an assertion over a challenge it never issued', async () => {
+    const credential = await setupPasskey(await login())
+    const req = await anonymousRequest()
+
+    // Signed correctly, by the right key, over 32 bytes of the client's own
+    // choosing. Without a challenge check this is indistinguishable from a
+    // real sign-in, which is exactly the hole.
+    const invented = Buffer.alloc(32, 0x5a).toString('base64')
+    expect(await submitAssertion(req, createAssertion(credential, invented, ORIGIN))).toBe('refused')
+
+    expect(await submitAssertion(req, await goodAssertion(req, credential))).toBe('logged_in')
+  }, 30_000)
+
+  it('refuses an assertion with no signature at all', async () => {
+    const credential = await setupPasskey(await login())
+    const req = await anonymousRequest()
+
+    const assertion = await goodAssertion(req, credential)
+    expect(await submitAssertion(req, {
+      ...assertion,
+      authenticatorAssertion: { ...assertion.authenticatorAssertion, signature: '' },
+    })).toBe('refused')
+
+    expect(await submitAssertion(req, await goodAssertion(req, credential))).toBe('logged_in')
+  }, 30_000)
+
+  it('refuses a second assertion over a challenge already spent', async () => {
+    // A challenge is good for one sign-in, so a captured assertion cannot be
+    // replayed even with its counter bumped past the stored one.
+    const credential = await setupPasskey(await login())
+    const req = await anonymousRequest()
+
+    const challenge = await freshChallenge(req)
+    expect(await submitAssertion(req, createAssertion(credential, challenge, ORIGIN))).toBe('logged_in')
+    expect(await submitAssertion(req, createAssertion(credential, challenge, ORIGIN))).toBe('refused')
   }, 30_000)
 })
