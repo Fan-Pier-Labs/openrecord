@@ -74,7 +74,7 @@ import {
 
 import { upcomingVisits, pastVisits, type PastVisitsOptions } from '../../../scrapers/myChart/chart/visits/visits';
 
-import { listConversations } from '../../../scrapers/myChart/chart/messages/conversations';
+import { listConversations, type ConversationsOptions } from '../../../scrapers/myChart/chart/messages/conversations';
 import { getConversationMessages } from '../../../scrapers/myChart/chart/messages/messageThreads';
 import { downloadMessageAttachment } from '../../../scrapers/myChart/chart/messages/messageAttachment';
 import {
@@ -593,7 +593,7 @@ export class MyChartClient {
   getVisitAVS(csn: string)                  { return getVisitAVS(this.req(), csn); }
 
   // ── Messages ────────────────────────────────────────────────────────────
-  listConversations()                                       { return listConversations(this.req()); }
+  listConversations(options?: ConversationsOptions)   { return listConversations(this.req(), options); }
   getConversationMessages(conversationId: string)           { return getConversationMessages(this.req(), conversationId); }
   getMessageAttachment(conversationId: string, attachmentId: string) {
     return downloadMessageAttachment(this.req(), conversationId, attachmentId);

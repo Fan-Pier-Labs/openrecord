@@ -305,6 +305,7 @@ export {
   fetchConversationsRaw,
   conversationsProcessor,
   type ConversationsStandard,
+  type ConversationsOptions,
   type ConversationStandard,
   type MessageStandard,
   type MessageConcise,
