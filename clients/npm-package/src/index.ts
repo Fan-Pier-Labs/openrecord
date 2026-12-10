@@ -285,6 +285,8 @@ export {
   visitInstantMs,
   type UpcomingVisitsStandard,
   type PastVisitsStandard,
+  type PastVisitsOptions,
+  type PastVisitRaw,
   type VisitStandard,
   type VisitStatus,
   type VisitConcise,
