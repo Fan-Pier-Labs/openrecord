@@ -168,6 +168,12 @@ Details — the coverage gate, CI integration setup, known gaps: [`docs/testing.
   answer: an ignored file still sits in the working tree, survives a branch switch, and lands in
   the first `git add -A` run after someone widens a rule. The ignore lines for patient files are a
   net, not permission. If you find patient data in the tree, delete it and say so in your report.
+- **Credentials live outside the checkout too.** `MYCHART_PASSKEY_DIR` defaults to
+  `.passkey-credentials` **in the current directory**, so a CLI run from this repo drops WebAuthn
+  private keys for live portal accounts inside it. Set that variable to a directory outside every
+  checkout, `700`, and keep it there. One of those files is enough to sign in to a real person's
+  chart unattended, with no password and no code, and the store is written on every sign-in, not
+  just at registration.
 - **NEVER use `dangerouslySetInnerHTML`.** External HTML must be sanitized (DOMPurify) or parsed into
   a typed tree and rendered as React elements. This is a health data app — XSS is unacceptable.
 - **Machine-readable output owns stdout alone.** Under `--mode json` the banners, sign-in progress
