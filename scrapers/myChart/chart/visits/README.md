@@ -48,6 +48,11 @@ lower-case `__requestverificationtoken` header.
   leaves visits behind, and the one `hasOlderVisits` reports. Pages are **not** merged in
   the scraper — `raw` is the envelope of every page fetched, and the merge is the
   processor's.
+  `PastVisitsOptions` shortens the walk for refresh pulls: `maxPages` replaces
+  the cap, and `stopWhen` (receiving each raw visit) stops after the first page
+  holding a match — visits are newest-first, so "a visit I already have" ends
+  the walk one page later. The matching page is recorded whole; the processor
+  merges whatever pages were fetched.
 - **The visit object is ~159 fields, of which about five are load-bearing:** when, what,
   who, where, and the CSN. The rest is portal UI (`IsTransmitDirectEnabled`,
   `GeolocationArrival`, `ShouldShowECheckInInGuideBanner`), and MyChart nests it two levels

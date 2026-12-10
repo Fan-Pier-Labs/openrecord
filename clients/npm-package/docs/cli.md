@@ -249,6 +249,11 @@ along with the data, because the CLI is built for reading. For machine-readable 
 | `concise` | Only the useful fields, as markdown. Good for pasting into an AI chat |
 | `raw` | Exactly what MyChart sent. Large |
 
+**Passing `--mode json` explicitly makes stdout pipeable**: the banners, sign-in progress and
+request log go to stderr, and stdout carries only the payload. A full scrape (no `--action`) then
+prints one JSON object keyed by capability id, with `{ "error": { "code", "message" } }` for a
+category that failed.
+
 `--arg mode=…` does the same and wins if both are given. Writes, downloads and account settings
 ignore it. More detail is in [capabilities](capabilities.md#output-modes).
 

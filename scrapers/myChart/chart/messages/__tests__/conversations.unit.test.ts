@@ -172,6 +172,23 @@ describe('fetchConversationsRaw', () => {
     await fetchConversationsRaw(req)
     expect(calls).toHaveLength(MAX_PAGES + 1)
   })
+
+  it('since stops paging once the page window reaches it', async () => {
+    const page = (oldest: string) => json({
+      conversations: [{ hthId: `HTH-${oldest}`, messages: [] }],
+      localSummary: { hasMoreConversations: true, oldestLoadedInstantISO: oldest, pagingInfo: 0 },
+    })
+    const { req, calls } = mockRequest([
+      { body: TOKEN_PAGE },
+      page('2026-03-01T00:00:00Z'),
+      page('2026-02-01T00:00:00Z'),
+      page('2026-01-01T00:00:00Z'),
+    ])
+    await fetchConversationsRaw(req, { since: '2026-02-15T00:00:00Z' })
+    // Token page + March + February; February's oldest instant is at or
+    // before `since`, so the January page is never asked for.
+    expect(calls).toHaveLength(3)
+  })
 })
 
 describe('conversationsProcessor', () => {
@@ -347,5 +364,11 @@ describe('listConversations', () => {
     const result = await listConversations(req)
     expect(result.conversations.map((c) => c.subject)).toEqual(['Lab Results Question', 'Flu shot'])
     expect(result.conversations[0]!.messages[1]!.senderName).toBe('Homer Simpson')
+  })
+
+  it('since filters the standard conversations to those at or after it', async () => {
+    const { req } = mockRequest([{ body: TOKEN_PAGE }, json(LISTING), json(PAGE_2)])
+    const result = await listConversations(req, { since: '2026-01-01T00:00:00Z' })
+    expect(result.conversations.map((c) => c.subject)).toEqual(['Lab Results Question'])
   })
 })
