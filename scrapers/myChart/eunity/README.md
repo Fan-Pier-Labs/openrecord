@@ -152,7 +152,7 @@ themselves; the second is worth retrying. So the handoff has three outcomes, not
 
 That split is the contract, and it does not depend on recognising the vendor:
 [`imagingViewerVendor.ts`](imagingViewerVendor.ts) puts a *name* on the viewer where it can
-(`eunity`, `nilread`, else `unknown`), but `unknown` is just as unsupported. `vendor` is a
+(`eunity`, `nilread`, `pureweb`, else `unknown`), but `unknown` is just as unsupported. `vendor` is a
 label for the message a user reads, never a claim about a protocol.
 
 `UnsupportedImagingViewer` carries the viewer's **origin only**. The full viewer URL is a

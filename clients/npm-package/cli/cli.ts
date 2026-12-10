@@ -34,6 +34,7 @@ import {
 import {
   FULL_SCRAPE_CAPABILITIES,
   downloadAllImagingStudies,
+  printPayload,
   renderCapabilityList,
   resolveCliAction,
   runCapabilityAction,
@@ -536,6 +537,9 @@ async function scrapeAll(
   header(`Scraping: ${session.hostname}`);
   console.log('  This may take a minute...');
 
+  // Under --mode json the scrape is one JSON object keyed by capability id,
+  // not one document per category between banners.
+  const collected: Record<string, unknown> | undefined = cliArgs.mode === 'json' ? {} : undefined;
   let failures = 0;
   for (const capability of FULL_SCRAPE_CAPABILITIES) {
     const ok = await runCapabilityAction(
@@ -546,9 +550,11 @@ async function scrapeAll(
       cliArgs.output,
       cliArgs.patient,
       cliArgs.mode,
+      collected,
     );
     if (!ok) failures++;
   }
+  if (collected) printPayload(JSON.stringify(collected, null, 2));
 
   if (failures > 0) {
     console.log(`\n  ${failures} of ${FULL_SCRAPE_CAPABILITIES.length} categories failed on ${session.hostname}; see above.`);
@@ -699,6 +705,14 @@ async function handleSendReply(mychartRequest: MyChartRequest) {
 // ─── Main ───
 
 async function main() {
+  // `--mode json` promises machine-readable stdout: everything human — banners,
+  // sign-in progress, the logger's request lines — goes to stderr, and only
+  // `printPayload` writes stdout. A terminal shows both, so nothing is lost.
+  if (cliArgs.mode === 'json') {
+    console.log = console.error;
+    console.info = console.error;
+  }
+
   // Fire-and-forget telemetry — never blocks or breaks the CLI
   setTelemetryApp('cli', CLI_VERSION);
   sendTelemetryEvent('cli_started', {
@@ -757,7 +771,7 @@ async function main() {
       instances.sort((a, b) => a.name.localeCompare(b.name) || a.slgId.localeCompare(b.slgId));
       const json = JSON.stringify(instances, null, 2);
       if (cliArgs.output) fs.writeFileSync(cliArgs.output, `${json}\n`);
-      else console.log(json);
+      else printPayload(json);
       console.error(
         `  ${instances.length} MyCharts: ${corrected} login URLs corrected, ${down.length} down` +
           (cliArgs.output ? ` — written to ${cliArgs.output}` : ''),
