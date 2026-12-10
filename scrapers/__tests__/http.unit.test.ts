@@ -4,7 +4,9 @@ import { describe, it, expect, beforeEach, afterEach, mock } from 'bun:test'
 import * as fs from 'fs'
 import * as path from 'path'
 import { CookieJar } from 'tough-cookie'
-import { BROWSER_HEADERS, PLATFORM_OWNS_COOKIES, platformFetch, scraperFetch, setTestTransport } from '../http'
+import { BROWSER_HEADERS, PLATFORM_OWNS_COOKIES, platformFetch, scraperFetch, setTestTransport, transportFailure } from '../http'
+import { myChartErrorCode } from '../../shared/errorCodes'
+import { SessionExpiredError } from '../myChart/core/makeAuthenticatedRequest'
 import { hostLimiterStats, resetHostLimiters } from '../../shared/hostConcurrency'
 import { MAX_CONCURRENT_REQUESTS_PER_HOST as LIMIT } from '../../shared/env'
 import { silenceLogger, resetLogSink } from '../../shared/logger'
@@ -216,7 +218,9 @@ describe('scraperFetch', () => {
 
     it('releases the permit when the transport rejects', async () => {
       const transport = async () => {
-        throw new Error('ECONNRESET')
+        // Shaped like the platform's own: the errno is on `code`, which is
+        // what scraperFetch classifies the failure by and names in its message.
+        throw Object.assign(new Error('ECONNRESET'), { code: 'ECONNRESET' })
       }
 
       await expect(
@@ -454,5 +458,80 @@ describe('request deadline', () => {
     await scraperFetch('https://mychart.example.org/Clinical/labs', {}, { transport })
 
     expect(calls[0]!.init.signal).not.toBe(calls[1]!.init.signal)
+  })
+})
+
+/**
+ * Three different things to tell someone — a certificate we would not accept,
+ * a host that does not resolve, a host that never answers — and the platform
+ * reports all three as `TypeError: fetch failed`. scraperFetch is the last
+ * place that can still see the cause, so it is the only place that can say
+ * which happened.
+ */
+describe('a request that never got an answer', () => {
+  beforeEach(() => {
+    silenceLogger()
+    resetHostLimiters()
+  })
+
+  afterEach(() => {
+    resetHostLimiters()
+    resetLogSink()
+    setTestTransport(null)
+  })
+
+  /** What undici throws: the real reason is a level down, on `cause`. */
+  const fetchFailed = (code: string) =>
+    Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error(code), { code }) })
+
+  it('reports a name that does not resolve, a refused connection and a reset one as network failures', () => {
+    for (const code of ['ENOTFOUND', 'ECONNREFUSED', 'ECONNRESET', 'EAI_AGAIN', 'EHOSTUNREACH']) {
+      const failure = transportFailure('https://mychart.example.org/Home', fetchFailed(code), false)
+      expect(myChartErrorCode(failure)).toBe('MYCHART_NETWORK')
+      // The platform's code is the most useful thing in the log line.
+      expect(failure.message).toContain(code)
+    }
+  })
+
+  it('reports a rejected certificate as TLS, which retrying will not fix', () => {
+    for (const code of ['ERR_TLS_CERT_ALTNAME_INVALID', 'CERT_HAS_EXPIRED', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'SELF_SIGNED_CERT_IN_CHAIN', 'EPROTO']) {
+      expect(myChartErrorCode(transportFailure('https://mychart.example.org/Home', fetchFailed(code), false))).toBe('MYCHART_TLS')
+    }
+  })
+
+  it('reports the deadline firing as a timeout, not as one more aborted request', () => {
+    const aborted = Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' })
+    const failure = transportFailure('https://mychart.example.org/Home', aborted, true)
+    expect(myChartErrorCode(failure)).toBe('MYCHART_TIMEOUT')
+    expect(failure.message).toContain('120 seconds')
+  })
+
+  it('names the host but never the path, which can carry a one-time key for a file', () => {
+    const failure = transportFailure('https://mychart.example.org/api/document?key=SECRET-KEY', fetchFailed('ENOTFOUND'), false)
+    expect(failure.message).toContain('mychart.example.org')
+    expect(failure.message).not.toContain('SECRET-KEY')
+    expect(failure.detailedMessage).not.toContain('SECRET-KEY')
+  })
+
+  it('keeps the platform error on `cause`, so error reporting still walks the real stack', () => {
+    const original = fetchFailed('ECONNREFUSED')
+    expect(transportFailure('https://mychart.example.org/Home', original, false).cause).toBe(original)
+  })
+
+  it('classifies what scraperFetch itself throws, not just what the classifier is handed', async () => {
+    setTestTransport(() => Promise.reject(fetchFailed('ERR_TLS_CERT_ALTNAME_INVALID')))
+    const thrown = await scraperFetch('https://mychart.example.org/Home').catch((e: unknown) => e)
+    expect(myChartErrorCode(thrown)).toBe('MYCHART_TLS')
+  })
+
+  it('passes an error that already says what it is through untouched', async () => {
+    // A session transport can be a caller's own, and relabelling a
+    // SessionExpiredError as a network failure is exactly how an expired
+    // session turns back into "this patient has no allergies": the scrapers
+    // that re-raise it test `instanceof`, which a wrapper would break.
+    const expired = new SessionExpiredError()
+    setTestTransport(() => Promise.reject(expired))
+    const thrown = await scraperFetch('https://mychart.example.org/Home').catch((e: unknown) => e)
+    expect(thrown).toBe(expired)
   })
 })

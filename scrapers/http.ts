@@ -18,6 +18,11 @@
  *    up in `blockedInstances.ts`.
  *  - **The deadline.** A host that accepts the connection and never answers
  *    hangs the scrape forever, holding a permit the whole time.
+ *  - **Saying which way it failed.** A rejected certificate, a host that does
+ *    not resolve and a host that never answers are three different things to
+ *    tell someone, and the platform reports all three as `TypeError: fetch
+ *    failed`. This is the one place that can still see the cause, so it is the
+ *    one place that can name it ({@link transportFailure}).
  *
  * A second raw-fetch path is exactly how the cap silently stops applying — it
  * keeps working, so nobody notices it isn't limited. So there isn't one. If you
@@ -27,6 +32,8 @@
 import type { CookieJar } from 'tough-cookie';
 import { cookieHeaderFor, storeSetCookies } from './cookies';
 import { withHostLimit } from '../shared/hostConcurrency';
+import { CodedError } from '../shared/detailedError';
+import { myChartErrorCode } from '../shared/errorCodes';
 
 /**
  * Pretend to be Google Chrome on macOS. Sent on every request; a call site that
@@ -165,6 +172,63 @@ export type ScraperFetchOptions = {
   transport?: Transport | undefined;
 };
 
+/** How long a single network call gets. Named so the deadline and the message that reports it cannot drift apart. */
+const DEADLINE_MS = 120_000;
+
+/**
+ * TLS codes, as Node and Bun spell them: a rejected chain, a certificate for
+ * another host, an expired one, no shared protocol version.
+ */
+const TLS_CODE_RE = /^(ERR_TLS|ERR_SSL|EPROTO$|CERT_|UNABLE_TO_|DEPTH_ZERO_|SELF_SIGNED_|HOSTNAME_MISMATCH)/;
+
+/** The first `code` on the error or anything it was caused by — `fetch failed` keeps the real one a level down. */
+function platformCode(error: unknown): string | null {
+  let at: unknown = error;
+  for (let depth = 0; at !== null && at !== undefined && depth < 5; depth++) {
+    const code = (at as { code?: unknown }).code;
+    if (typeof code === 'string' && code !== '') return code;
+    at = (at as { cause?: unknown }).cause;
+  }
+  return null;
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return 'the host';
+  }
+}
+
+/**
+ * Why a request never got an answer, as a stable code.
+ *
+ * `TypeError: fetch failed` is what every one of these looks like to a caller,
+ * so each used to arrive as the same unactionable `Error` — and a two-minute
+ * deadline firing was indistinguishable from any other abort. The platform's
+ * own code (`ENOTFOUND`, `ERR_TLS_CERT_ALTNAME_INVALID`) is kept in the
+ * message because it is the most useful thing in a log line, and the original
+ * error stays on `cause` so error reporting still walks the real stack.
+ *
+ * The host, never the path: a download URL carries a one-time key for the file.
+ * Exported for the tests that pin each branch.
+ */
+export function transportFailure(url: string, error: unknown, timedOut: boolean): CodedError {
+  const host = hostOf(url);
+  const code = platformCode(error);
+  // The platform's own words are kept: they are what reached error reporting
+  // before this wrapper existed, and `fetch failed` alone says nothing.
+  const said = error instanceof Error && error.message ? error.message : String(error);
+  const detail = code ? `${said} (${code})` : said;
+  const failure = timedOut
+    ? new CodedError('MYCHART_TIMEOUT', `${host} took the connection but did not answer within ${DEADLINE_MS / 1000} seconds.`)
+    : code && TLS_CODE_RE.test(code)
+      ? new CodedError('MYCHART_TLS', `The TLS certificate ${host} served was rejected: ${detail}`)
+      : new CodedError('MYCHART_NETWORK', `${host} could not be reached: ${detail}`);
+  failure.cause = error;
+  return failure;
+}
+
 /**
  * Make one outbound scraper request.
  *
@@ -205,13 +269,23 @@ export async function scraperFetch(
   // have. One deadline per network call, so a redirect chain gets a fresh one
   // per hop, the same shape as the permit.
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), 120_000);
+  const timer = setTimeout(() => abort.abort(), DEADLINE_MS);
 
   let response: Response;
   try {
     response = await withHostLimit(url, () =>
       transport(url, { ...init, headers, signal: abort.signal }),
     );
+  } catch (error) {
+    // Our own signal is the only one on the request, so `aborted` means the
+    // deadline fired rather than a caller changing its mind.
+    if (abort.signal.aborted) throw transportFailure(url, error, true);
+    // An error that already says what it is passes through untouched. The
+    // transport can be a caller's own (`MyChartRequest.transport`), and a
+    // `SessionExpiredError` relabelled as a network failure is exactly how an
+    // expired session turns back into an empty chart.
+    if (myChartErrorCode(error)) throw error;
+    throw transportFailure(url, error, false);
   } finally {
     clearTimeout(timer);
   }
