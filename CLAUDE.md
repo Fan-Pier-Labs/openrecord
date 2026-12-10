@@ -56,6 +56,15 @@ detail for every line here is in [`docs/architecture.md`](docs/architecture.md).
   `.processor.ts` builds the standard object (MyChart's own field names, derived fields under new
   names, markup only in `raw`) and `mode` picks `raw` / `standard` / `concise` / `json`. Never
   rename a field or drop one for being empty — [`docs/processor-layer-proposal.md`](docs/processor-layer-proposal.md).
+- **Medical data passes through as-is.** Never degrade a value on its way to the caller: no
+  rounding, truncating, summarizing, unit conversion, re-encoding or tidying of what MyChart sent. A
+  derived form goes beside the original under a new name, never in its place. *Leaving out* is not
+  *degrading*: `concise` and `standard` may omit what no caller acts on because there is too much of
+  it, but never anything clinical (a value, its unit, range, flag or date, the words of a note or
+  report), and whatever a mode shows, it shows exactly. `raw` always carries everything, so there is
+  always a way to get all of it. Lossy encoding is only ever the user's choice: a JPEG they asked for
+  sits beside a lossless way to the same pixels (the CLO bytes, a 16-bit PNG or TIFF), never instead
+  of one. When unsure whether something matters, keep it.
 - **A scraper's `README.md`, in its own folder, is that scraper's documentation** — endpoints,
   request bodies, the behaviours that bite, the research behind them, and its per-mode field
   contract. Change how it talks to MyChart and you update that file in the same PR. Index:
