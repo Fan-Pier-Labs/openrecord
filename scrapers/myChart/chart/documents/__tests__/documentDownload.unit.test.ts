@@ -112,7 +112,7 @@ describe('downloadDocument', () => {
     const file = await downloadDocument(req, 'DCS-1')
     expect(file.fileName).toBe('Consent.html')
     expect(file.mimeType).toBe('text/html')
-    expect(new TextDecoder().decode(file.bytes)).toBe(html)
+    expect(new TextDecoder().decode(file.bytes)).toContain(`<body>\n${html}\n</body>`)
   })
 
   it('names the file from the download link when MyChart sends no Content-Disposition', async () => {

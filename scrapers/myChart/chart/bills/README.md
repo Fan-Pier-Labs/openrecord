@@ -17,8 +17,8 @@ Billing: guarantor accounts, the charges on each, statements, and payment histor
 | `POST /Billing/Details/GetMoreVisits` | hydrates the stub rows `GetVisits` paged out (best effort; sent with the details page's antiforgery token) |
 | `GET /Billing/Details/GetStatementList?…` | statements (best effort) |
 | `GET /Billing/Details/LoadPaymentList?…` | payment history (best effort) |
-| `GET /Billing/Details?ID=…&Context=…` | HTML — carries `EncID`, the statement-PDF token (best effort) |
-| `GET /Billing/Details/DownloadFromBlob/?type=1&id=<RecordID>&earId=<EncID>&billSys=<EncBillingSystem>&fileKey=<ImagePath>&token=<Token>&fileName=Statement_<DateDisplay>&DocExt=PDF&PesId=&cid=` | the statement PDF (`download_billing_statement` only) |
+| `GET /Billing/Details?ID=…&Context=…` | HTML — carries `EncID`, `EncBillSys`, `EncCID` for the statement PDF (best effort) |
+| `GET /Billing/Details/DownloadFromBlob/?type=1&id=<PrintID>&earId=<EncID>&billSys=<EncBillSys>&magicId=<MagicId>&fileName=Statement_<DateDisplay>&DocExt=PDF&PesId=&cid=<EncCID>` | the statement PDF (`download_billing_statement` only) |
 
 Everything after the summary runs **per account**. The summary and the visit list are the
 payload and a failure there throws; the other three are best effort — a statement-list
@@ -115,17 +115,20 @@ Every URL carries `noCache=<random>`.
   even when nothing is truncated, so it is not a truncation signal and is not reported.
 - Statements arrive in **two lists** (`DataStatement` and `DataDetailBill`); they are
   merged with `IsDetailBill` telling them apart. Both download the same way.
-- **The statement PDF needs five keys from two places.** Four ride on the statement row
-  (`RecordID`, `EncBillingSystem`, `ImagePath`, `Token`); the fifth, `EncID`, is only in the
-  details *page's* inline `accountDetailsController.Initialize({...})` config, per guarantor
-  account. `download_billing_statement` therefore re-walks the summary and each account's
-  statement list to find the row whose `RecordID` it was given, then reads that account's
-  page for `EncID`. A bad key does not 4xx: `DownloadFromBlob` answers 200 with an HTML page,
-  so the bytes are checked for the `%PDF` signature before they are called a PDF. The handle
-  is `RecordID` rather than an opaque id packing all five keys the way `image_id` does for
-  imaging: the other four come from a live session and how long they stay valid past it is
-  unverified, so re-reading them costs two-plus-N requests per download but can never hand
-  `DownloadFromBlob` a stale key.
+- **The statement PDF is requested the way MyChart's web page requests it**
+  (`$$WP.BillingAccount.Helpers.loadDocument` in `bundles/BillingAccountDetails-controllers`):
+  `type=1` (statements and itemized bills alike), `id` = the row's `PrintID`, `magicId` = its
+  `MagicId`, and `earId`/`billSys`/`cid` = `EncID`/`EncBillSys`/`EncCID` from the details
+  page's inline `accountDetailsController.Initialize({...})`. The `fileKey`/`token` form this
+  scraper used to send is the **mobile app's** (`epichttp://billingdocument/…`, taken only when
+  the client is the app and the row has a `Token`); on a live instance whose web API lists every
+  row with `Token: null` it answered 200 with zero bytes, and the web form returned 7 of 7 PDFs.
+  A row with no `ImagePath` has no PDF at all — the web page opens an HTML statement instead —
+  so it is refused as `MYCHART_DOCUMENT_NOT_RELEASED` before anything is requested.
+  `download_billing_statement` re-walks the summary and each account's statement list to find
+  the row whose `RecordID` it was given, then reads that account's page. A bad key does not 4xx:
+  `DownloadFromBlob` answers 200 with an HTML page or an empty body, so the bytes are checked for
+  the `%PDF` signature before they are called a PDF.
 - **Procedure descriptions arrive with markup inside them** (`<span class='subtlecolor'>`),
   so they need the same text conversion any other MyChart prose field does.
 

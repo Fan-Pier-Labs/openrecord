@@ -2,6 +2,9 @@
 
 import type { MyChartRequest } from '../../core/myChartRequest';
 import { RawCollector, type RawResponse } from '../../core/rawResponse';
+import { htmlToText } from '../../processors/htmlText';
+import { list, rec, text } from '../../processors/read';
+import { CodedError } from '../../../../shared/detailedError';
 import {
   noteContentProcessor,
   visitNotesProcessor,
@@ -44,7 +47,7 @@ export function requireJsonBody(
   );
 }
 
-async function postJsonChecked(collector: RawCollector, path: string, token: string, body: unknown): Promise<void> {
+async function postJsonChecked(collector: RawCollector, path: string, token: string, body: unknown): Promise<unknown> {
   const result = await collector.send({
     path,
     method: 'POST',
@@ -52,6 +55,7 @@ async function postJsonChecked(collector: RawCollector, path: string, token: str
     body: JSON.stringify(body),
   });
   requireJsonBody(result, path);
+  return result.body;
 }
 
 /** `POST /api/visit-notes/GetVisitNotes` `{ CSN, FromPvdPage }` — the notes attached to a past visit. */
@@ -71,6 +75,11 @@ export async function getVisitNotes(mychartRequest: MyChartRequest, csn: string)
  * `POST /api/report-content/LoadReportContent` with `OPEN_NOTES` — one note's
  * rendered HTML. `lrpId` is shared by every note of a visit; `hnoId`/`hnoDat`
  * identify the note.
+ *
+ * `GetVisitNotes` is asked first, as MyChart's own note page does, for the
+ * note's `reportGrant`: an instance that issues one (1 of 2 live) answers the
+ * report without it as `{ errorCode: "NoSecurity" }` — 10 of 10 notes — and
+ * with it, every note. An instance that issues none is asked exactly as before.
  */
 export async function fetchNoteContentRaw(
   mychartRequest: MyChartRequest,
@@ -78,7 +87,10 @@ export async function fetchNoteContentRaw(
 ): Promise<RawResponse> {
   const collector = new RawCollector(mychartRequest);
   const token = await collector.pageToken(VISITS_PAGE + '?noCache=' + Math.random());
-  await postJsonChecked(collector, '/api/report-content/LoadReportContent', token, {
+  const visitNotes = await postJsonChecked(collector, '/api/visit-notes/GetVisitNotes', token, { CSN: params.csn, FromPvdPage: true });
+  const listed = list(rec(visitNotes).noteList).map((n) => rec(n)).find((n) => text(n.hnoID) === params.hnoId);
+  const reportGrant = text(listed?.reportGrant);
+  const body = await postJsonChecked(collector, '/api/report-content/LoadReportContent', token, {
     reportMnemonic: 'OPEN_NOTES',
     reportID: params.lrpId,
     contextID: params.hnoId,
@@ -88,7 +100,18 @@ export async function fetchNoteContentRaw(
     isFullReportPage: false,
     uniqueClass: 'EID-1',
     nonce: '',
+    ...(reportGrant ? { reportGrant } : {}),
   });
+  // A listed note answered with no content is a failed read, never a blank
+  // note: a caller storing notes cannot tell the two apart otherwise.
+  if (body !== null && !htmlToText(text(rec(body).reportContent)).trim()) {
+    const errorCode = text(rec(body).errorCode);
+    throw new CodedError(
+      'MYCHART_NOT_IMPLEMENTED',
+      `MyChart answered LoadReportContent for this note with no content${errorCode ? ` (errorCode "${errorCode}")` : ''}. ` +
+        'Nothing was read, so this is not a blank note. Open the note in MyChart instead.',
+    );
+  }
   return collector.toRaw();
 }
 

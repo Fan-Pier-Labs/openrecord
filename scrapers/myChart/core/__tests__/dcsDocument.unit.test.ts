@@ -1,7 +1,7 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
 import { describe, it, expect, mock } from 'bun:test'
-import { fetchDcsFile, DcsDocumentError } from '../dcsDocument'
+import { fetchDcsFile, DcsDocumentError, wrapHtmlFragment } from '../dcsDocument'
 import { MyChartRequest } from '../myChartRequest'
 import { RawCollector } from '../rawResponse'
 
@@ -118,7 +118,18 @@ describe('fetchDcsFile', () => {
       { body: '<main>signed</main>', headers: { 'content-type': 'text/html' } },
     ])
     expect(file.mimeType).toBe('text/html')
-    expect(new TextDecoder().decode(file.bytes)).toBe('<main>signed</main>')
+    const html = new TextDecoder().decode(file.bytes)
+    // MyChart serves the bare fragment its viewer injects; the file is wrapped into a document.
+    expect(html).toStartWith('<!DOCTYPE html>')
+    expect(html).toContain('<meta charset="utf-8"><title>Visit Summary</title>')
+    expect(html).toContain('<body>\n<main>signed</main>\n</body></html>')
+  })
+
+  it('leaves an HTML file that is already a document alone, and escapes the title it adds', () => {
+    const doc = new TextEncoder().encode('<!DOCTYPE html><html><body>x</body></html>')
+    expect(wrapHtmlFragment(doc, 'Visit', 'text/html')).toBe(doc)
+    const wrapped = new TextDecoder().decode(wrapHtmlFragment(new TextEncoder().encode('<main>x</main>'), 'A <b> & C', 'text/html; charset=windows-1252'))
+    expect(wrapped).toContain('<meta charset="windows-1252"><title>A &lt;b&gt; &amp; C</title>')
   })
 
   it('names the file from the link when there is no Content-Disposition', async () => {

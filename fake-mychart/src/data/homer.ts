@@ -2240,9 +2240,11 @@ export const billingStatements = {
         LinkDescription: 'View the statement sent on January 15, 2026 (PDF).',
         IsRead: false,
         ImagePath: 'HOMER-STMT-001',
-        Token: 'HOMER-TOKEN-001',
+        // Null on a live instance's web API; only the mobile app's download uses it.
+        Token: null,
         IsPaperless: false,
         PrintID: 'HOMER-PRINT-001',
+        MagicId: 'HOMER-MAGIC-001',
         StatementAmountDisplay: '$350.00',
         IsEB: false,
         Format: 1,
