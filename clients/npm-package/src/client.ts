@@ -72,7 +72,7 @@ import {
   type DirectDownloadResult,
 } from '../../../scrapers/myChart/eunity/imagingDirectDownload';
 
-import { upcomingVisits, pastVisits } from '../../../scrapers/myChart/chart/visits/visits';
+import { upcomingVisits, pastVisits, type PastVisitsOptions } from '../../../scrapers/myChart/chart/visits/visits';
 
 import { listConversations } from '../../../scrapers/myChart/chart/messages/conversations';
 import { getConversationMessages } from '../../../scrapers/myChart/chart/messages/messageThreads';
@@ -574,7 +574,7 @@ export class MyChartClient {
 
   // ── Visits ──────────────────────────────────────────────────────────────
   upcomingVisits()                          { return upcomingVisits(this.req()); }
-  pastVisits()                              { return pastVisits(this.req()); }
+  pastVisits(options?: PastVisitsOptions)      { return pastVisits(this.req(), options); }
 
   // ── Visit notes ─────────────────────────────────────────────────────────
   getVisitNotes(csn: string)                { return getVisitNotes(this.req(), csn); }

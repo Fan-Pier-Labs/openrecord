@@ -296,7 +296,7 @@ Every method returns the capability's **standard object**, which is the same thi
 | Method | Returns | Capability |
 | --- | --- | --- |
 | `upcomingVisits()` | `UpcomingVisitsStandard \| null` | `get_upcoming_visits` |
-| `pastVisits()` | `PastVisitsStandard \| null`: `{ count, hasOlderVisits, visits[] }` | `get_past_visits` |
+| `pastVisits(options?: PastVisitsOptions)` | `PastVisitsStandard \| null`: `{ count, hasOlderVisits, visits[] }` | `get_past_visits` |
 | `getVisitNotes(csn)` | `VisitNotesStandard \| null` | `get_visit_notes` |
 | `getNoteContent({ csn, lrpId, hnoId, hnoDat })` | `NoteContentStandard \| null` (`reportContentText`) | `get_note_content` |
 | `getVisitAVS(csn)` | `NoteContentStandard \| null` | `get_visit_avs` |
