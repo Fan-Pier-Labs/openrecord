@@ -68,7 +68,13 @@ export const billsGetPatterns: readonly PatternRoute[] = [
     json(conformToShape(shapes.getStatementList, ds.billingStatements))),
   prefix('billing/details/loadpaymentlist', ({ ds }) =>
     json(conformToShape(shapes.loadPaymentList, ds.billingPayments))),
-  prefix('billing/details/downloadfromblob', () => {
+  prefix('billing/details/downloadfromblob', ({ request }) => {
+    // The web page's download carries `magicId`. Without it — the mobile
+    // app's `fileKey`/`token` form — a live instance answered 200 with zero
+    // bytes (7 of 7 statements on one instance).
+    if (!new URL(request.url).searchParams.get('magicId')) {
+      return new NextResponse(new Uint8Array(), { status: 200, headers: { 'Content-Type': 'application/pdf' } });
+    }
     // Return a minimal fake PDF
     const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x34, 0x0A]); // %PDF-1.4\n
     return new NextResponse(pdfBytes, { headers: { 'Content-Type': 'application/pdf' } });
