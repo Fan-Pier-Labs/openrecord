@@ -75,9 +75,9 @@ export const authPost: ExactRoutes = {
             // key, so that knob's own path (no `pk`) still logs in unverified
             // — there is nothing there to check against.
             const { protocol, host } = publicProtocolAndHost(request);
-            const failure = verifyPasskeyAssertion({
+            const failure = await verifyPasskeyAssertion({
               assertion: creds.authenticatorAssertion,
-              publicKeyJwk: pk.publicKey ?? undefined,
+              publicKey: pk.publicKey ?? undefined,
               expectedOrigin: `${protocol}://${host}`,
               // The RP id is the origin's hostname, port excluded: both
               // `GetPasskeyGetParams` and `GenerateCreateRequest` send an

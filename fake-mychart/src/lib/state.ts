@@ -34,7 +34,7 @@ type Passkey = {
   rawId: string;
   name: string;
   /**
-   * The credential's public key as a JWK, lifted out of the attestation
+   * The credential's COSE public key (base64), lifted out of the attestation
    * `CreatePasskey` was given. Every assertion's signature is checked against
    * it at login. **Never serialized into an endpoint's response** — no real
    * instance hands the public key back, and the passkey endpoints project it
