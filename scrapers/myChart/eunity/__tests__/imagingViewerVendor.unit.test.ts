@@ -45,6 +45,14 @@ describe('detectImagingViewerVendor', () => {
     expect(detectImagingViewerVendor('https://imaging.example.org/Read/', '<title>NilRead</title>')).toBe('nilread');
   });
 
+  it('names Fujifilm PureWeb from the host the chain ends on, or the page', () => {
+    expect(detectImagingViewerVendor('https://fujimobility.example.org/viewer/')).toBe('pureweb');
+    expect(detectImagingViewerVendor('https://imaging.example.org/pureweb/launch?action=view')).toBe('pureweb');
+    expect(detectImagingViewerVendor('https://imaging.example.org/viewer/', '<script src="pureweb.js"></script>')).toBe('pureweb');
+    expect(unsupportedImagingViewer('pureweb', 'https://fujimobility.example.org/viewer/').message)
+      .toContain('Fujifilm PureWeb (https://fujimobility.example.org)');
+  });
+
   it('answers unknown for a viewer it cannot fingerprint — still not eUnity', () => {
     const vendor = detectImagingViewerVendor('https://vuemotion.example.org/VueMotion/app', '<html>Vue Motion</html>');
     expect(vendor).toBe('unknown');
@@ -58,6 +66,7 @@ describe('detectImagingViewerVendor', () => {
   it('describes every vendor', () => {
     expect(describeImagingViewerVendor('eunity')).toBe('eUnity');
     expect(describeImagingViewerVendor('nilread')).toBe('NilRead');
+    expect(describeImagingViewerVendor('pureweb')).toBe('Fujifilm PureWeb');
     expect(describeImagingViewerVendor('unknown')).toContain('unrecognized');
   });
 });

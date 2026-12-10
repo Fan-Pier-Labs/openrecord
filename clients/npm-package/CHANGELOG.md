@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased — `MyChartClient` says which chart it connected to
+
+`connect` and `connectWithPasskey` report `activePatient` on a `connected` result — the active
+record's `isAccountHolder`, its id, and the patient's name, DOB and MRN — read off the page the
+login had already fetched, so an unattended pull that must only ever store the account holder's
+own records can check before it writes anything, without a second request. The same object is on
+the client as `client.activePatient`, which is where a login finished after a 2FA challenge
+reports it: `complete()` resolves to the client itself, and changing that return would have broken
+every existing caller. `ActivePatient` is exported.
+
+**`null` is "the portal did not say", not "no proxy access".** A login that ends somewhere other
+than `/Home`, and an instance that writes its patient selector in markup we don't recognise, both
+read as all-nulls — so a caller that must not write one person's records against another refuses
+on `null` exactly as it does on `false`. The login spends no request beyond itself, so settling a
+`null` is the caller's own call: `client.discoverProxyTargets()` returns `[]` only when a surface
+answered and the account reaches no other chart, and throws `ProxyDiscoveryFailedError` when none
+answered.
+
+What is verified and what is not: that a fresh session starts on the account holder's own record is
+**believed, not confirmed** against a live proxy-capable instance, which is why this is reported
+rather than promised. On the one live instance probed it has to be settled — its `/Home` names the
+records without saying which one is active. And `client.activePatient` is what the login read, not
+a live answer: `fromSerialized` never logged in and reports all nulls, and a silent re-login
+mid-session does not refresh it. See
+[login modes](../../docs/login-modes.md#which-chart-the-session-landed-on).
+
 ## Unreleased — an unsupported image viewer is distinguishable from a failed download
 
 `downloadImagingStudyDirect` speaks one vendor's protocol — **eUnity** — and MyChart hands imaging
