@@ -146,6 +146,7 @@ jobs:
           cd clients/shared && bun install && cd ../..
           cd clients/claude-desktop-extension && bun install && cd ../..
           cd clients/npm-package && bun install && cd ../..
+          cd fake-mychart && bun install && cd ..
       # `playwright` itself rides the root install; this fetches the browser it
       # drives. The passkey UI suite skips without it everywhere but CI, where
       # $CI forces it to run so a broken install step fails loudly.

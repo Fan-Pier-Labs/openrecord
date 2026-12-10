@@ -60,6 +60,19 @@ rest, keeps working across minors.
 | `MYCHART_WAF_BLOCKED` | The firewall in front of MyChart rejected the request; MyChart never saw it | Yes |
 | `MYCHART_ACTIVITY_NOT_SERVED` | An activity page that is the payload (`/Billing/Summary`) redirected to Home: this account or organization does not offer it, so nothing was read — not an empty result | No |
 
+### Never reached MyChart at all
+
+| Code | Means | Retry? |
+| --- | --- | --- |
+| `MYCHART_TIMEOUT` | The host took the connection and did not answer inside the two-minute deadline | Yes |
+| `MYCHART_NETWORK` | No answer at all: DNS, a refused or reset connection, an unreachable host | Yes |
+| `MYCHART_TLS` | The TLS handshake failed — expired, self-signed or wrong-host certificate, no shared protocol | Not usefully |
+
+All three arrive from the platform as `TypeError: fetch failed`. `scrapers/http.ts` is the only
+place that can still see the cause, so it is the only place that names it; the platform's own code
+(`ENOTFOUND`, `ERR_TLS_CERT_ALTNAME_INVALID`) is in the message and the original error is on
+`cause`. The host is named, never the path — a download URL carries a one-time key.
+
 ### Session and tokens
 
 | Code | Means | Retry? |
