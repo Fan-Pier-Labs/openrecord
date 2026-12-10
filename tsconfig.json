@@ -43,6 +43,7 @@
     "dev-scripts/**/*.ts",
     "openrecord-demo-lambda/**/*.ts",
     "github-stats-lambda/**/*.ts",
+    "fake-mychart/origin-dns-lambda/**/*.ts",
     "openrecord-splash/*.ts",
     "openrecord-splash/__tests__/**/*.ts",
     "tests/**/*.ts"
