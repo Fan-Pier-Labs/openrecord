@@ -70,3 +70,16 @@ openrecord-splash/dist/
 *.pem
 .env.*
 *.tsbuildinfo
+
+# Patient files a CLI capability wrote to the repo root because nobody passed
+# `--output`. This is a net under the rule in CLAUDE.md, which is that PHI is
+# never written inside the checkout at all; it is not permission to leave it
+# here. Root-anchored on purpose, so `clients/*/assets` keeps its own images.
+/*.[Tt][Ii][Ff]
+/*.[Tt][Ii][Ff][Ff]
+/*.[Pp][Dd][Ff]
+/*.[Hh][Tt][Mm][Ll]
+/*.[Pp][Nn][Gg]
+/*.[Jj][Pp][Gg]
+/*.[Jj][Pp][Ee][Gg]
+/*.[Rr][Tt][Ff]
