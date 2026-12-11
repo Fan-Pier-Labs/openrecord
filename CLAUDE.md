@@ -69,17 +69,29 @@ detail for every line here is in [`docs/architecture.md`](docs/architecture.md).
   session state, so every chart-touching capability asserts the patient first and refuses with the
   fix rather than returning the wrong family member's record.
 - **fake-mychart must behave EXACTLY like real MyChart** — response shapes, field casing, pagination
-  sizes, status codes, server-side enforcement. It is a faithful stand-in, not a convenience mock.
-  Never simplify a contract to make a test easier; size the fixture around the real behavior.
-  Response shapes are held to skeletons generated from live captures, every `/api/*` POST requires a
-  CSRF token, and `/mode` switches between the two captured Epic releases. See `fake-mychart/README.md`.
+  sizes, status codes, server-side enforcement. Never simplify a contract to make a test easier;
+  size the fixture around the real behavior. See `fake-mychart/README.md`.
 
 ## Verify Against Reality Before Claiming
 
-For any MyChart/API behavior, **never infer a contract from fixtures, stale doc captures, or a small
-sample of failing instances.** Probe real instances first and state the sample size in the PR.
-If N instances all fail, say "unverified on N instances" — never model unobserved behavior in the
-fake server. **Never take an action that could trigger a 2FA SMS to the user without asking first.**
+**Checking a real instance is cheap, so check instead of guessing.** Unsure what a real request or
+response looks like? Go look now, before you write the code or the fixture.
+
+- **The pre-login surface needs no account** — mount discovery, the login page, a page's React
+  bundle, the Epic version. `scrapers/list-all-mycharts/mychart-instances.json` holds ~750 live
+  hosts: every `probes/probe-*.ts` takes `--hosts a.org,b.org`, `--limit N`, `--out x.jsonl`, and a
+  one-off question is a `fetch` loop over it, not a committed script. A few hosts answer in
+  seconds, all ~750 in minutes (sweep them all after touching discovery). Finding the request a page
+  sends: [`scrapers/SCRAPING.md`](scrapers/SCRAPING.md).
+- **Probe with Bun, never curl.** curl repairs an incomplete certificate chain and Bun/Node do not,
+  so curl can "verify" a host the scraper can never reach
+  ([`auth/README.md`](scrapers/myChart/auth/README.md)).
+- **Post-login shapes need a real account** — `bun run cli mychart --host <host> --action <id>`
+  (`--use-passkey` signs in with no SMS) or `bun run test:real-mychart`. **Never take an action that
+  could trigger a 2FA SMS to the user without asking first.**
+- **Never infer a contract from fixtures, stale doc captures, or a small sample of failing
+  instances.** State the sample size in the PR; if N instances all fail, say "unverified on N
+  instances" — never model unobserved behavior in the fake server.
 
 ## Key commands
 
@@ -89,14 +101,13 @@ fake server. **Never take an action that could trigger a 2FA SMS to the user wit
 | `bun run typecheck` | Typecheck the shared core (strict). CI also runs `clients/expo-app` and `clients/npm-package` (the latter needs `bun run build` first) |
 | `bun run test` | Every `*.unit.test.ts`. **Needs `bun install` in `clients/shared` and `clients/claude-desktop-extension` first** — the parity test imports both |
 | `bun run test:integration` | Every `*.integration.test.ts` (needs the compose service + built CLI) |
-| `bun run test:coverage` | Unit + integration with the 75%-per-file gate — see [`docs/testing.md`](docs/testing.md) |
+| `bun run test:coverage` | Unit + integration with the 75%-per-file gate |
 | `bun run test:real-mychart` | Every `*.real-mychart.test.ts`, against a real account. By hand only |
 | `bun run cli mychart [flags]` | Run the CLI scraper. `--help`, `--list-capabilities` (both take `--show-all`) and `--host <host> --action <id> --arg k=v` are self-documenting — [reference](clients/npm-package/docs/cli.md) |
 | `bun run fake-mychart` | Fake MyChart dev server on a **random port in 4000-5000**, printed at startup, so parallel worktrees don't collide. `PORT=4000` pins it — needed by anything defaulting to `localhost:4000`. Sign in as `homer`/`donuts123` (`marge` for 2FA) |
 | `cd clients/claude-desktop-extension && bun run pack` | Build `openrecord.mcpb`. `./deploy.sh` there releases it — never sign it, Claude Desktop can't open a signed bundle |
 | `cd clients/npm-package && bun run build` | Build the CLI binary at `clients/npm-package/dist/cli.cjs` |
 | `docker compose -f docker-compose.ci.yaml up -d --build --wait` | Start the CI fake-mychart (port 4000); `down -v` to stop |
-| `bun scrapers/list-all-mycharts/probes/probe-mount-discovery.ts` | Mount discovery against all ~750 directory hosts. Run after touching discovery |
 
 ## Tests
 
@@ -118,9 +129,6 @@ selects on the suffix and nothing else.
   (cross-cutting suites only) and never in a client package that re-exports the scraper.
 - **Never assert against logic pasted into the test file.** Import the real function; if a module
   isn't importable because it runs at load time, guard it with `if (import.meta.main)` and export.
-
-- **The Android CI smoke tests may never be able to reach a real model** —
-  [`docs/testing.md`](docs/testing.md#android-smoke-tests).
 
 Details — the coverage gate, CI integration setup, known gaps: [`docs/testing.md`](docs/testing.md).
 
@@ -188,21 +196,17 @@ adding, editing, *and deleting*** — it reached 65KB by only ever being appende
   Everything else is discoverable by reading the repo.
 - **Detail belongs in `docs/`, the package's README, or the scraper's own README**; this file gets
   the one-line rule and the pointer. Rationale, history, endpoint lists, signatures, per-file
-  inventories, test names and exhaustive flag lists all go there — don't restate the code here.
+  inventories, test names and flag lists all go there — don't restate the code here.
 - **Prune on sight.** Stale, duplicated, or now-documented-elsewhere lines get deleted in whatever
   PR you're already writing — no permission needed.
 
 ## Reference docs
 
-- [Architecture](docs/architecture.md) — the invariants above, with the reasoning
-- [Testing](docs/testing.md) — suites, CI integration, the coverage gate
-- [Infrastructure](docs/infrastructure.md) — AWS, deployments, splash + demo, lambdas, S3, secrets
-- [iOS simulator](docs/ios-simulator.md) — `maestro-cli`, sim sessions, testID rules
-- [CLI](clients/npm-package/docs/cli.md) and [library API](clients/npm-package/docs/api.md) references
-- [Scrapers](scrapers/README.md) — the map; each scraper's own README is its documentation
-- [Scraping guide](scrapers/SCRAPING.md) — finding the request the web UI sends, and the traps
-- Package READMEs: `fake-mychart/`, `clients/claude-desktop-extension/`, `clients/npm-package/`,
-  `openrecord-demo-lambda/`, `openrecord-splash/`
+[Architecture](docs/architecture.md) · [Testing](docs/testing.md) ·
+[Infrastructure](docs/infrastructure.md) (AWS, deployments, splash + demo, lambdas, S3, secrets) ·
+[iOS simulator](docs/ios-simulator.md) · [CLI](clients/npm-package/docs/cli.md) ·
+[library API](clients/npm-package/docs/api.md) · [Scrapers](scrapers/README.md) (the map; each
+scraper's own README is its documentation)
 
 ## Memory
 
@@ -211,8 +215,6 @@ which is disabled here). Read `claude-memory/MEMORY.md` at the start of a conver
 repo-level entries only — **anything about one scraper belongs in that scraper's README**, not in
 a memory topic file.
 
-- **Save**: stable patterns confirmed across interactions, architectural decisions, user workflow
-  preferences, solutions to recurring problems.
-- **Never save**: PII of any kind, session-specific state, unverified conclusions, or anything that
-  duplicates this file.
+- **Save** confirmed patterns, architectural decisions, workflow preferences, fixes to recurring
+  problems. **Never save** PII, session state, unverified conclusions, or anything already here.
 - Check existing files first, fix memories that turn out wrong, organize by topic not date.
