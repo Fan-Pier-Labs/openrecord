@@ -416,7 +416,7 @@ describe("generateTestFiles", () => {
 
       const committedDir = join(import.meta.dir, "../../../fake-mychart/src/data/clo-images");
       const generated = readdirSync(outDir).sort();
-      expect(generated.length).toBe(10); // five patterns × (wrapper + pixel)
+      expect(generated.length).toBe(12); // six patterns × (wrapper + pixel)
 
       for (const name of generated) {
         const fresh = readFileSync(join(outDir, name));
