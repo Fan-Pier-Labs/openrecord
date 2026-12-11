@@ -11,13 +11,33 @@
 import type { MyChartRequest } from '../core/myChartRequest';
 import { getImageViewerSamlUrl, followSamlChain, type FdiContext, type ImagingViewerHandoff } from '../eunity/imagingViewer';
 import { unsupportedImagingViewer } from '../eunity/imagingViewerVendor';
-import type { DirectDownloadResult, DirectDownloadedImage } from '../eunity/imagingDirectDownload';
+import type { DicomImageDetail, DirectDownloadResult, DirectDownloadedImage } from '../eunity/imagingDirectDownload';
 import { fetchPureWebClientSettings } from './pureWebSession';
 import { resolvePureWebStudy } from './pureWebResolveStudy';
 import { downloadPureWebStudyZip } from './pureWebDownload';
 import { parseDicomFile } from './dicomDataset';
-import { decodePureWebDicomToJpeg } from './pureWebImageDecode';
+import { decodePureWebFrame, encodePng16, renderWindowedJpeg } from './pureWebImageDecode';
 import { logger } from '../../../shared/logger';
+
+/**
+ * Series first, then the slice order inside it: the file's own
+ * `InstanceNumber`, falling back to its Z position, then its frame.
+ */
+export function compareSlices(a: DirectDownloadedImage, b: DirectDownloadedImage): number {
+  const key = (img: DirectDownloadedImage) => [
+    img.detail?.seriesNumber ?? Number.MAX_SAFE_INTEGER,
+    img.seriesUID,
+    img.detail?.instanceNumber ?? img.detail?.imagePositionPatient?.[2] ?? img.detail?.sliceLocation ?? Number.MAX_SAFE_INTEGER,
+    img.detail?.frameIndex ?? 0,
+  ];
+  const ka = key(a);
+  const kb = key(b);
+  for (let i = 0; i < ka.length; i++) {
+    if (ka[i]! < kb[i]!) return -1;
+    if (ka[i]! > kb[i]!) return 1;
+  }
+  return 0;
+}
 
 /**
  * Mint a fresh SAML URL for this order and run the whole PureWeb pipeline.
@@ -90,22 +110,51 @@ async function downloadImagingStudyPureWeb(
     for (const entry of entries) {
       try {
         const dicom = parseDicomFile(entry.data);
-        const jpeg = decodePureWebDicomToJpeg(dicom);
-        const image: DirectDownloadedImage = {
-          filePath: '',
-          sizeBytes: entry.data.length,
-          seriesUID: entry.name,
-          instanceUID: entry.name,
-          seriesDescription: studyName,
-          accessionNumber: '',
-          format: 'DICOM_JPEG_LOSSLESS',
-          jpegData: Buffer.from(jpeg.buffer),
-        };
-        result.images.push(image);
+        for (let frameIndex = 0; frameIndex < dicom.frames.length; frameIndex++) {
+          const frame = decodePureWebFrame(dicom, frameIndex);
+          const jpeg = renderWindowedJpeg(dicom, frame);
+          const detail: DicomImageDetail = {
+            modality: dicom.modality,
+            seriesNumber: dicom.seriesNumber,
+            instanceNumber: dicom.instanceNumber,
+            frameIndex,
+            frameCount: dicom.frames.length,
+            rows: dicom.rows,
+            columns: dicom.columns,
+            bitsAllocated: dicom.bitsAllocated,
+            bitsStored: dicom.bitsStored,
+            signed: dicom.pixelRepresentation === 1,
+            transferSyntaxUID: dicom.transferSyntaxUID,
+            imagePositionPatient: dicom.imagePositionPatient,
+            imageOrientationPatient: dicom.imageOrientationPatient,
+            sliceLocation: dicom.sliceLocation,
+            sliceThickness: dicom.sliceThickness,
+            pixelSpacing: dicom.pixelSpacing,
+            rescaleSlope: dicom.rescaleSlope,
+            rescaleIntercept: dicom.rescaleIntercept,
+            windowCenter: dicom.windowCenter,
+            windowWidth: dicom.windowWidth,
+          };
+          result.images.push({
+            filePath: '',
+            sizeBytes: entry.data.length,
+            seriesUID: dicom.seriesInstanceUID ?? entry.name,
+            instanceUID: dicom.sopInstanceUID ?? entry.name,
+            seriesDescription: dicom.seriesDescription || studyName,
+            accessionNumber: '',
+            format: 'DICOM_PUREWEB',
+            jpegData: Buffer.from(jpeg.buffer),
+            png16Data: encodePng16(dicom, frame),
+            // One copy per file, not per frame: the frames share it.
+            ...(frameIndex === 0 ? { dicomData: entry.data } : {}),
+            detail,
+          });
+        }
       } catch (err) {
         result.errors.push(`${entry.name}: ${(err as Error).message}`);
       }
     }
+    result.images.sort(compareSlices);
 
     if (result.images.length === 0 && result.errors.length === 0) {
       result.errors.push(`No decodable images: all ${entries.length} ZIP entries failed to parse or decode.`);

@@ -9,10 +9,10 @@ the PureWeb platform (`/viewer/js/resmd*.js`). An organization running something
 | | |
 | --- | --- |
 | **Capabilities** | `download_imaging_study` — reached only after an eUnity attempt reports `unsupportedViewer.vendor === 'pureweb'`; see [`downloadImagingStudyPureWeb.ts`](downloadImagingStudyPureWeb.ts) |
-| **Source** | [`pureWebSession.ts`](pureWebSession.ts) (HTTP handshake, permission gate) · [`pureWebProtocol.ts`](pureWebProtocol.ts) (the WebSocket wire format) · [`pureWebResolveStudy.ts`](pureWebResolveStudy.ts) (the one WS round trip) · [`pureWebDownload.ts`](pureWebDownload.ts) + [`pureWebZip.ts`](pureWebZip.ts) (the ZIP) · [`dicomDataset.ts`](dicomDataset.ts) (DICOM tag walk) · [`pureWebImageDecode.ts`](pureWebImageDecode.ts) (JPEG Lossless → JPEG) |
+| **Source** | [`pureWebSession.ts`](pureWebSession.ts) (HTTP handshake, permission gate) · [`pureWebProtocol.ts`](pureWebProtocol.ts) (the WebSocket wire format) · [`pureWebResolveStudy.ts`](pureWebResolveStudy.ts) (the one WS round trip) · [`pureWebDownload.ts`](pureWebDownload.ts) + [`pureWebZip.ts`](pureWebZip.ts) (the ZIP) · [`dicomDataset.ts`](dicomDataset.ts) (DICOM tag walk) · [`pureWebImageDecode.ts`](pureWebImageDecode.ts) (JPEG Lossless → 16-bit PNG + 8-bit JPEG) |
 
 Verified end to end against **one** live instance (a hospital system's `fujimobility.<org>.org`),
-two real X-ray studies. Everything below is scoped to what that instance actually did — a study this can't read
+real X-ray and CT studies. Everything below is scoped to what that instance actually did — a study this can't read
 (multi-frame, color, a different transfer syntax) throws a specific error rather than guessing at
 a wider format.
 
@@ -36,7 +36,7 @@ resolved study, decode the pixels) is plain HTTP once that one round trip is don
 | 6 | Open a WebSocket at that URI with `http(s)`→`ws(s)` and `/pureweb`→`/pureweb/ws` | PureWeb |
 | 7 | Replay the client's command sequence (handshake, session modes, then `SearchFetch` carrying step 4's JSON verbatim); the server's `SessionStorage`/`SearchResults` reply carries the resolved `StudyInstanceUID` + `RepositoryName` | PureWeb |
 | 8 | `GET /pureweb/data/downloadStudy?StudyInstanceUID=…&DicomRepository=…&requestID=<uuid>` → a ZIP of `.dcm` files | PureWeb |
-| 9 | Parse each DICOM file's dataset, decode its JPEG Lossless `PixelData`, apply modality/VOI windowing, encode to JPEG | local |
+| 9 | Parse each DICOM file's dataset, decode its `PixelData` at full bit depth, write a 16-bit PNG, apply modality/VOI windowing, encode an 8-bit JPEG | local |
 
 **No browser is involved** for steps 3–9 — step 2's SAML chain is the same `followSamlChain` used
 for eUnity. Verified by driving the real protocol with headless Chromium first (to capture the
@@ -103,6 +103,28 @@ same live instance.
   `types` field in its `package.json` points at a file that isn't in the npm tarball. Worked around
   with a local ambient declaration, [`jpeg-lossless-decoder-js.d.ts`](jpeg-lossless-decoder-js.d.ts),
   for the one method this library calls.
-- **Scope, deliberately narrow**: single-frame, `SamplesPerPixel` 1, `MONOCHROME1`/`MONOCHROME2`.
-  Every study seen so far was exactly that (two X-ray studies). Multi-frame, color, or any other
-  transfer syntax throws a named error rather than attempting an unverified path.
+- **The viewer shows 8-bit JPEGs; the files behind it are 12- or 16-bit.** The viewer's own
+  settings panel reads "JPEG Quality: 85" — it renders server-side to an 8-bit JPEG and streams
+  that. The ZIP is the original data: on the verified instance CR studies stored all 16 bits, and
+  CT and DX studies stored 12 bits in 16-bit words (`BitsStored` 12, `BitsAllocated` 16). So a
+  client that saved what the viewer shows would keep under 1/16th of a CT's gray levels.
+- **What is saved, per image**: the 8-bit windowed JPEG (the viewer's look, using the file's own
+  window; `MONOCHROME1` inverted); a **16-bit grayscale PNG** with every stored sample, signed data
+  offset by half its range and each value shifted up to fill 16 bits (`stored << (16 - BitsStored)`)
+  so it is neither near-black nor lossy — reversible from `detail.bitsStored`/`detail.signed`; and
+  the **original `.dcm`**, byte for byte, once per file. Real units are
+  `stored * detail.rescaleSlope + detail.rescaleIntercept` (Hounsfield units for CT).
+- **Stack order and Z position** come from the file, not the ZIP's entry order: images sort by
+  `SeriesNumber`, then `InstanceNumber` (falling back to `ImagePositionPatient` z, then
+  `SliceLocation`), and `detail` carries `instanceNumber`, `imagePositionPatient`,
+  `imageOrientationPatient`, `sliceLocation`, `sliceThickness` and `pixelSpacing` (mm) when the
+  file has them. A 97-slice CT across 4 series (axial stacks and a localizer) came back in order with z
+  stepping by the slice thickness; radiographs carry an instance number and spacing but no
+  position, as expected.
+- **Multi-frame** files become one image per frame (`detail.frameIndex`/`frameCount`) when the file
+  has one fragment per frame, or native (uncompressed) `PixelData`. Any other multi-frame layout
+  throws: frame boundaries would need the Basic Offset Table, which is not read.
+- **Scope, deliberately narrow**: `SamplesPerPixel` 1, `MONOCHROME1`/`MONOCHROME2`, 8 or 16 bits
+  allocated, uncompressed (Explicit VR Little Endian) or JPEG Lossless. Every study seen so far
+  was exactly that (X-ray and CT). Color, JPEG 2000, baseline JPEG and implicit VR throw a named
+  error rather than attempting an unverified path.

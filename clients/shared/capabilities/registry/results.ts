@@ -104,6 +104,9 @@ export const RESULT_CAPABILITIES: readonly CapabilityImpl[] = [
           ...(img.pixelData !== undefined ? { pixelData: img.pixelData } : {}),
           ...(img.wrapperData !== undefined ? { wrapperData: img.wrapperData } : {}),
           ...(img.jpegData !== undefined ? { jpegData: img.jpegData } : {}),
+          ...(img.dicomData !== undefined ? { dicomData: img.dicomData } : {}),
+          ...(img.png16Data !== undefined ? { png16Data: img.png16Data } : {}),
+          ...(img.detail !== undefined ? { detail: img.detail } : {}),
         })),
         errors: result.errors,
       };

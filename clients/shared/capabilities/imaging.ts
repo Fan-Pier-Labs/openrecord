@@ -10,6 +10,7 @@
 
 import { Base64 } from 'js-base64';
 
+import type { DicomImageDetail } from '../../../scrapers/myChart/eunity/imagingDirectDownload';
 import type { FdiContext } from '../../../scrapers/myChart/eunity/imagingViewer';
 import type { UnsupportedImagingViewer } from '../../../scrapers/myChart/eunity/imagingViewerVendor';
 
@@ -71,6 +72,12 @@ export interface StudyImagePayload {
      * pictures were fetched. `studyImageToBitmap` decodes either form.
      */
     jpegData?: Uint8Array;
+    /** The study's own DICOM file — every sample and tag at the original bit depth. PureWeb only; one copy per file (set on frame 0). */
+    dicomData?: Uint8Array;
+    /** A 16-bit grayscale PNG holding every stored sample without loss. PureWeb only. */
+    png16Data?: Uint8Array;
+    /** Slice order, Z position, bit depth and spacing. PureWeb only. */
+    detail?: DicomImageDetail;
   }>;
   errors: string[];
   /**

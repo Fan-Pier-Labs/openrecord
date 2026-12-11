@@ -105,7 +105,7 @@ describe('parseDicomFile', () => {
     expect(parsed.rescaleSlope).toBe(1);
     expect(parsed.rescaleIntercept).toBe(0);
     expect(parsed.numberOfFrames).toBe(1);
-    expect(parsed.encapsulatedPixelData.toString()).toBe('FAKE-JPEG-LOSSLESS-FRAGMENT');
+    expect(parsed.frames[0]!.toString()).toBe('FAKE-JPEG-LOSSLESS-FRAGMENT');
   });
 
   test('concatenates multiple fragments of one frame', () => {
@@ -156,7 +156,7 @@ describe('parseDicomFile', () => {
     ]);
 
     const parsed = parseDicomFile(buf);
-    expect(parsed.encapsulatedPixelData.toString()).toBe('frag1-frag2');
+    expect(parsed.frames[0]!.toString()).toBe('frag1-frag2');
   });
 
   test('throws for a missing preamble/magic', () => {
@@ -164,6 +164,69 @@ describe('parseDicomFile', () => {
   });
 
   test('throws for an unsupported transfer syntax', () => {
-    expect(() => parseDicomFile(buildSyntheticDicom({ transferSyntaxUID: '1.2.840.10008.1.2.1' }))).toThrow(/Unsupported DICOM transfer syntax/);
+    expect(() => parseDicomFile(buildSyntheticDicom({ transferSyntaxUID: '1.2.840.10008.1.2.4.50' }))).toThrow(/Unsupported DICOM transfer syntax/);
+  });
+});
+
+/** Native OW PixelData (defined length) for an uncompressed file. */
+function nativePixelData(samples: number[]): Buffer {
+  const data = Buffer.alloc(samples.length * 2);
+  samples.forEach((s, i) => data.writeInt16LE(s, i * 2));
+  const header = Buffer.alloc(12);
+  header.writeUInt16LE(0x7fe0, 0);
+  header.writeUInt16LE(0x0010, 2);
+  header.write('OW', 4, 'ascii');
+  header.writeUInt32LE(data.length, 8);
+  return Buffer.concat([header, data]);
+}
+
+function buildNativeDicom(frames: number[][]): Buffer {
+  const meta = strElement(0x0002, 0x0010, 'UI', '1.2.840.10008.1.2.1');
+  const dataset = Buffer.concat([
+    strElement(0x0008, 0x0060, 'CS', 'MR'),
+    strElement(0x0008, 0x103e, 'LO', 'SYNTHETIC SERIES'),
+    strElement(0x0020, 0x000e, 'UI', '1.2.3.4'),
+    strElement(0x0020, 0x0011, 'IS', '7'),
+    strElement(0x0020, 0x0013, 'IS', '12'),
+    strElement(0x0020, 0x0032, 'DS', '-10.5\\4\\33.25'),
+    strElement(0x0020, 0x1041, 'DS', '33.25'),
+    strElement(0x0018, 0x0050, 'DS', '3'),
+    strElement(0x0028, 0x0008, 'IS', String(frames.length)),
+    usElement(0x0028, 0x0002, 1),
+    strElement(0x0028, 0x0004, 'CS', 'MONOCHROME2'),
+    usElement(0x0028, 0x0010, 2),
+    usElement(0x0028, 0x0011, 2),
+    strElement(0x0028, 0x0030, 'DS', '0.5\\0.75'),
+    usElement(0x0028, 0x0100, 16),
+    usElement(0x0028, 0x0101, 12),
+    usElement(0x0028, 0x0102, 11),
+    usElement(0x0028, 0x0103, 1),
+    nativePixelData(frames.flat()),
+  ]);
+  return Buffer.concat([Buffer.alloc(128), Buffer.from('DICM'), usLikeElement(0x0002, 0x0000, meta.length), meta, dataset]);
+}
+
+describe('parseDicomFile, uncompressed', () => {
+  test('reads series, slice position and pixel geometry tags', () => {
+    const parsed = parseDicomFile(buildNativeDicom([[0, 1, 2, 3]]));
+    expect(parsed).toMatchObject({
+      modality: 'MR',
+      seriesDescription: 'SYNTHETIC SERIES',
+      seriesInstanceUID: '1.2.3.4',
+      seriesNumber: 7,
+      instanceNumber: 12,
+      imagePositionPatient: [-10.5, 4, 33.25],
+      sliceLocation: 33.25,
+      sliceThickness: 3,
+      pixelSpacing: [0.5, 0.75],
+      bitsStored: 12,
+      highBit: 11,
+    });
+  });
+
+  test('splits native PixelData evenly into frames', () => {
+    const parsed = parseDicomFile(buildNativeDicom([[1, 2, 3, 4], [5, 6, 7, 8]]));
+    expect(parsed.frames).toHaveLength(2);
+    expect(parsed.frames[1]!.readInt16LE(0)).toBe(5);
   });
 });
