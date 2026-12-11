@@ -65,7 +65,7 @@ import { getHealthIssues } from '../../../scrapers/myChart/chart/healthIssues/he
 import { getMedicalHistory } from '../../../scrapers/myChart/chart/medicalHistory/medicalHistory';
 import { getImmunizations } from '../../../scrapers/myChart/chart/immunizations/immunizations';
 
-import { listLabResults, getImagingResults } from '../../../scrapers/myChart/chart/labs/labResults';
+import { listLabResults, getImagingResults, type LabResultsOptions } from '../../../scrapers/myChart/chart/labs/labResults';
 import {
   downloadImagingStudyDirect,
   type DirectDownloadOptions,
@@ -563,8 +563,8 @@ export class MyChartClient {
   getImmunizations()  { return getImmunizations(this.req()); }
 
   // ── Labs / imaging ──────────────────────────────────────────────────────
-  listLabResults()                                                   { return listLabResults(this.req()); }
-  getImagingResults(options?: { followSaml?: boolean })              { return getImagingResults(this.req(), options); }
+  listLabResults(options?: LabResultsOptions)                          { return listLabResults(this.req(), options); }
+  getImagingResults(options?: LabResultsOptions & { followSaml?: boolean })              { return getImagingResults(this.req(), options); }
   /**
    * Download imaging study image data via eUnity. Returns parsed series and
    * (if not skipped) raw `pixelData` Buffers per image.

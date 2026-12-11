@@ -194,6 +194,7 @@ export {
   type ScanStandard,
   type HistoricalPointStandard,
   type HistoricalComponentStandard,
+  type LabResultsOptions,
 } from '../../../scrapers/myChart/chart/labs/labResults';
 // The raw (pre-processor) shapes behind those calls, for callers driving the
 // raw scrapers or matching on portal fields the standard object renames.
