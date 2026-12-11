@@ -28,7 +28,7 @@ import type { MyChartRequest } from './myChartRequest';
 import type { RequestConfig } from './types';
 import { makeAuthenticatedRequest, type AuthenticatedRequestOptions } from './makeAuthenticatedRequest';
 import { requireVerificationToken } from './util';
-import { DetailedError } from '../../../shared/detailedError';
+import { CodedError, DetailedError } from '../../../shared/detailedError';
 import type { MyChartErrorCode } from '../../../shared/errorCodes';
 
 /**
@@ -332,6 +332,24 @@ export class RawCollector {
     const page = await this.send({ path: pagePath }, { purpose: 'token' });
     this.tokenPageLandedOnHome = landedOnHome(page.response.url) ? pagePath : null;
     return requireVerificationToken(page.text, pagePath);
+  }
+
+  /**
+   * GET an HTML activity page that is itself the payload, refusing a redirect
+   * to Home. MyChart answers an activity it does not serve this account with
+   * 302 to `/Home` and a 200 there, and parsing Home for the activity's
+   * markup finds nothing — an empty result that is a false claim about the chart.
+   */
+  async activityPage(pagePath: string): Promise<{ response: Response; text: string }> {
+    const page = await this.send({ path: pagePath });
+    if (landedOnHome(page.response.url)) {
+      throw new CodedError(
+        'MYCHART_ACTIVITY_NOT_SERVED',
+        `MyChart redirected GET ${pagePath} to its Home page instead of serving it: this account or organization ` +
+          'does not offer that activity in MyChart. Nothing was read, so this is not an empty result.',
+      );
+    }
+    return page;
   }
 
   /** POST a JSON body with the antiforgery token, the way the React `/api/*` routes expect. */

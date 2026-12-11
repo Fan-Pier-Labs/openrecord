@@ -26,6 +26,11 @@ export const MYCHART_ERROR_CODES = [
   'MYCHART_ERROR_PAGE',
   /** The web application firewall in front of MyChart rejected the request; MyChart never saw it. */
   'MYCHART_WAF_BLOCKED',
+  /**
+   * An HTML activity page that is the payload redirected to MyChart's Home page
+   * instead: this account or organization does not offer it. Nothing was read.
+   */
+  'MYCHART_ACTIVITY_NOT_SERVED',
 
   // --- Never reached MyChart at all ---------------------------------------
   /** The host took the connection and did not answer inside the two-minute deadline. */
