@@ -326,9 +326,10 @@ function assembleSubbandU16(
   const lk0 = tileKey(group, 0, 0, lsbBlock);
   const mk0 = tileKey(group, 0, 0, msbBlock);
 
-  if (tiles.has(lk0) && tiles.has(mk0)) {
+  // An 8-bit image has no MSB plane at all; it reads as zeros.
+  if (tiles.has(lk0)) {
     const lsbData = tiles.get(lk0)!;
-    const msbData = tiles.get(mk0)!;
+    const msbData = tiles.get(mk0) ?? new Uint8Array(lsbData.length);
     if (lsbData.length >= total && msbData.length >= total) {
       const result = new Uint16Array(total);
       for (let i = 0; i < total; i++) {
@@ -360,11 +361,11 @@ function assembleSubbandU16(
     for (let tc = 0; tc < nTileCols; tc++) {
       const lk = tileKey(group, tr, tc, lsbBlock);
       const mk = tileKey(group, tr, tc, msbBlock);
-      if (!tiles.has(lk) || !tiles.has(mk)) continue;
+      if (!tiles.has(lk)) continue;
 
       const tw = (tc === nTileCols - 1) ? (w - tc * stdTileW) : stdTileW;
       const lsbData = tiles.get(lk)!;
-      const msbData = tiles.get(mk)!;
+      const msbData = tiles.get(mk) ?? new Uint8Array(lsbData.length);
       let th = tw > 0 ? Math.floor(lsbData.length / tw) : 0;
       th = Math.min(th, h - tr * stdTileH);
 
@@ -461,7 +462,8 @@ function inverseHaarLevel(
   tiles: TileMap,
   group: number,
   outH: number,
-  outW: number
+  outW: number,
+  overflowShift: number
 ): Uint16Array {
   // Index accesses are `!`-asserted: bounds are established by the loop structure; noUncheckedIndexedAccess.
   // Get detail subband raw bytes
@@ -481,9 +483,9 @@ function inverseHaarLevel(
   const hhU = new Int32Array(n);
   for (let i = 0; i < n; i++) {
     const ov = overflow[i]!;
-    lhU[i] = (lhHigh[i]! * 256 + lhLow[i]!) | ((ov & 1) << 16);
-    hlU[i] = (hlHigh[i]! * 256 + hlLow[i]!) | (((ov >> 1) & 1) << 16);
-    hhU[i] = (hhHigh[i]! * 256 + hhLow[i]!) | (((ov >> 2) & 3) << 16);
+    lhU[i] = (lhHigh[i]! * 256 + lhLow[i]!) | ((ov & 1) << overflowShift);
+    hlU[i] = (hlHigh[i]! * 256 + hlLow[i]!) | (((ov >> 1) & 1) << overflowShift);
+    hhU[i] = (hhHigh[i]! * 256 + hhLow[i]!) | (((ov >> 2) & 3) << overflowShift);
   }
 
   const lh = zigzagDecode(lhU);
@@ -647,9 +649,13 @@ function reconstructImageCore(
   height: number,
   metadata: CloMetadata
 ): { img16: Uint16Array; invert: boolean } {
-  if (!tiles.has(tileKey(-1, 0, 0, 65536))) {
+  if (!tiles.has(tileKey(-1, 0, 0, 0))) {
     throw new Error("Missing LL approximation block");
   }
+  // An 8-bit image (bitsStored 8) carries one byte plane per subband — no
+  // MSB blocks — and its overflow bits sit at bit 8, directly above that
+  // plane, rather than at bit 16. Seen on a real instance.
+  const overflowShift = tiles.has(tileKey(-1, 0, 0, 65536)) ? 16 : 8;
 
   // Count actual detail groups from tile data (groups >= 0 are detail levels)
   const detailGroups = new Set<number>();
@@ -707,7 +713,7 @@ function reconstructImageCore(
       continue;
     }
 
-    current = inverseHaarLevel(current, curH, curW, tiles, group, nextH, nextW);
+    current = inverseHaarLevel(current, curH, curW, tiles, group, nextH, nextW, overflowShift);
     curH = nextH;
     curW = nextW;
   }

@@ -294,6 +294,33 @@ describe("encode → decode round-trip", () => {
     expect(result.exactPct).toBe(100);
   }, 30000);
 
+  it("an 8-bit image with no MSB planes is lossless", () => {
+    // eUnity serves a bitsStored-8 image with one byte
+    // plane per subband and the overflow bits at bit 8. Noise drives detail
+    // coefficients past 255, so those overflow bits carry real values; 600x600
+    // takes the tiled path. The decoder used to reject these outright.
+    const width = 600;
+    const height = 600;
+    const img = new Uint16Array(width * height);
+    let seed = 1;
+    for (let i = 0; i < img.length; i++) {
+      seed = (seed * 1103515245 + 12345) >>> 0;
+      img[i] = seed >>> 24;
+    }
+    img[0] = 255; // to8bit scales by the max, so pin it for an identity mapping
+    const pixelData = encodePixelFile(img, width, height, undefined, true);
+    const tiles = extractTiles(Buffer.from(pixelData));
+    expect([...tiles.keys()].some((k) => +k.split(",")[3]! >= 65536)).toBe(false);
+    expect([...tiles.entries()].some(([k, v]) => k.endsWith(",4") && v.some((b) => b !== 0))).toBe(true);
+
+    const wrapperData = encodeCloWrapper({ photometricInterpretation: "MONOCHROME2", bitsStored: 8 });
+    const bitmap = convertCloToBitmap(Buffer.from(pixelData), Buffer.from(wrapperData));
+
+    const result = compare(bitmap.pixels, Uint8Array.from(img));
+    expect(result.maxDiff).toBe(0);
+    expect(result.exactPct).toBe(100);
+  }, 30000);
+
   it("radiograph-shaped dimensions are lossless", () => {
     // Matches the shape of a real study: large, non-square, odd height, many
     // wavelet levels and many tiles per level.

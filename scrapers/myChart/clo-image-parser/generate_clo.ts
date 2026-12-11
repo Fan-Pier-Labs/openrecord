@@ -147,7 +147,8 @@ interface EncodedDetail {
 function encodeDetailSubbands(
   lh: Int32Array,
   hl: Int32Array,
-  hh: Int32Array
+  hh: Int32Array,
+  overflowShift: number
 ): EncodedDetail {
   // Index accesses are `!`-asserted: bounds are established by the loop structure; noUncheckedIndexedAccess.
   const n = lh.length;
@@ -174,11 +175,12 @@ function encodeDetailSubbands(
     hhLsb[i] = hhZ[i]! & 0xff;
     hhMsb[i] = (hhZ[i]! >> 8) & 0xff;
 
-    // Overflow: LH bit 16 → bit 0, HL bit 16 → bit 1, HH bits 16-17 → bits 2-3
+    // Overflow: the bits just above the stored planes (bit 16, or bit 8 for
+    // an 8-bit image). LH → bit 0, HL → bit 1, HH (two bits) → bits 2-3.
     let ov = 0;
-    if (lhZ[i]! & 0x10000) ov |= 1;
-    if (hlZ[i]! & 0x10000) ov |= 2;
-    ov |= ((hhZ[i]! >> 16) & 3) << 2;
+    ov |= (lhZ[i]! >> overflowShift) & 1;
+    ov |= ((hlZ[i]! >> overflowShift) & 1) << 1;
+    ov |= ((hhZ[i]! >> overflowShift) & 3) << 2;
     overflow[i] = ov;
   }
 
@@ -225,11 +227,17 @@ function writeDataBlock(
 
 // ==================== CLO Pixel File Encoder ====================
 
+/**
+ * `eightBit` writes what eUnity serves for a bitsStored-8 image: one byte plane
+ * per subband (no MSB blocks) and overflow bits at bit 8. `image` must then be
+ * 0-255.
+ */
 export function encodePixelFile(
   image: Uint16Array,
   width: number,
   height: number,
-  numLevels?: number
+  numLevels?: number,
+  eightBit = false
 ): Buffer {
   // Compute wavelet levels
   const levels: [number, number][] = [];
@@ -324,13 +332,13 @@ export function encodePixelFile(
   // LL data blocks (group -1)
   const llEncoded = encodeSubbandU16(current);
   parts.push(writeDataBlock(0, llEncoded.lsbData)); // block 0 = LSB
-  parts.push(writeDataBlock(65536, llEncoded.msbData)); // block 65536 = MSB
+  if (!eightBit) parts.push(writeDataBlock(65536, llEncoded.msbData)); // block 65536 = MSB
 
   // Detail groups (group 0, 1, 2, ...)
   for (let g = 0; g < detailLevels.length; g++) {
     const detail = detailLevels[g]!;
     const { inH, inW, lh, hl, hh } = detail;
-    const encoded = encodeDetailSubbands(lh, hl, hh);
+    const encoded = encodeDetailSubbands(lh, hl, hh, eightBit ? 8 : 16);
 
     // Compute tile layout
     const nTileCols = Math.ceil(inW / TILE_SIZE);
@@ -345,17 +353,17 @@ export function encodePixelFile(
       parts.push(writeMarker(3, 0, 0)); // tileRow=0, tileCol=0
 
       parts.push(writeDataBlock(1, encoded.lhLsb)); // LH LSB
-      parts.push(writeDataBlock(65537, encoded.lhMsb)); // LH MSB
+      if (!eightBit) parts.push(writeDataBlock(65537, encoded.lhMsb)); // LH MSB
       parts.push(writeDataBlock(2, encoded.hlLsb)); // HL LSB
-      parts.push(writeDataBlock(65538, encoded.hlMsb)); // HL MSB
+      if (!eightBit) parts.push(writeDataBlock(65538, encoded.hlMsb)); // HL MSB
       parts.push(writeDataBlock(3, encoded.hhLsb)); // HH LSB
-      parts.push(writeDataBlock(65539, encoded.hhMsb)); // HH MSB
+      if (!eightBit) parts.push(writeDataBlock(65539, encoded.hhMsb)); // HH MSB
       parts.push(writeDataBlock(4, encoded.overflow)); // overflow
     } else {
       // Tiled: write each tile separately for each block type
       // The decoder assembles tiles per (group, blockNum), so we write
       // all tiles for block 1, then all tiles for block 65537, etc.
-      const blockPairs: [number, Uint8Array][] = [
+      const allBlocks: [number, Uint8Array][] = [
         [1, encoded.lhLsb],
         [65537, encoded.lhMsb],
         [2, encoded.hlLsb],
@@ -364,6 +372,7 @@ export function encodePixelFile(
         [65539, encoded.hhMsb],
         [4, encoded.overflow],
       ];
+      const blockPairs = allBlocks.filter(([blockNum]) => !eightBit || blockNum < 65536);
 
       for (const [blockNum, fullData] of blockPairs) {
         for (let tr = 0; tr < nTileRows; tr++) {
