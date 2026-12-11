@@ -504,9 +504,26 @@ interface TestImage {
   height: number;
   generate: () => Uint16Array;
   metadata: CloWrapperMetadata;
+  eightBit?: boolean;
 }
 
 const TEST_IMAGES: TestImage[] = [
+  {
+    // eUnity's single-plane layout for a bitsStored-8 image. 3-pixel squares
+    // put edges at odd offsets, so detail coefficients pass 255 and the
+    // overflow block carries bits.
+    name: "checkerboard_8bit_512x512",
+    width: 512,
+    height: 512,
+    generate: () => generateCheckerboard(512, 512, 3, 0, 255),
+    metadata: {
+      photometricInterpretation: "MONOCHROME2",
+      bitsStored: 8,
+      windowCenter: 128,
+      windowWidth: 256,
+    },
+    eightBit: true,
+  },
   {
     name: "gradient_h_512x512",
     width: 512,
@@ -574,7 +591,7 @@ export function generateTestFiles(outputDir: string) {
 
   for (const testImage of TEST_IMAGES) {
     const img = testImage.generate();
-    const pixelData = encodePixelFile(img, testImage.width, testImage.height);
+    const pixelData = encodePixelFile(img, testImage.width, testImage.height, undefined, testImage.eightBit);
     const wrapperData = encodeCloWrapper(testImage.metadata);
 
     const pixelPath = join(outputDir, `${testImage.name}_pixel.clo`);
