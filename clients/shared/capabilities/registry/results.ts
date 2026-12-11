@@ -11,6 +11,7 @@ import {
 } from '../../../../scrapers/myChart/chart/labs/labResults';
 import { downloadImagingStudyDirect } from '../../../../scrapers/myChart/eunity/imagingDirectDownload';
 import type { FdiContext } from '../../../../scrapers/myChart/eunity/imagingViewer';
+import { downloadImagingStudyPureWebFromFdi } from '../../../../scrapers/myChart/pureweb/downloadImagingStudyPureWeb';
 import { num, optStr } from '../args';
 import { decodeImageId, type StudyImagePayload } from '../imaging';
 import type { CapabilityImpl } from '../types';
@@ -76,9 +77,16 @@ export const RESULT_CAPABILITIES: readonly CapabilityImpl[] = [
         throw new Error('Pass either image_id (from get_imaging_results) or imaging_index.');
       }
 
-      const result = await downloadImagingStudyDirect(request, fdiContext, studyName ?? 'study', '', {
+      let result = await downloadImagingStudyDirect(request, fdiContext, studyName ?? 'study', '', {
         skipFileWrite: true,
       });
+
+      // eUnity is the only viewer that pipeline speaks; PureWeb is a second
+      // one this library can drive, reached by minting a fresh SAML URL
+      // (the first was already spent getting the "unsupported" answer).
+      if (result.unsupportedViewer?.vendor === 'pureweb') {
+        result = await downloadImagingStudyPureWebFromFdi(request, fdiContext, studyName ?? 'study');
+      }
 
       return {
         studyName: result.studyName,

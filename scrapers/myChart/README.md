@@ -15,6 +15,7 @@ bite, the research behind them, and which fields each output mode carries.
 | [`prelogin/`](prelogin/) | what an instance publishes to anyone, with no account |
 | [`eunity/`](eunity/) | downloading imaging pixels from Epic's DICOM viewer |
 | [`clo-image-parser/`](clo-image-parser/) | turning those pixels into images |
+| [`pureweb/`](pureweb/) | downloading imaging pixels from Fujifilm PureWeb — the other imaging viewer vendor |
 
 ## The chart
 

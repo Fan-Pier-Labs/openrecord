@@ -20,7 +20,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { MyChartRequest } from '../core/myChartRequest';
 import { type FdiContext, followSamlChain, getImageViewerSamlUrl, parseWadoUrls } from './imagingViewer';
-import type { UnsupportedImagingViewer } from './imagingViewerVendor';
+import { unsupportedImagingViewer, type UnsupportedImagingViewer } from './imagingViewerVendor';
 import { scraperFetch } from '../../http';
 import { sortImagesByPatientPosition } from '../clo-image-parser/sortByPatientPosition';
 import { logger } from '../../../shared/logger';
@@ -1236,6 +1236,17 @@ export async function downloadImagingStudyDirect(
     if (handoff.kind === 'unsupported') {
       result.unsupportedViewer = handoff.viewer;
       result.errors.push(handoff.viewer.message);
+      return result;
+    }
+    if (handoff.kind === 'pureweb') {
+      // This pipeline speaks eUnity only. PureWeb is a second vendor the
+      // library can drive, but via `../pureweb/`'s own pipeline, not this
+      // one — reported the same way an unsupported vendor is, so the caller
+      // (`download_imaging_study`) can retry with that pipeline using the
+      // same signal it already checks for an unrecognized viewer.
+      const viewer = unsupportedImagingViewer('pureweb', handoff.viewerOrigin);
+      result.unsupportedViewer = viewer;
+      result.errors.push(viewer.message);
       return result;
     }
     const session = handoff;
