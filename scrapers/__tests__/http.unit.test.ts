@@ -3,8 +3,10 @@
 import { describe, it, expect, beforeEach, afterEach, mock } from 'bun:test'
 import * as fs from 'fs'
 import * as path from 'path'
+import * as tls from 'tls'
 import { CookieJar } from 'tough-cookie'
 import { BROWSER_HEADERS, PLATFORM_OWNS_COOKIES, platformFetch, scraperFetch, setTestTransport, transportFailure } from '../http'
+import { MISSING_INTERMEDIATES } from '../missingIntermediates'
 import { myChartErrorCode } from '../../shared/errorCodes'
 import { SessionExpiredError } from '../myChart/core/makeAuthenticatedRequest'
 import { hostLimiterStats, resetHostLimiters } from '../../shared/hostConcurrency'
@@ -345,6 +347,31 @@ describe('scraperFetch', () => {
       }
 
       expect(seenUserAgent).toBe(BROWSER_HEADERS['User-Agent']!)
+    })
+
+    it('adds the missing intermediates beside the platform roots, not in place of them', async () => {
+      // Bun's fetch only takes extra CAs per request. Passing the intermediates
+      // alone would drop every root and fail every other host.
+      const realFetch = globalThis.fetch
+      let ca: string[] = []
+      globalThis.fetch = mock(async (_url: string, init?: RequestInit & { tls?: { ca?: string[] } }) => {
+        ca = init?.tls?.ca ?? []
+        return new Response('ok', { status: 200 })
+      }) as unknown as typeof globalThis.fetch
+
+      try {
+        await scraperFetch('https://mychart.example.org/Home')
+      } finally {
+        globalThis.fetch = realFetch
+      }
+
+      expect(ca).toEqual(expect.arrayContaining([...tls.rootCertificates, ...MISSING_INTERMEDIATES]))
+    })
+
+    it('leaves a caller-supplied transport alone', async () => {
+      const { calls, transport } = recorder()
+      await scraperFetch('https://mychart.example.org/Home', {}, { transport })
+      expect('tls' in calls[0]!.init).toBe(false)
     })
   })
 })
