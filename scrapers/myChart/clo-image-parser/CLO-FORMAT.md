@@ -38,7 +38,14 @@ These are **not** DICOM files. eUnity takes original DICOM images server-side, e
 
 Each subband stored as two byte planes:
 - **LSB** (block N) and **MSB** (block 65536+N) → combined into 16-bit values
-- Block 4 stores overflow bits for detail coefficients
+- Block 4 stores overflow bits for detail coefficients: LH → bit 0, HL → bit 1, HH → bits 2–3,
+  each landing just above the stored planes (bit 16)
+
+**8-bit images carry one plane.** A `bitsStored: 8` image (seen at one real instance)
+has no MSB blocks at all — not 65536 for the LL, not 65537–65539 for detail — and
+its overflow bits land at **bit 8**, directly above the single plane. Placed at bit 16
+instead, thousands of pixels per image reconstruct outside 0–255; at bit 8, none do. The LL
+MSB block's presence is what tells the two apart.
 
 Subband numbering:
 - 0 = LL (approximation)

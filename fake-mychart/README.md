@@ -751,7 +751,7 @@ The two imaging studies deliberately advertise their viewer differently, matchin
 Pre-generated CLO files for each Homer study live in `src/data/clo-images/`:
 
 - **X-ray skull** — `skull_ap_*.clo`, `skull_lateral_*.clo`
-- **CT head** — `checkerboard_512x512_*.clo`, `circle_512x512_*.clo`, `gradient_h_512x512_*.clo`, `gradient_v_512x512_*.clo`, `diagonal_510x510_*.clo` (one per series/instance)
+- **CT head** — `checkerboard_512x512_*.clo`, `circle_512x512_*.clo`, `gradient_h_512x512_*.clo`, `gradient_v_512x512_*.clo`, `diagonal_510x510_*.clo` (one per series/instance), and `checkerboard_8bit_512x512_*.clo` — an 8-bit image in eUnity's single-plane layout (no MSB blocks, overflow bits at bit 8)
 
 Each image is a wrapper + pixel pair. The pixel encoder lives at
 `scrapers/myChart/clo-image-parser/generate_clo.ts` if you need to add more synthetic test

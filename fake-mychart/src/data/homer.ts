@@ -3347,6 +3347,15 @@ export const ctImaging = {
       seriesDescription: 'SCOUT',
       cloPrefix: 'diagonal_510x510',
     },
+    {
+      // An 8-bit image (bitsStored 8). A real eUnity serves these with one
+      // byte plane per subband — no MSB blocks — and the overflow bits at
+      // bit 8, a layout the decoder once rejected outright.
+      seriesUID: '1.3.51.0.7.400000004.12121.23232.34343.45454.56565.67676',
+      instanceUIDs: ['1.3.51.0.7.400000004.12121.23232.34343.45454.56565.67676.1'],
+      seriesDescription: 'SCREEN SAVE',
+      cloPrefix: 'checkerboard_8bit_512x512',
+    },
   ],
 };
 

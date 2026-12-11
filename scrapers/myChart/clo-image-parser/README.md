@@ -35,7 +35,8 @@ resolution group, level 3 gives a tile position, level 5 points at a compressed 
 the blocks. The image is a **4-level Haar decomposition**: group −1 is the LL approximation
 at ~1/16 resolution, groups 0–3 are progressively finer detail subbands tiled at 256×256.
 Each subband is two byte planes — LSB in block N, MSB in block 65536+N — combined into
-16-bit values.
+16-bit values. An 8-bit image omits the MSB blocks and moves its overflow bits from bit 16 to
+bit 8 ([`CLO-FORMAT.md`](CLO-FORMAT.md)).
 
 Decode: parse the header → parse the wrapper for DICOM metadata → extract tiles → assemble
 the LL approximation → inverse Haar through each detail level → apply the DICOM display
