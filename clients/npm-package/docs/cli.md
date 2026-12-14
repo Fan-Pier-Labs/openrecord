@@ -98,18 +98,8 @@ For each run the CLI tries these sources in order and uses the first one that wo
    passkey is used automatically when you pass `--host` without `--user`/`--pass`. No password
    and no 2FA prompt are needed.
 3. **`--user` and `--pass`** on the command line.
-4. **Your browser's saved passwords.** With `--host` and no other credentials, the CLI looks for
-   a saved login for that host in Chrome, Arc, Brave, Edge, Vivaldi, Opera and Firefox. `--read-login-from-browser`
-   forces this lookup. Without `--host`, it picks the first MyChart login it finds.
-5. **Interactive.** With nothing else to go on, the CLI asks whether to scan your browsers or
-   prompts for hostname, username and password. Browser scanning can select several accounts at
-   once, and the CLI then runs against each.
-
-Browser lookup is read-only and works on macOS and Windows. On macOS it reads the browser's key
-from the Keychain, which raises the system's own permission prompt. Only logins on a confirmed
-MyChart host are used. That means a host in the bundled MyChart directory, or one whose redirects
-land on an Epic login page. Details are in
-[`clients/shared/read-local-passwords/README.md`](../../shared/read-local-passwords/README.md).
+4. **Interactive.** With nothing else to go on, the CLI prompts for hostname, username and
+   password.
 
 ### Two-factor authentication
 
@@ -315,10 +305,9 @@ capability.
 | Flag | Meaning |
 | --- | --- |
 | `--host <hostname>` | The MyChart portal, e.g. `mychart.example.org` |
-| `--user <username>` | Username. Skips the prompt and the browser lookup |
+| `--user <username>` | Username. Skips the prompt |
 | `--pass <password>` | Password |
 | `--2fa <code>` | Use this 2FA code instead of prompting. Used once; a rejection re-prompts when interactive |
-| `--read-login-from-browser` | Force a browser password-store lookup, with or without `--host` |
 | `--no-cache` | Ignore the cached session and sign in fresh |
 | `--use-passkey` | Sign in with the saved passkey |
 | `--use-saved-totp` | Generate the 2FA code from the saved TOTP secret |

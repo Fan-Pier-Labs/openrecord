@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — the CLI no longer reads browser saved passwords (breaking)
+
+`--read-login-from-browser` is gone, and so is the browser scan behind `--host` with no other
+credentials and the interactive "scan browsers" choice. `--host` alone now signs in with the saved
+passkey and otherwise asks for `--user`/`--pass`. npm's publish-time malware scan blocks a package
+that decrypts browser password stores, so that code now ships only in the Claude Desktop extension,
+which is also the only place `import_browser_passwords` and `connect_imported_account` remain:
+`mychart-cli mcp` no longer offers them. The `node-sqlite3-wasm.wasm` file left the package with it.
+
 ## Unreleased — `MyChartClient` says which chart it connected to
 
 `connect` and `connectWithPasskey` report `activePatient` on a `connected` result — the active

@@ -6,8 +6,7 @@
  *
  * Three groups of tools:
  *   1. Meta tools — list_accounts, get_setup_widget (hosts with the widget only),
- *                   setup_account, import_browser_passwords,
- *                   connect_imported_account, complete_2fa,
+ *                   setup_account, complete_2fa,
  *                   disconnect_account, check_pending_call. These are not
  *                   capabilities: most manage the credentials stored on this
  *                   machine, get_setup_widget returns an MCP Apps UI
@@ -16,8 +15,8 @@
  *                   `search_mycharts` and `get_hospital_info` used to be
  *                   meta tools and are now `public` capabilities in the
  *                   shared registry, so every client has them.
- *   2. Host tools — `McpHost.registerExtraTools` (the extension's Google Calendar sync
- *                   and telemetry opt-out).
+ *   2. Host tools — `McpHost.registerExtraTools` (the extension's Google Calendar sync,
+ *                   telemetry opt-out and browser password import).
  *   3. Capability tools — one per entry in `clients/shared/capabilities/`, which is
  *                   the single source of truth for what OpenRecord can do with
  *                   a MyChart account. Nothing in this file decides what the
@@ -37,7 +36,7 @@
  *
  * Setup is a sequence of explicit tool calls (no MCP elicitation):
  *   list_accounts                                  // see what's already set up
- *   import_browser_passwords()                     // optional: reuse a password the browser already has
+ *   import_browser_passwords()                     // extension only, optional: reuse a password the browser already has
  *   connect_imported_account(import_id)            //   …then connect the one the user picked
  *   search_mycharts(query="uchealth")              // otherwise, find the hostname for a new account
  *   setup_account(hostname, username, password)    // attempt login
@@ -99,8 +98,6 @@ import {
 import { addPending, takePending } from './pending-logins';
 import { demoConflict, demoConflictMessage, saveAccount } from './demo-account';
 import { CHECK_TOOL, DEADLINE_LABEL, checkPendingCall, runGuarded, unsettledCallOnAccount } from './pending-call';
-import { releaseImportedCandidate, scanBrowserPasswords, takeImportedCandidates } from './browser-import';
-import { FULL_DISK_ACCESS_STEPS, FULL_DISK_ACCESS_STEPS_OTHER_HOST } from './full-disk-access';
 import type { McpHost } from './host';
 import { decodeStudy, encodeFullResolutionJpegs, type DecodedStudy } from './imaging/download-study';
 import { inlinePreviews } from './imaging/inline-preview';
@@ -129,7 +126,7 @@ function textResult(text: string): ToolResult {
   return { content: [{ type: 'text', text }] };
 }
 
-function errorResult(message: string): ToolResult {
+export function errorResult(message: string): ToolResult {
   return { content: [{ type: 'text', text: `Error: ${message}` }], isError: true };
 }
 
@@ -626,7 +623,7 @@ function savedResult(study: DecodedStudy, saved: SavedStudy, errors: string[]): 
  * routes get identical 2FA handling, session adoption and the same
  * passkey recommendation — and so a fix to one is a fix to both.
  */
-async function connectWithPassword(hostname: string, username: string, passwords: string[]): Promise<ToolResult> {
+export async function connectWithPassword(hostname: string, username: string, passwords: string[]): Promise<ToolResult> {
   const conflict = demoConflict(hostname);
   if (conflict.length) return jsonResult({ state: 'demo_conflict', accounts: conflict, message: demoConflictMessage(conflict) });
   try {
@@ -858,86 +855,6 @@ export function registerAllTools(rawServer: McpServer, host: McpHost): void {
       ...toolMeta('Set up a MyChart account (step 1)', { readOnlyHint: false, destructiveHint: false, openWorldHint: true }),
     },
     ({ hostname, username, password }) => connectWithPassword(hostname, username, [password]),
-  );
-
-  server.registerTool(
-    'import_browser_passwords',
-    {
-      description:
-        "Scan this machine's browser password stores (Chrome, Arc, Brave, Edge, Firefox) for MyChart logins the user has already saved, so they do not have to type a password. " +
-        'Read-only, and it may raise the OS keychain permission prompt. ' +
-        'Returns only accounts confirmed to be MyChart portals — a known Epic instance, or one whose login page was verified. ' +
-        'Passwords are NEVER returned: each entry carries an opaque `import_id`. Show the list to the user, let them choose, then call connect_imported_account with the chosen id.',
-      inputSchema: {
-        check_unknown_hosts: z
-          .boolean()
-          .optional()
-          .describe('Default true. When false, no network requests are made and only hostnames already in the bundled MyChart directory are returned.'),
-      } satisfies ZodRawShape,
-      ...toolMeta('Find MyChart logins saved in the browser', { readOnlyHint: true, openWorldHint: true }),
-    },
-    async ({ check_unknown_hosts }) => {
-      try {
-        const scan = await scanBrowserPasswords({ probeUnknownHosts: check_unknown_hosts ?? true });
-
-        if (!scan.supported) {
-          return jsonResult({ supported: false, message: 'Reading browser password stores is only supported on macOS and Windows.' });
-        }
-        // Ahead of the empty case: with a browser blocked, "none found" is not known to be true.
-        const blockedNote = scan.blocked_browsers.length
-          ? `macOS blocked reading saved passwords from ${scan.blocked_browsers.join(', ')}, so any MyChart logins there are missing. ` +
-            `To include them, the user must: ${(host.app === 'mcpb' ? FULL_DISK_ACCESS_STEPS : FULL_DISK_ACCESS_STEPS_OTHER_HOST).join(' ')} Relay these steps to the user; you cannot change this setting for them.`
-          : '';
-        if (scan.accounts.length === 0) {
-          return jsonResult({
-            ...scan,
-            message: blockedNote ||
-              "No saved MyChart logins were confirmed in this machine's browsers. Set the account up with setup_account instead. " +
-              'If the user believes they have one saved, their portal may have been unreachable just now — this tool can be run again later.',
-          });
-        }
-
-        return jsonResult({
-          ...scan,
-          message:
-            'Show the user these accounts and ask which to connect. Call connect_imported_account with the chosen import_id. ' +
-            'Ids expire 10 minutes after the scan; run this tool again if that happens.' +
-            (blockedNote ? ` ${blockedNote}` : ''),
-        });
-      } catch (err) {
-        return caughtErrorResult(err);
-      }
-    },
-  );
-
-  server.registerTool(
-    'connect_imported_account',
-    {
-      description:
-        'Log into a MyChart account discovered by import_browser_passwords, using the password already saved in the browser, and save it for future calls. ' +
-        'Only call this for an entry the user explicitly chose. When several browsers saved different passwords for the login, each is tried until one is accepted. ' +
-        'Same outcomes as setup_account: `logged_in`, `need_2fa` (call complete_2fa next), or `invalid_login` (every saved password is stale — ask the user for the current one and use setup_account).',
-      inputSchema: {
-        import_id: z.string().describe('The import_id of the chosen entry from import_browser_passwords.'),
-      } satisfies ZodRawShape,
-      ...toolMeta('Connect an account found in the browser', { readOnlyHint: false, destructiveHint: false, openWorldHint: true }),
-    },
-    async ({ import_id }) => {
-      const candidates = takeImportedCandidates(import_id);
-      const candidate = candidates?.[0];
-      if (!candidates || !candidate) {
-        return errorResult('That import_id is unknown or has expired (10-minute TTL). Call import_browser_passwords again.');
-      }
-      if (!candidate.user) {
-        return errorResult(`The saved credential for ${candidate.hostname} has no username. Ask the user for it and call setup_account.`);
-      }
-
-      const result = await connectWithPassword(candidate.hostname, candidate.user, candidates.map((c) => c.pass!));
-      // Keep the credential only while it is still needed: a 2FA flow has
-      // already copied it into the pending-login record.
-      releaseImportedCandidate(import_id);
-      return result;
-    },
   );
 
   server.registerTool(
