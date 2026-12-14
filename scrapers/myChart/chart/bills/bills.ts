@@ -175,7 +175,7 @@ async function hydrateStubs(
  */
 export async function fetchBillingRaw(mychartRequest: MyChartRequest): Promise<RawResponse> {
   const collector = new RawCollector(mychartRequest);
-  const summary = await collector.send({ path: '/Billing/Summary' });
+  const summary = await collector.activityPage('/Billing/Summary');
 
   for (const account of parseBillingAccountsHtml(summary.text, mychartRequest.hostname)) {
     let token: string | undefined;

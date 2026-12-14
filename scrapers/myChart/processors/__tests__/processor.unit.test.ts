@@ -1,6 +1,8 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
 import { describe, it, expect, mock } from 'bun:test';
+import { fetchBillingRaw } from '../../chart/bills/bills';
+import { fetchInsuranceBenefitsRaw } from '../../chart/insuranceBenefits/insuranceBenefits';
 import { MyChartRequest } from '../../core/myChartRequest';
 import { RawCollector, MyChartResponseError, unwrapRaw, findRequest, findRequests, bodyOf, okBodyOf, answered, displayPath } from '../../core/rawResponse';
 import { renderOutput, passthroughProcessor, isOutputMode, OUTPUT_MODES, type Processor } from '../processor';
@@ -144,6 +146,16 @@ describe('RawCollector failed answers', () => {
   it('throws on a token page that failed, with the status rather than "no token"', async () => {
     const req = mockRequest([{ body: ERROR_PAGE, status: 500, contentType: 'text/html' }]);
     await expect(new RawCollector(req).pageToken('/Clinical/Allergies')).rejects.toThrow(/GET \/Clinical\/Allergies with HTTP 500/);
+  });
+
+  it('refuses a payload page that landed on Home rather than parsing Home as an empty activity', async () => {
+    // `GET /Billing/Summary` → 302 → 200 `/Home` on a live instance: parsed, it was "nothing owed".
+    const home = { body: '<html><body>Welcome</body></html>', contentType: 'text/html', url: 'https://mychart.example.com/MyChart/Home' };
+    for (const fetchRaw of [fetchBillingRaw, fetchInsuranceBenefitsRaw]) {
+      const error = await fetchRaw(mockRequest([home])).then(() => null, (e: unknown) => e as { code?: string; message: string });
+      expect(error?.code).toBe('MYCHART_ACTIVITY_NOT_SERVED');
+      expect(error?.message).toContain('GET /Billing/Summary');
+    }
   });
 
   it('names the activity as not served when its page landed on Home and the API then failed', async () => {
