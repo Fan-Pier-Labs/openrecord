@@ -383,5 +383,6 @@ version, and a random per-install id. Chart data, credentials, usernames and you
 hostname are never sent. On start it also fetches a small version manifest from
 `openrecord.fanpierlabs.com` to tell you about new releases. That request reveals your IP address
 to the CDN, and nothing else. `MYCHART_CLI_TELEMETRY_DISABLED=1` turns off the events; the update
-check always runs. Details are in the
+check always runs. `mychart-cli mcp` is not anonymous: its per-tool-call events carry your email,
+MyChart username and IP address ([mcp.md](mcp.md#telemetry)). Details are in the
 [package README](../README.md#telemetry).

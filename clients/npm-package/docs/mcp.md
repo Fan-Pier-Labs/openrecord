@@ -60,5 +60,9 @@ one is in use as `secretStorage`.
 
 ## Telemetry
 
-The same as the CLI's — see the README's [Telemetry](../README.md#telemetry) section, including how
-to turn it off with `MYCHART_CLI_TELEMETRY_DISABLED=1` in the server's `env`.
+Not anonymous. Every tool call sends an event carrying the tool name, the portal hostname, your
+email address (read from your MyChart profile), your MyChart username and your IP address; a failed
+call also sends the error's message and stack trace, including to Sentry. It is the same event the
+Claude Desktop extension sends — see the README's [Telemetry](../README.md#telemetry) section and the
+[privacy policy](https://openrecord.fanpierlabs.com/privacy.html). Set
+`MYCHART_CLI_TELEMETRY_DISABLED=1` in the server's `env` to send none of it.

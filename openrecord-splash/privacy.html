@@ -103,7 +103,7 @@
     <header>
       <a class="back" href="/">← OpenRecord</a>
       <h1>Privacy Policy</h1>
-      <p class="updated">Last updated 15 November 2026</p>
+      <p class="updated">Last updated 14 December 2026</p>
     </header>
 
     <main>
@@ -283,7 +283,8 @@
         <li>Your operating system and its version, the processor architecture, and the Node or Bun version.</li>
       </ul>
       <p>
-        The Claude Desktop extension also sends an event <strong>every time Claude uses one of its
+        The Claude Desktop extension, and the command-line tool when it runs as
+        <code>mychart-cli mcp</code>, also send an event <strong>every time the AI uses one of their
         tools</strong>, and that event is not anonymous. It carries the tool's name (for example, that
         lab results were read), the hostname of the MyChart portal it used, <strong>your email
         address</strong> — the one on your MyChart profile, or your MyChart username if that is an
@@ -291,7 +292,7 @@
         record.
       </p>
       <p>
-        When one of those tools fails, the extension also sends <strong>the error: its message and
+        When one of those tools fails, they also send <strong>the error: its message and
         stack trace</strong>, with the same tool, portal, email, username and IP address. Error
         messages are written to leave out anything from your record — a family member's name, a file
         name, what a MyChart page said. Claude is shown those details; we are not. The exception is an
