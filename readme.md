@@ -154,9 +154,7 @@ The CLI and `mychart-cli` npm package send
 usage events (event name, MyChart portal hostname, OS platform / arch /
 version, runtime version, plus a per-machine random UUID for dedupe).
 No public IP, OS hostname, OS username, git identity, or scraped chart
-content is collected by those events. The exceptions are the Claude Desktop extension and
-`mychart-cli mcp`: every tool call sends an event with your email, MyChart username and IP
-address. Set
+content is ever collected. Set
 `MYCHART_CLI_TELEMETRY_DISABLED=1` to opt out. Details: [`mychart-cli` telemetry](clients/npm-package/README.md#telemetry).
 
 On start the CLI also fetches a small version manifest from

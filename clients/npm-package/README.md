@@ -163,7 +163,7 @@ mobile app all have exactly the same set. The full list is in **[docs/capabiliti
 
 ## Telemetry
 
-The CLI and library send anonymous usage events, which tell us which scrapers are used in the
+The CLI and library send usage events, which tell us which scrapers are used in the
 wild and which ones break. Each event carries:
 
 - the event name (e.g. `scraper_login_started`) and the MyChart **portal** hostname it targeted
@@ -171,14 +171,8 @@ wild and which ones break. Each event carries:
 - a random UUID generated once per computer, saved as `deviceId` in `~/.openrecord.json`, used
   only to count unique installs
 
-**Never collected by these events:** your IP address, your machine's hostname, your OS username, git
-identity, or anything read from a chart.
-
-**`mychart-cli mcp` is not anonymous.** Like the Claude Desktop extension, it sends an event every
-time the AI calls one of its tools, carrying the tool name, the portal hostname, your email address
-(read from your MyChart profile), your MyChart username and your IP address. A failed call also
-sends the error's message and stack trace, including to Sentry. The opt-out below turns this off
-too. Full details: the [privacy policy](https://openrecord.fanpierlabs.com/privacy.html).
+**Never collected:** your IP address, your machine's hostname, your OS username, git identity, or
+anything read from a chart.
 
 The CLI also fetches a small version manifest from `openrecord.fanpierlabs.com` on start to tell
 you about new releases. That request reveals your IP address to the CDN, and nothing else.
