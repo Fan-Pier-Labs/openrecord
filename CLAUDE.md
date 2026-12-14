@@ -15,9 +15,9 @@ short and put detail in `docs/` or the relevant `README.md`. See [Keeping this f
 | --- | --- |
 | `scrapers/` | Shared scraper core. **Every folder holds the `README.md` documenting that scraper**; the map is [`scrapers/README.md`](scrapers/README.md) |
 | `shared/` | Used by scrapers and clients: logger, `DetailedError`, telemetry, host limiter, codecs |
-| `clients/shared/` | Client-only: capability registry, MCP server (`mcp-server/`), browser password reader (`read-local-passwords/`) |
+| `clients/shared/` | Client-only: capability registry, MCP server (`mcp-server/`) |
 | `clients/npm-package/` | The `mychart-cli` CLI and importable library |
-| `clients/claude-desktop-extension/` | `.mcpb` for Claude Desktop: shared MCP server + setup widget + calendar sync |
+| `clients/claude-desktop-extension/` | `.mcpb` for Claude Desktop: shared MCP server + setup widget + calendar sync + browser password import |
 | `clients/expo-app/` | Expo/React Native iOS app (scrapers run on-device, plus an agent loop) |
 | `fake-mychart/` | Next.js stand-in for real MyChart — dev + all integration tests |
 | `openrecord-splash/` | Static splash site + the browser demo |
