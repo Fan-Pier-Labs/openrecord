@@ -160,16 +160,6 @@ export interface MyChartClientOptions {
    * session surfaces as a `SessionExpiredError`.
    */
   autoRenew?: boolean;
-  /**
-   * `false` refuses MyChart's Terms & Conditions wall rather than accepting it
-   * on the person's behalf: the connect ends as `terms_not_accepted` and no
-   * client is returned. Silent re-logins inherit the same choice.
-   *
-   * Pass `false` whenever nobody is present — a scheduled sync, a background
-   * refresh — so new terms stop the run instead of being agreed to unseen.
-   * Defaults to accepting.
-   */
-  acceptTerms?: boolean | undefined;
 }
 
 export interface ConnectArgs extends MyChartClientOptions {
@@ -199,11 +189,6 @@ export type ConnectResult =
     }
   | PendingTwoFa
   | { state: 'invalid_login'; error?: string | undefined; code?: MyChartErrorCode | undefined }
-  /**
-   * `acceptTerms: false` only: MyChart is holding the account behind Terms &
-   * Conditions nobody has accepted. A person has to sign in and read them.
-   */
-  | { state: 'terms_not_accepted'; error?: string | undefined; code?: MyChartErrorCode | undefined }
   /** `error` is prose for a person; `code` is the stable cause (`docs/error-codes.md`). */
   | { state: 'error'; error?: string | undefined; code?: MyChartErrorCode | undefined };
 
@@ -287,7 +272,6 @@ export class MyChartClient {
       pass: args.pass,
       skipSendCode: args.skipSendCode,
       trustedDeviceId: args.trustedDeviceId,
-      acceptTerms: args.acceptTerms,
     });
     return MyChartClient.wrapLoginResult(result, args, () => ({
       hostname: args.hostname,
@@ -296,7 +280,6 @@ export class MyChartClient {
       totpSecret: args.totpSecret,
       trustedDeviceId: result.mychartRequest.trustedDeviceId,
       protocol: args.protocol,
-      acceptTerms: args.acceptTerms,
     }));
   }
 
@@ -308,7 +291,6 @@ export class MyChartClient {
       hostname: args.hostname,
       protocol: args.protocol,
       credential: args.credential,
-      acceptTerms: args.acceptTerms,
     });
     // A silent re-login mutates the credential's WebAuthn signature counter in
     // place; the caller already owns the object and its persistence.
@@ -316,7 +298,6 @@ export class MyChartClient {
       hostname: args.hostname,
       passkey: args.credential,
       protocol: args.protocol,
-      acceptTerms: args.acceptTerms,
     }));
   }
 
@@ -365,7 +346,6 @@ export class MyChartClient {
             mychartRequest: pendingClient.request,
             code,
             isTOTP: completeOpts?.isTOTP,
-            acceptTerms: opts.acceptTerms,
           });
           if (r.state !== 'logged_in') {
             const why = r.state === 'invalid_2fa' ? 'MYCHART_INVALID_2FA_CODE' : (r.code ?? 'MYCHART_UNEXPECTED_PAGE');
