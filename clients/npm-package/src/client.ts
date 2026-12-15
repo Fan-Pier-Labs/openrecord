@@ -49,6 +49,7 @@ import type { HospitalNetworkProfile } from '../../../scrapers/myChart/prelogin/
 import {
   checkProxyContext,
   isOnAccountHolder,
+  ensureAccountOwnerIsSelected,
   discoverProxyTargets,
   switchProxyTarget,
   verifyActiveProxyTarget,
@@ -519,6 +520,8 @@ export class MyChartClient {
   checkProxyContext(patient?: string) { return checkProxyContext(this.req(), patient); }
   /** Whether the session is on the account holder's own chart; null when the portal can't tell. */
   isOnAccountHolder() { return isOnAccountHolder(this.req()); }
+  /** Make the account holder's own record the active one, or throw MYCHART_ACCOUNT_OWNER_NOT_SELECTED. */
+  ensureAccountOwnerIsSelected() { return ensureAccountOwnerIsSelected(this.req()); }
 
   // ── Patient records (proxy access) ──────────────────────────────────────
   // The client-facing pair the other three clients expose as tools. The three
