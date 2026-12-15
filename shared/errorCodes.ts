@@ -48,11 +48,6 @@ export const MYCHART_ERROR_CODES = [
   'MYCHART_MOUNT_NOT_FOUND',
 
   // --- Signing in ----------------------------------------------------------
-  /**
-   * MyChart is holding the account behind new Terms & Conditions and this login
-   * was told not to accept them (`acceptTerms: false`). A person has to read them.
-   */
-  'MYCHART_TERMS_NOT_ACCEPTED',
   /** Terms & Conditions blocked the sign-in and the attempt to accept them failed. */
   'MYCHART_TERMS_ACCEPT_FAILED',
   /** The instance does not offer passkey sign-in. Permanent for this host. */
@@ -134,6 +129,18 @@ export const MYCHART_ERROR_CODES = [
 ] as const;
 
 export type MyChartErrorCode = (typeof MYCHART_ERROR_CODES)[number];
+
+type CodeName<C> = C extends `MYCHART_${infer Name}` ? Name : never;
+
+/**
+ * Each code by its name without the prefix: `MyChartErrors.UNSUPPORTED_HOST`
+ * is `'MYCHART_UNSUPPORTED_HOST'`. For a consumer that branches on a code, so
+ * TypeScript checks the name rather than leaving a string literal to be
+ * misspelled.
+ */
+export const MyChartErrors = Object.freeze(
+  Object.fromEntries(MYCHART_ERROR_CODES.map((code) => [code.slice('MYCHART_'.length), code])),
+) as { readonly [C in MyChartErrorCode as CodeName<C>]: C };
 
 const CODES: ReadonlySet<string> = new Set(MYCHART_ERROR_CODES);
 

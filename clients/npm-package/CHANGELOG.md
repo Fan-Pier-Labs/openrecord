@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased — `acceptTerms` is gone (breaking)
+
+Every login accepts MyChart's Terms & Conditions again, with no opt-out. The `acceptTerms` option
+on `MyChartClient.connect*`, the login functions, `machineLogin` and `humanLogin` is removed, along
+with the `terms_not_accepted` state, the `termsPresented` flag and the `MYCHART_TERMS_NOT_ACCEPTED`
+code.
+
+## Unreleased — `MyChartErrors`: each error code by name
+
+`MyChartErrors.UNSUPPORTED_HOST` is `'MYCHART_UNSUPPORTED_HOST'`, and so on for every code in
+`MYCHART_ERROR_CODES`. A consumer that branches on a code compares against it instead of a string
+literal, so TypeScript catches a misspelled name. Frozen; built from the same list.
+
+## Unreleased — `downloadDocument` failures carry their codes
+
+`downloadDocument` rethrew a document lookup's failure without its code, so a caller could only
+tell a view-only document from a missing one by its message. Each now carries the code of the
+failure it caught: `MYCHART_NO_SUCH_DOCUMENT`, `MYCHART_DOCUMENT_NOT_RELEASED` or
+`MYCHART_DOWNLOAD_FAILED`, as `docs/error-codes.md` lists them. Messages are unchanged.
+
 ## Unreleased — `isOnAccountHolder(request)` says whose chart a session is on
 
 `true` on the account holder's own record (and on an account that reaches no other), `false` on a
