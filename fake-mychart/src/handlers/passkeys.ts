@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import * as homer from '@/data/homer';
 import { state } from '@/lib/state';
 import { publicKeyFromAttestation } from '@/lib/webauthn';
+import { getCreatePasskeyAnswer } from '@/lib/passkeyRegistration';
 import { json } from './respond';
 import { currentUser } from './records';
 import type { ExactRoutes } from './types';
@@ -71,7 +72,11 @@ export const passkeysPost: ExactRoutes = {
         lastUsedInstant: null,
         signCount: 0,
       };
-      u.passkeys.push(newPasskey);
+      // A test can make the answer say nothing, and the passkey not be kept
+      // (`src/lib/passkeyRegistration.ts`).
+      const answer = getCreatePasskeyAnswer();
+      if (answer !== 'silent-not-kept') u.passkeys.push(newPasskey);
+      if (answer !== 'confirms') return json({});
       return json({ success: true, data: publicPasskey(newPasskey) });
     } catch {
       return json({ success: false, errors: ['Invalid request'] }, 400);

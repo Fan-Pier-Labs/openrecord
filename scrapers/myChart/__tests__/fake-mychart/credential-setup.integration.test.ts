@@ -26,7 +26,8 @@ import { setupPasskey, listPasskeys, deletePasskey, renamePasskey } from '../../
 import { determineFirstPathPart, myChartPasskeyLogin } from '../../auth/login'
 import { createAssertion, type PasskeyCredential } from '../../auth/softwareAuthenticator'
 import { generateTotpCode } from '../../auth/totp'
-import { resetFakeMyChart } from './mountMode'
+import { resetFakeMyChart, setCreatePasskeyAnswer } from './mountMode'
+import { myChartErrorCode } from '../../../../shared/errorCodes'
 
 const HOST = process.env.FAKE_MYCHART_HOST ?? 'localhost:4000'
 const USER = 'homer'
@@ -273,6 +274,26 @@ describe('setupPasskey against fake-mychart', () => {
     })
 
     expect(result.state).toBe('logged_in')
+  }, 30_000)
+
+  it('reads the list back when CreatePasskey answers with no sign it worked, and returns a passkey MyChart kept', async () => {
+    await setCreatePasskeyAnswer(HOST, 'silent')
+    const credential = await setupPasskey(await login())
+
+    // Kept, and it signs in: the read-back found it rather than discarding it.
+    const listed = await listPasskeys(await login()) as Array<{ rawId: string }>
+    expect(listed.map(p => p.rawId)).toContain(credential.credentialId)
+    const result = await myChartPasskeyLogin({ hostname: HOST, credential, protocol: 'http' })
+    expect(result.state).toBe('logged_in')
+  }, 30_000)
+
+  it('throws MYCHART_WRITE_NOT_CONFIRMED when CreatePasskey answers with no sign it worked and MyChart kept nothing', async () => {
+    await setCreatePasskeyAnswer(HOST, 'silent-not-kept')
+    const req = await login()
+
+    const err = await setupPasskey(req).then(() => null, (e: unknown) => e)
+    expect(myChartErrorCode(err)).toBe('MYCHART_WRITE_NOT_CONFIRMED')
+    expect(await listPasskeys(req)).toEqual([])
   }, 30_000)
 
   it('registers a second passkey alongside the first', async () => {
