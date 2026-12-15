@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — `acceptTerms` is gone (breaking)
+
+Every login accepts MyChart's Terms & Conditions again, with no opt-out. The `acceptTerms` option
+on `MyChartClient.connect*`, the login functions, `machineLogin` and `humanLogin` is removed, along
+with the `terms_not_accepted` state, the `termsPresented` flag and the `MYCHART_TERMS_NOT_ACCEPTED`
+code.
+
 ## Unreleased — `isOnAccountHolder(request)` says whose chart a session is on
 
 `true` on the account holder's own record (and on an account that reaches no other), `false` on a

@@ -184,10 +184,7 @@ no MRN or PCP (see [`../chart/profile/`](../chart/profile/)).
   [`termsAndConditions.ts`](termsAndConditions.ts) detects the page during login
   (`landedOnTermsAndConditions`, matched on the URL, or on the body outside `/home` — a Home
   page's own asset URLs contain `termsconditions`) and posts the form back with every hidden
-  field intact. Accepting is a POST, not a read, so `acceptTerms: false` on any of the three
-  login entry points refuses instead: `resolveTermsAndConditions` returns without making a
-  request and the login ends `terms_not_accepted`. Either way the result carries
-  `termsPresented: true`. See [docs/login-modes.md](../../../docs/login-modes.md#terms-and-conditions-acceptterms).
+  field intact.
 
 ## Two-factor delivery detection
 
