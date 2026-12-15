@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — `setKeepAlive(false)` turns the keepalive off for the process
+
+The shared keepalive enrolls every session after its first successful request, including a session
+returned by `machineLogin` or `humanLogin`, and pings it every 30 seconds until the hospital ends
+it. A server that signs in, reads and leaves had no way to opt out short of building every session
+through `MyChartClient` with `keepalive: false`. `setKeepAlive(false)` stops the interval, drops
+the sessions the keepalive enrolled on its own, and enrolls nothing after. Sessions a client stored
+itself stay stored. It is off only when you call it; the default is unchanged.
+
 ## Unreleased — the CLI no longer reads browser saved passwords (breaking)
 
 `--read-login-from-browser` is gone, and so is the browser scan behind `--host` with no other

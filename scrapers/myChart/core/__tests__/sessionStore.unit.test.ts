@@ -1,7 +1,7 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
 import { describe, it, expect, afterEach } from 'bun:test'
-import { sessionStore } from '../sessionStore'
+import { sessionStore, setKeepAlive } from '../sessionStore'
 import type { MyChartRequest } from '../myChartRequest'
 
 function makeMockRequest(overrides: { status?: number; location?: string; body?: string } = {}) {
@@ -155,5 +155,37 @@ describe('sessionStore keepalive', () => {
 
   it('stopKeepalive is safe when not started', () => {
     sessionStore.stopKeepalive() // should not throw
+  })
+})
+
+describe('setKeepAlive', () => {
+  afterEach(() => setKeepAlive(true))
+
+  it('off: registerForKeepalive enrolls nothing and starts no interval', () => {
+    setKeepAlive(false)
+    expect(sessionStore.keepAliveEnabled).toBe(false)
+    sessionStore.registerForKeepalive(makeMockRequest())
+    expect(sessionStore.size).toBe(0)
+    sessionStore.startKeepalive()
+    expect((sessionStore as unknown as { intervalHandle: unknown }).intervalHandle).toBeNull()
+  })
+
+  it('turning it off stops the interval and drops only the sessions the keepalive enrolled', () => {
+    const stored = makeMockRequest()
+    sessionStore.set('client-token', stored)
+    sessionStore.registerForKeepalive(makeMockRequest())
+    expect(sessionStore.size).toBe(2)
+
+    setKeepAlive(false)
+    expect((sessionStore as unknown as { intervalHandle: unknown }).intervalHandle).toBeNull()
+    expect(sessionStore.size).toBe(1)
+    expect(sessionStore.get('client-token')).toBe(stored)
+  })
+
+  it('on again: enrollment works as before', () => {
+    setKeepAlive(false)
+    setKeepAlive(true)
+    sessionStore.registerForKeepalive(makeMockRequest())
+    expect(sessionStore.size).toBe(1)
   })
 })
