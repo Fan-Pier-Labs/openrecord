@@ -1,5 +1,68 @@
 # Changelog
 
+## Unreleased — `ensureAccountOwnerIsSelected(request)`
+
+Makes the account holder's own record the active one, for a caller that must only ever read their
+chart. It returns when that record is active (or the account reaches no other), switches back to
+it when a family member's is, and throws the new `MYCHART_ACCOUNT_OWNER_NOT_SELECTED` when the
+switch didn't land or the portal can't tell. An error that already has a code
+(`MYCHART_PROXY_DISCOVERY_FAILED`, `MYCHART_SESSION_EXPIRED`) passes through. Also
+`client.ensureAccountOwnerIsSelected()`.
+
+## Unreleased — `acceptTerms` is gone (breaking)
+
+Every login accepts MyChart's Terms & Conditions again, with no opt-out. The `acceptTerms` option
+on `MyChartClient.connect*`, the login functions, `machineLogin` and `humanLogin` is removed, along
+with the `terms_not_accepted` state, the `termsPresented` flag and the `MYCHART_TERMS_NOT_ACCEPTED`
+code.
+
+## Unreleased — `setupPasskey` confirms an unclear registration
+
+When `CreatePasskey` answered 200 with no sign it worked, `setupPasskey` logged "may have failed"
+and returned the credential anyway. It now reads the passkey list back and throws a
+`CredentialSetupError` with `MYCHART_WRITE_NOT_CONFIRMED` when the list doesn't show the new
+passkey. A list that can't be read still returns the credential, as before.
+
+## Unreleased — `MyChartErrors`: each error code by name
+
+`MyChartErrors.UNSUPPORTED_HOST` is `'MYCHART_UNSUPPORTED_HOST'`, and so on for every code in
+`MYCHART_ERROR_CODES`. A consumer that branches on a code compares against it instead of a string
+literal, so TypeScript catches a misspelled name. Frozen; built from the same list.
+
+## Unreleased — `downloadDocument` failures carry their codes
+
+`downloadDocument` rethrew a document lookup's failure without its code, so a caller could only
+tell a view-only document from a missing one by its message. Each now carries the code of the
+failure it caught: `MYCHART_NO_SUCH_DOCUMENT`, `MYCHART_DOCUMENT_NOT_RELEASED` or
+`MYCHART_DOWNLOAD_FAILED`, as `docs/error-codes.md` lists them. Messages are unchanged.
+
+## Unreleased — `isOnAccountHolder(request)` says whose chart a session is on
+
+`true` on the account holder's own record (and on an account that reaches no other), `false` on a
+family member's, `null` when the portal can't tell. It settles what a login's
+`activePatient.isAccountHolder` leaves null, which on most instances is every login, without a
+caller combining `checkProxyContext`'s `targets`, `active` and `determinedBy` itself. Also on the
+client as `client.isOnAccountHolder()`. Read-only; throws `ProxyDiscoveryFailedError` when no
+surface answered.
+
+## Unreleased — `setKeepAlive(false)` turns the keepalive off for the process
+
+The shared keepalive enrolls every session after its first successful request, including a session
+returned by `machineLogin` or `humanLogin`, and pings it every 30 seconds until the hospital ends
+it. A server that signs in, reads and leaves had no way to opt out short of building every session
+through `MyChartClient` with `keepalive: false`. `setKeepAlive(false)` stops the interval, drops
+the sessions the keepalive enrolled on its own, and enrolls nothing after. Sessions a client stored
+itself stay stored. It is off only when you call it; the default is unchanged.
+
+## Unreleased — the CLI no longer reads browser saved passwords (breaking)
+
+`--read-login-from-browser` is gone, and so is the browser scan behind `--host` with no other
+credentials and the interactive "scan browsers" choice. `--host` alone now signs in with the saved
+passkey and otherwise asks for `--user`/`--pass`. npm's publish-time malware scan blocks a package
+that decrypts browser password stores, so that code now ships only in the Claude Desktop extension,
+which is also the only place `import_browser_passwords` and `connect_imported_account` remain:
+`mychart-cli mcp` no longer offers them. The `node-sqlite3-wasm.wasm` file left the package with it.
+
 ## Unreleased — `MyChartClient` says which chart it connected to
 
 `connect` and `connectWithPasskey` report `activePatient` on a `connected` result — the active

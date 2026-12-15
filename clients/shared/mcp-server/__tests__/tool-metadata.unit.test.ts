@@ -20,6 +20,7 @@ import { TEST_HOST } from './host';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerAllTools } from '../tools';
 import { CAPABILITIES } from '../../capabilities';
+import { registerBrowserImportTools } from '../../../claude-desktop-extension/src/browser-import-tools';
 
 type Config = {
   title?: string;
@@ -34,7 +35,7 @@ function captureTools(): Map<string, Config> {
       tools.set(name, config);
     },
   } as unknown as McpServer;
-  registerAllTools(server, TEST_HOST);
+  registerAllTools(server, { ...TEST_HOST, registerExtraTools: registerBrowserImportTools });
   return tools;
 }
 

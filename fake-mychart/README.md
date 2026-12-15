@@ -220,7 +220,8 @@ curl -X POST http://localhost:4000/mode -H 'Content-Type: application/json' -d '
 curl -X POST http://localhost:4000/mode -H 'Content-Type: application/json' -d '{"epicVersion":"August 2025"}'
 curl -X POST http://localhost:4000/mode -H 'Content-Type: application/json' -d '{"failingEndpoints":["api/allergies/LoadAllergies"]}'
 curl -X POST http://localhost:4000/mode -H 'Content-Type: application/json' -d '{"responseDelaySeconds":110}'
-curl http://localhost:4000/mode   # {"mode":"prefixed","discovery":"redirect","movedHost":null,"proxyDiscovery":"json","requireTerms":false,"epicVersion":"November 2025","failingEndpoints":[],"responseDelaySeconds":0}
+curl -X POST http://localhost:4000/mode -H 'Content-Type: application/json' -d '{"createPasskeyAnswer":"silent-not-kept"}'
+curl http://localhost:4000/mode   # {"mode":"prefixed","discovery":"redirect","movedHost":null,"proxyDiscovery":"json","requireTerms":false,"epicVersion":"November 2025","failingEndpoints":[],"responseDelaySeconds":0,"createPasskeyAnswer":"confirms"}
 ```
 
 - `mode` — **where MyChart is mounted.** `prefixed` (default, under `/MyChart`) or `root` (served from the domain root, the Cleveland Clinic shape). Requires re-login: the session discovered its path prefix at login time.
@@ -238,6 +239,7 @@ curl http://localhost:4000/mode   # {"mode":"prefixed","discovery":"redirect","m
 - `failingEndpoints` — **which endpoints are down.** An array of paths below the mount (`api/allergies/LoadAllergies`; case and query string ignored, whole path only). Each one answers with the active release's server-error surface instead of its data — the FiveHundred → `/Home/Error?code=14` redirect dance ending in a **200** HTML page on November 2025, a bare 500 on August 2025 — exactly what an unhandled exception in that action produces on a real instance. Applied after the antiforgery and session gates, where a real action runs. `[]` restores everything. This is how `scrapers/myChart/__tests__/fake-mychart/serverErrors.integration.test.ts` proves a capability reports an outage instead of an empty chart in every output mode. No re-login needed.
 
 - `responseDelaySeconds` — **how slow the instance is.** Every post-login request is held that many seconds before it is answered; login itself stays quick. For exercising a client's handling of a tool call that outruns its host's limit — the Claude Desktop extension's `check_pending_call` — by hand in Claude Desktop. Keep it under 120, the scrapers' per-request deadline, or every request fails instead; a chart read makes at least two gated requests, so `110` pushes any data tool past the extension's 2.5-minute deadline. `0` restores it. No re-login needed.
+- `createPasskeyAnswer` — **how `CreatePasskey` answers a registration.** `confirms` (default: the new passkey, which is stored), `silent` (a bare `{}`, the passkey stored) or `silent-not-kept` (a bare `{}`, nothing stored). No instance has been seen answering `{}`; the two silent shapes reach the client's read-back of `LoadPasskeyInfo`, which returns a passkey MyChart kept and throws `MYCHART_WRITE_NOT_CONFIRMED` for one it didn't. See `src/lib/passkeyRegistration.ts`.
 
 `mode` and `discovery` are orthogonal — every combination works, and whichever
 mount is active serves MyChart from exactly one prefix while the other 404s. A
@@ -751,7 +753,7 @@ The two imaging studies deliberately advertise their viewer differently, matchin
 Pre-generated CLO files for each Homer study live in `src/data/clo-images/`:
 
 - **X-ray skull** — `skull_ap_*.clo`, `skull_lateral_*.clo`
-- **CT head** — `checkerboard_512x512_*.clo`, `circle_512x512_*.clo`, `gradient_h_512x512_*.clo`, `gradient_v_512x512_*.clo`, `diagonal_510x510_*.clo` (one per series/instance)
+- **CT head** — `checkerboard_512x512_*.clo`, `circle_512x512_*.clo`, `gradient_h_512x512_*.clo`, `gradient_v_512x512_*.clo`, `diagonal_510x510_*.clo` (one per series/instance), and `checkerboard_8bit_512x512_*.clo` — an 8-bit image in eUnity's single-plane layout (no MSB blocks, overflow bits at bit 8)
 
 Each image is a wrapper + pixel pair. The pixel encoder lives at
 `scrapers/myChart/clo-image-parser/generate_clo.ts` if you need to add more synthetic test

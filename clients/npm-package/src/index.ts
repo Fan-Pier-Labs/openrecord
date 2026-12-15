@@ -49,10 +49,12 @@ export {
 export { DetailedError, CodedError, detailedMessage } from '../../../shared/detailedError';
 export {
   MYCHART_ERROR_CODES,
+  MyChartErrors,
   myChartErrorCode,
   type MyChartErrorCode,
 } from '../../../shared/errorCodes';
 export { setLogSink, resetLogSink, silenceLogger, type LogSink } from '../../../shared/logger';
+export { setKeepAlive } from '../../../scrapers/myChart/core/sessionStore';
 export { MissingVerificationTokenError } from '../../../scrapers/myChart/core/util';
 export {
   machineLogin,
@@ -102,6 +104,8 @@ export {
   switchProxyTarget,
   verifyActiveProxyTarget,
   checkProxyContext,
+  isOnAccountHolder,
+  ensureAccountOwnerIsSelected,
   compareProfileNames,
   type ProxyTarget,
   type ProxyContextCheck,
