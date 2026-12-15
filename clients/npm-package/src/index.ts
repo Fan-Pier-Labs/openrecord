@@ -103,6 +103,7 @@ export {
   switchProxyTarget,
   verifyActiveProxyTarget,
   checkProxyContext,
+  isOnAccountHolder,
   compareProfileNames,
   type ProxyTarget,
   type ProxyContextCheck,

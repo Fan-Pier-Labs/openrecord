@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — `isOnAccountHolder(request)` says whose chart a session is on
+
+`true` on the account holder's own record (and on an account that reaches no other), `false` on a
+family member's, `null` when the portal can't tell. It settles what a login's
+`activePatient.isAccountHolder` leaves null, which on most instances is every login, without a
+caller combining `checkProxyContext`'s `targets`, `active` and `determinedBy` itself. Also on the
+client as `client.isOnAccountHolder()`. Read-only; throws `ProxyDiscoveryFailedError` when no
+surface answered.
+
 ## Unreleased — `setKeepAlive(false)` turns the keepalive off for the process
 
 The shared keepalive enrolls every session after its first successful request, including a session
