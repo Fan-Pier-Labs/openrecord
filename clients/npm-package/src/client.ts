@@ -48,6 +48,7 @@ import { fetchHospitalNetworkProfile, type NetworkProfileOptions } from '../../.
 import type { HospitalNetworkProfile } from '../../../scrapers/myChart/prelogin/types';
 import {
   checkProxyContext,
+  isOnAccountHolder,
   discoverProxyTargets,
   switchProxyTarget,
   verifyActiveProxyTarget,
@@ -536,6 +537,8 @@ export class MyChartClient {
    * `determinedBy`; `determinedBy: 'unknown'` means `active` is not evidence.
    */
   checkProxyContext(patient?: string) { return checkProxyContext(this.req(), patient); }
+  /** Whether the session is on the account holder's own chart; null when the portal can't tell. */
+  isOnAccountHolder() { return isOnAccountHolder(this.req()); }
 
   // ── Patient records (proxy access) ──────────────────────────────────────
   // The client-facing pair the other three clients expose as tools. The three

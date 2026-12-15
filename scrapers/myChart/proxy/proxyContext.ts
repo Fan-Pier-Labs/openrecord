@@ -636,6 +636,25 @@ export async function checkProxyContext(
 }
 
 /**
+ * Whether the session is on the account holder's own chart: true, also for an
+ * account that reaches no other record; false when it is on another record;
+ * null when the portal can't tell which record is active. Read-only.
+ *
+ * A login's `activePatient.isAccountHolder` costs nothing but is often null
+ * (most instances' `/Home` carries no selection flag); this spends the requests
+ * to settle it. A caller that must never read someone else's chart treats null
+ * like false. Throws ProxyDiscoveryFailedError when no surface answered.
+ */
+export async function isOnAccountHolder(
+  mychartRequest: MyChartRequest,
+  options?: AuthenticatedRequestOptions,
+): Promise<boolean | null> {
+  const check = await checkProxyContext(mychartRequest, undefined, options);
+  if (check.targets.length === 0) return true;
+  return check.determinedBy === 'unknown' ? null : check.active;
+}
+
+/**
  * Run `fn` with the portal pointed at `target`.
  *
  * MyChart has no per-request patient parameter — the active record is
