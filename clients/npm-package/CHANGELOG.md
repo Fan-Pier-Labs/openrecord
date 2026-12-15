@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — `ensureAccountOwnerIsSelected(request)`
+
+Makes the account holder's own record the active one, for a caller that must only ever read their
+chart. It returns when that record is active (or the account reaches no other), switches back to
+it when a family member's is, and throws the new `MYCHART_ACCOUNT_OWNER_NOT_SELECTED` when the
+switch didn't land or the portal can't tell. An error that already has a code
+(`MYCHART_PROXY_DISCOVERY_FAILED`, `MYCHART_SESSION_EXPIRED`) passes through. Also
+`client.ensureAccountOwnerIsSelected()`.
+
 ## Unreleased — `acceptTerms` is gone (breaking)
 
 Every login accepts MyChart's Terms & Conditions again, with no opt-out. The `acceptTerms` option
@@ -13,15 +22,6 @@ When `CreatePasskey` answered 200 with no sign it worked, `setupPasskey` logged 
 and returned the credential anyway. It now reads the passkey list back and throws a
 `CredentialSetupError` with `MYCHART_WRITE_NOT_CONFIRMED` when the list doesn't show the new
 passkey. A list that can't be read still returns the credential, as before.
-
-## Unreleased — `ensureAccountOwnerIsSelected(request)`
-
-Makes the account holder's own record the active one, for a caller that must only ever read their
-chart. It returns when that record is active (or the account reaches no other), switches back to
-it when a family member's is, and throws the new `MYCHART_ACCOUNT_OWNER_NOT_SELECTED` when the
-switch didn't land or the portal can't tell. An error that already has a code
-(`MYCHART_PROXY_DISCOVERY_FAILED`, `MYCHART_SESSION_EXPIRED`) passes through. Also
-`client.ensureAccountOwnerIsSelected()`.
 
 ## Unreleased — `MyChartErrors`: each error code by name
 
