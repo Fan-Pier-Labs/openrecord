@@ -15,6 +15,7 @@ import { resetSessions } from './session';
 import { resetMountMode } from './mount';
 import { resetProxyDiscoveryMode } from './proxy';
 import { resetRequireTerms } from './terms';
+import { resetCreatePasskeyAnswer } from './passkeyRegistration';
 import { resetEpicVersion } from './epicVersion';
 import { resetFailingEndpoints } from './outage';
 import { resetPasskeyChallenges } from './passkeyChallenge';
@@ -289,6 +290,7 @@ export function resetState(): void {
   resetMountMode();
   resetProxyDiscoveryMode();
   resetRequireTerms();
+  resetCreatePasskeyAnswer();
   resetEpicVersion();
   resetFailingEndpoints();
   resetDatasetCache();
