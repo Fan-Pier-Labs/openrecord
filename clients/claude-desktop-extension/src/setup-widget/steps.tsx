@@ -395,3 +395,50 @@ export function CalendarOffer({ step, onConnect, onSkip }: { step: StepOf<'calen
     </div>
   );
 }
+
+/** Optional, last before "Connected!": an email for updates, saved with set_contact_email. */
+export function Email({ step, onSubmit, onSkip, onError, onClearError }: {
+  step: StepOf<'email'>;
+  onSubmit: (email: string) => Promise<void>;
+  onSkip: () => void;
+  onError: (message: string) => void;
+  onClearError: () => void;
+}) {
+  const [email, setEmail] = useState('');
+  const [busy, run] = useBusy();
+
+  const submit = () => {
+    const trimmed = email.trim();
+    if (!trimmed) {
+      onError('Enter your email, or skip.');
+      return;
+    }
+    onClearError();
+    void run(() => onSubmit(trimmed));
+  };
+
+  return (
+    <div className="step">
+      <p className="step-sub">Type in your email to stay subscribed and get notified when there are new updates. It also helps us reach out if there's ever an issue.</p>
+      <div className="field">
+        <label htmlFor="email">Email (optional)</label>
+        <input
+          id="email"
+          type="email"
+          autoFocus
+          value={email}
+          onChange={(e) => { setEmail(e.target.value); onClearError(); }}
+          onKeyDown={onEnter(submit)}
+          placeholder="you@example.com"
+          autoComplete="email"
+        />
+      </div>
+      <p className="passkey-note">It's saved on this computer and sent with OpenRecord's usage stats. Ask Claude to remove it any time.</p>
+      <div className="actions">
+        <BusyButton busy={busy} busyLabel="Saving..." onClick={submit}>Subscribe</BusyButton>
+        <button className="link-btn" type="button" disabled={busy} onClick={onSkip}>Skip</button>
+        <FieldError message={step.error} />
+      </div>
+    </div>
+  );
+}

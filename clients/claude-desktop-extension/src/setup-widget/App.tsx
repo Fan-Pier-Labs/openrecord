@@ -4,7 +4,7 @@ import { useEffect, useReducer, useState } from 'react';
 import { DECLINED_MESSAGE, DEMO_LOGIN, demoAccount, demoDoneMessage, initialState, reducer, setupDoneMessage, stepTitle, type FoundLogin } from './flow';
 import type { Host } from './host';
 import { Picker } from './Picker';
-import { Accounts, CalendarOffer, CheckingAppointments, Choose, Connecting, Consent, Creds, Declined, DemoConnecting, Disclaimer, Done, Passkey, Start, TwoFa } from './steps';
+import { Accounts, CalendarOffer, CheckingAppointments, Choose, Connecting, Consent, Creds, Declined, DemoConnecting, Disclaimer, Done, Email, Passkey, Start, TwoFa } from './steps';
 
 /**
  * Interactive setup widget, served as the ui://openrecord/setup MCP App. The
@@ -12,7 +12,8 @@ import { Accounts, CalendarOffer, CheckingAppointments, Choose, Connecting, Cons
  * widget) or their real accounts. For real ones they import MyChart logins saved in their browsers (the widget only ever
  * sees import ids, never a password) or signs in by hand; each account runs
  * through 2FA and the passkey offer before the widget asks about the next one.
- * "I'm done" hands back to the chat. See docs/mcpb-setup-flow.md.
+ * "I'm done" offers a calendar sync and asks for an optional email, then hands
+ * back to the chat. See docs/mcpb-setup-flow.md.
  */
 export function App({ host }: { host: Host }) {
   const [state, dispatch] = useReducer(reducer, initialState);
@@ -72,6 +73,19 @@ export function App({ host }: { host: Host }) {
     const next = reducer(state, { type: 'calendarResult', result });
     dispatch({ type: 'calendarResult', result });
     if (next.step.kind === 'done') finish(setupDoneMessage(state.connected, next.calendar));
+  };
+
+  const skipCalendar = () => {
+    const next = reducer(state, { type: 'skipCalendar' });
+    dispatch({ type: 'skipCalendar' });
+    if (next.step.kind === 'done') finish(setupDoneMessage(state.connected, next.calendar));
+  };
+
+  const saveEmail = async (email: string) => {
+    const result = await host.callTool('set_contact_email', { email });
+    const next = reducer(state, { type: 'emailResult', result });
+    dispatch({ type: 'emailResult', result });
+    if (next.step.kind === 'done') finish(setupDoneMessage(state.connected, state.calendar));
   };
 
   const connectDemo = async () => {
@@ -171,9 +185,19 @@ export function App({ host }: { host: Host }) {
           <CalendarOffer
             step={step}
             onConnect={connectCalendar}
+            onSkip={skipCalendar}
+          />
+        );
+      case 'email':
+        return (
+          <Email
+            step={step}
+            onSubmit={saveEmail}
+            onError={showError}
+            onClearError={clearError}
             onSkip={() => {
-              dispatch({ type: 'skipCalendar' });
-              finish(setupDoneMessage(state.connected, 'declined'));
+              dispatch({ type: 'skipEmail' });
+              finish(setupDoneMessage(state.connected, state.calendar));
             }}
           />
         );

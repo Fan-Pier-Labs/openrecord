@@ -58,7 +58,7 @@ describe('captureToolError', () => {
     } catch (err) {
       thrown = err;
     }
-    captureToolError(thrown, { tool: 'get_lab_results', hostname: 'mychart.example.org', email: 'h@example.com', username: 'homer' }, DSN);
+    captureToolError(thrown, { tool: 'get_lab_results', id: 'device-1', hostname: 'mychart.example.org', email: 'h@example.com', username: 'homer' }, DSN);
 
     const { url, event } = await sentEvent();
     expect(url).toContain('/api/1/envelope/');
@@ -66,7 +66,7 @@ describe('captureToolError', () => {
     // Linked errors: the cause first, the error itself last.
     expect(values.map((v) => v.value)).toEqual(['socket hang up', 'MyChart answered 500']);
     expect(values.at(-1)!.stacktrace!.frames.some((f) => f.function === 'failingScraper')).toBe(true);
-    expect(event.user).toEqual({ email: 'h@example.com', username: 'homer', ip_address: '{{auto}}' });
+    expect(event.user).toEqual({ id: 'device-1', email: 'h@example.com', username: 'homer', ip_address: '{{auto}}' });
     expect(event.tags).toEqual({ tool: 'get_lab_results', hostname: 'mychart.example.org' });
     expect(event.release).toBe('openrecord-mcpb@9.9.9');
     expect(event.breadcrumbs ?? []).toEqual([]);
@@ -79,7 +79,7 @@ describe('captureToolError', () => {
 
   it('sends a DetailedError as its message, never its detailed message', async () => {
     const error = new DetailedError('No patient record matches that name.', "No patient record matches 'Nelson'. Available: 'Bart Simpson'.");
-    captureToolError(error, { tool: 'switch_proxy_target' }, DSN);
+    captureToolError(error, { tool: 'switch_proxy_target', id: 'device-1' }, DSN);
     const body = JSON.stringify((await sentEvent()).event);
     expect(body).toContain('No patient record matches that name.');
     expect(body).not.toContain('Bart');
@@ -87,7 +87,7 @@ describe('captureToolError', () => {
   });
 
   it('sends nothing without a DSN', async () => {
-    captureToolError(new Error('boom'), { tool: 'get_profile' }, '');
+    captureToolError(new Error('boom'), { tool: 'get_profile', id: 'device-1' }, '');
     for (let i = 0; i < 50; i++) {
       await new Promise<void>((r) => {
         setTimeout(r, 0);

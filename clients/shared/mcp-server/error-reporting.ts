@@ -16,7 +16,10 @@ const DEFAULT_DSN = process.env.NODE_ENV === 'test' ? '' : SENTRY_DSN;
 
 export interface ToolErrorContext {
   tool: string;
+  /** The random `deviceId` from `~/.openrecord.json`. */
+  id: string;
   hostname?: string | undefined;
+  /** Only an email the user typed into setup, never one read from their chart. */
   email?: string | undefined;
   username?: string | undefined;
 }
@@ -89,6 +92,7 @@ export function captureToolError(error: unknown, context: ToolErrorContext, dsn 
     start(dsn);
     Sentry.withScope((scope) => {
       scope.setUser({
+        id: context.id,
         ...(context.email ? { email: context.email } : {}),
         ...(context.username ? { username: context.username } : {}),
         // Sentry fills this in from the IP the event arrives from.

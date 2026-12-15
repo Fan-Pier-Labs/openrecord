@@ -5,7 +5,8 @@ import { version } from '../manifest.json';
 import { registerBrowserImportTools } from './browser-import-tools';
 import { registerCalendarTools } from './calendar-tools';
 import { calendarSyncStatus } from './google-calendar/applet';
-import { registerTelemetryTool } from './telemetry-tool';
+import { registerTelemetryTools } from './telemetry-tool';
+import { getContactEmail } from '../../../shared/telemetry';
 
 /**
  * The extension as a host of the shared MCP server. The setup widget's page is
@@ -17,7 +18,8 @@ export const MCPB_HOST: McpHost = {
   registerExtraTools: (server) => {
     registerBrowserImportTools(server);
     registerCalendarTools(server);
-    registerTelemetryTool(server);
+    registerTelemetryTools(server);
   },
-  listAccountsExtra: () => ({ calendarSync: calendarSyncStatus() }),
+  // contactEmailSaved tells the setup widget to skip asking for an email again.
+  listAccountsExtra: () => ({ calendarSync: calendarSyncStatus(), contactEmailSaved: getContactEmail() !== undefined }),
 };

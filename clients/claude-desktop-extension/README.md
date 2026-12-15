@@ -390,9 +390,13 @@ The short version, for what this extension does:
 - **Your chart reaches Anthropic, and nobody else.** Whatever Claude reads
   through these tools goes to Anthropic under your own Claude account, governed
   by Anthropic's terms and privacy policy. Nothing passes through Fan Pier Labs.
-- **Telemetry.** We record basic usage stats and basic user info (eg email) to
-  help improve our product. We do not send any medical information to our
-  server or to analytics services. To turn it off, ask Claude to — the
+- **Telemetry.** We record basic usage stats to help improve our product, tied
+  to a random id saved as `deviceId` in `~/.openrecord.json` when the extension
+  first loads, plus the email the user typed into setup if they chose to give
+  one (`email` in the same file, removable by asking Claude — the
+  `set_contact_email` tool). We never read the email from the user's chart, and
+  we do not send any medical information to our server or to analytics
+  services. To turn it off, ask Claude to — the
   `set_telemetry` tool. The choice is saved as `telemetryDisabled` in
   `~/.openrecord.json`, so it outlasts restarts and updates and also covers the
   calendar sync app and `mychart-cli` on that computer; asking Claude to turn it

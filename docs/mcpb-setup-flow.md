@@ -69,12 +69,15 @@ flowchart TD
     hub -- Import from your browser<br/>not searched yet --> consent
     hub -- Enter an account manually --> picker
     hub -- "I'm done" --> appts{{get_upcoming_visits<br/>per account}}
-    appts -- "none, not a Mac,<br/>or already syncing" --> done([One message to the chat:<br/>each account + its passkey<br/>and calendar outcome])
+    appts -- "none, not a Mac,<br/>or already syncing" --> hasmail
     appts -- "N to sync" --> cal[Add N appointments<br/>to Google Calendar?]
     cal -- "Sync" --> gcal{{connect_google_calendar}}
-    gcal -- connected --> done
+    gcal -- connected --> hasmail
     gcal -- error --> cal
-    cal -- "No thanks" --> done
+    cal -- "No thanks" --> hasmail
+    hasmail{Email already<br/>saved?} -- yes --> done([One message to the chat:<br/>each account + its passkey<br/>and calendar outcome])
+    hasmail -- no --> mail[Interested in updates?<br/>set_contact_email, or skip]
+    mail --> done
 ```
 
 ## Notes
@@ -90,5 +93,10 @@ flowchart TD
   them, the list says so and offers *Import from your browser* again.
 - **Passwords never reach the widget or Claude.** The widget handles only opaque import ids;
   `connect_imported_account` redeems one inside the server process.
+- **The email is optional and asked once.** The last step asks for an email to hear about
+  updates and so we can reach the user about a problem. It is saved as `email` in
+  `~/.openrecord.json` and rides along with telemetry, which otherwise identifies the user only
+  by the random `deviceId` in the same file. Once one is saved (list_accounts reports
+  `contactEmailSaved`), later setups skip the step. The fake MyChart demo never asks.
 - **Slow calls.** A call that outruns Claude Desktop's timeout comes back parked; the widget
   waits it out with `check_pending_call` (most likely the scan, sitting on the keychain prompt).

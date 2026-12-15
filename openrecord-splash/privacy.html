@@ -103,7 +103,7 @@
     <header>
       <a class="back" href="/">← OpenRecord</a>
       <h1>Privacy Policy</h1>
-      <p class="updated">Last updated 15 November 2026</p>
+      <p class="updated">Last updated 15 December 2026</p>
     </header>
 
     <main>
@@ -285,14 +285,15 @@
       <p>
         The Claude Desktop extension also sends an event <strong>every time Claude uses one of its
         tools</strong>, and that event is not anonymous. It carries the tool's name (for example, that
-        lab results were read), the hostname of the MyChart portal it used, <strong>your email
-        address</strong> — the one on your MyChart profile, or your MyChart username if that is an
-        email — <strong>your MyChart username</strong>, and <strong>your IP address</strong>. Never your password or anything else from your
-        record.
+        lab results were read), the hostname of the MyChart portal it used, the random identifier
+        above, <strong>your MyChart username</strong>, <strong>your IP address</strong>, and
+        <strong>your email address</strong> if you typed one into the extension's setup to hear about
+        updates. It never reads your email from your MyChart record. Never your password or anything
+        else from your record.
       </p>
       <p>
         When one of those tools fails, the extension also sends <strong>the error: its message and
-        stack trace</strong>, with the same tool, portal, email, username and IP address. Error
+        stack trace</strong>, with the same tool, portal, identifier, username, IP address and email. Error
         messages are written to leave out anything from your record — a family member's name, a file
         name, what a MyChart page said. Claude is shown those details; we are not. The exception is an
         error raised inside a third-party library the tool uses, which can quote part of what MyChart
@@ -349,8 +350,9 @@
       <h2>Deleting your data</h2>
       <p>
         Your records and credentials are on your device, so removing them is in your hands: disconnect
-        the account in the client, or delete the app and its stored data. To have your waitlist email
-        or AI spend ledger deleted, write to us at the address below.
+        the account in the client, or delete the app and its stored data. To stop the Claude Desktop
+        extension sending the email you gave in setup, ask Claude to remove it. To have your waitlist
+        email or AI spend ledger deleted, write to us at the address below.
       </p>
 
       <h2>Children</h2>

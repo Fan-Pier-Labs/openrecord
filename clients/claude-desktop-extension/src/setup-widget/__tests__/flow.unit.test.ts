@@ -382,7 +382,8 @@ describe('Google Calendar offer at the end of setup', () => {
     visits: statuses.map((status, i) => ({ Csn: String(i), instantISO: '2026-12-01T15:00:00.000Z', PrimaryDate: '12/01/2026', status })),
   });
   const ready: State = { ...initialState, connected: [{ name: 'x', account: 'x@y.org', passkey: null }] };
-  const checked = (visits: unknown[], canSync = true, accounts: unknown = { calendarSync: { enabled: false } }) =>
+  // An email already saved, so these end on 'done' rather than the email ask.
+  const checked = (visits: unknown[], canSync = true, accounts: unknown = { calendarSync: { enabled: false }, contactEmailSaved: true }) =>
     run([{ type: 'done' }, { type: 'appointmentsChecked', visits, accounts, canSync }], ready);
 
   test('"I\'m done" checks for appointments first', () => {
@@ -396,7 +397,7 @@ describe('Google Calendar offer at the end of setup', () => {
   test('finishes without an offer when there is nothing to sync, off a Mac, already syncing, or the read failed', () => {
     expect(checked([upcoming('canceled')]).step.kind).toBe('done');
     expect(checked([upcoming('scheduled')], false).step.kind).toBe('done');
-    expect(checked([upcoming('scheduled')], true, { calendarSync: { enabled: true } }).step.kind).toBe('done');
+    expect(checked([upcoming('scheduled')], true, { calendarSync: { enabled: true }, contactEmailSaved: true }).step.kind).toBe('done');
     expect(checked(['Error: portal down']).step.kind).toBe('done');
   });
 
@@ -414,5 +415,34 @@ describe('Google Calendar offer at the end of setup', () => {
     const a = [{ account: 'a@b.org', passkey: 'saved' as const }];
     expect(setupDoneMessage(a, 'declined')).toContain('I chose not to sync my appointments to Google Calendar, so do not offer that again.');
     expect(setupDoneMessage(a, { synced: 3 })).toContain('3 upcoming appointment(s) are on my "MyChart Appointments" calendar');
+  });
+});
+
+describe('optional email at the end of setup', () => {
+  const ready: State = { ...initialState, connected: [{ name: 'x', account: 'x@y.org', passkey: null }] };
+  const offer = (accounts: unknown) =>
+    run([{ type: 'done' }, { type: 'appointmentsChecked', visits: [{ visits: [{ Csn: '1', instantISO: '2026-12-01T15:00:00.000Z', PrimaryDate: '12/01/2026', status: 'scheduled' }] }], accounts, canSync: true }], ready);
+  const noOffer = (accounts: unknown) => run([{ type: 'done' }, { type: 'appointmentsChecked', visits: [], accounts, canSync: true }], ready);
+  const asking = noOffer({});
+
+  test('is asked last when none is saved, after the calendar offer or in place of it', () => {
+    expect(asking.step).toEqual({ kind: 'email', error: null });
+    expect(stepTitle(asking)).toBe('Interested in updates?');
+    // A failed list_accounts reads as none saved.
+    expect(noOffer('Error: boom').step.kind).toBe('email');
+    expect(reducer(offer({}), { type: 'skipCalendar' }).step.kind).toBe('email');
+    expect(reducer(offer({}), { type: 'calendarResult', result: { state: 'connected', synced: 1 } }).step.kind).toBe('email');
+  });
+
+  test('is not asked when one is already saved', () => {
+    expect(noOffer({ contactEmailSaved: true }).step.kind).toBe('done');
+    expect(reducer(offer({ contactEmailSaved: true }), { type: 'skipCalendar' }).step.kind).toBe('done');
+  });
+
+  test('saving it or skipping finishes; a failure stays on the step with the error', () => {
+    expect(reducer(asking, { type: 'emailResult', result: { saved: true, email: 'h@example.com' } }).step.kind).toBe('done');
+    expect(reducer(asking, { type: 'skipEmail' }).step.kind).toBe('done');
+    const bad = reducer(asking, { type: 'emailResult', result: "Error: That doesn't look like an email address. Check it and try again." });
+    expect(bad.step).toEqual({ kind: 'email', error: "That doesn't look like an email address. Check it and try again." });
   });
 });

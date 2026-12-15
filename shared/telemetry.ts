@@ -9,8 +9,10 @@
  * - Event payload is event name + properties + OS platform/arch +
  *   runtime version. No OS hostname, no git config.
  * - An event sent with a `user` (the MCPB's per-tool-call event) is NOT
- *   anonymous: it carries the user's email and MyChart username, and asks
- *   Amplitude to record the request's IP address.
+ *   anonymous: it carries the MyChart username, the email the user typed
+ *   into setup if they gave one (never one read from their chart), and asks
+ *   Amplitude to record the request's IP address. Its Amplitude user id is
+ *   the `deviceId`.
  * - Opt out by setting `MYCHART_CLI_TELEMETRY_DISABLED` to any
  *   truthy value, or with `telemetryDisabled: true` in `~/.openrecord.json`,
  *   which is what the MCPB's `set_telemetry` tool writes.
@@ -106,6 +108,32 @@ export function setTelemetryDisabled(disabled: boolean): void {
     // Unreadable, so there is nothing in it to keep; the choice replaces it.
   }
   writeConfig({ ...config, telemetryDisabled: disabled });
+}
+
+/**
+ * The email the user chose to give us in the MCPB's setup, for updates and so
+ * we can reach them about a problem. Saved as `email` in `~/.openrecord.json`.
+ */
+export function getContactEmail(): string | undefined {
+  try {
+    const { email } = readConfig();
+    return typeof email === 'string' && email ? email : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Save the contact email, or remove it with null. Throws when it can't be written. */
+export function setContactEmail(email: string | null): void {
+  let config: Record<string, unknown> = {};
+  try {
+    config = readConfig();
+  } catch {
+    // Unreadable, so there is nothing in it to keep.
+  }
+  if (email) config.email = email;
+  else delete config.email;
+  writeConfig(config);
 }
 
 /** Used only when `~/.openrecord.json` can't be read or written. */
@@ -266,8 +294,7 @@ export function sendTelemetryEvent(
               ? { ...properties, error_name: failure.name, error_message: failure.message, error_stack: failure.stack }
               : properties,
             // '$remote' tells Amplitude to record the IP the upload came from.
-            ...(user ? { ip: '$remote' } : {}),
-            ...(email ? { user_id: email } : {}),
+            ...(user ? { ip: '$remote', user_id: deviceId } : {}),
             ...(email || username
               ? { user_properties: { ...(email ? { email } : {}), ...(username ? { username } : {}) } }
               : {}),

@@ -15,7 +15,9 @@ const {
   describeError,
   gatherEnvInfo,
   getAnonymousId,
+  getContactEmail,
   isTelemetryDisabled,
+  setContactEmail,
   sendTelemetryEvent,
   setTelemetryApp,
   setTelemetryDisabled,
@@ -136,7 +138,7 @@ describe('telemetry', () => {
       }
     });
 
-    test('an event with a user carries the email and username to both sinks and asks Amplitude for the IP', async () => {
+    test('an event with a user carries the email and username to both sinks, with the device id as the user, and asks Amplitude for the IP', async () => {
       const fetchMock = mock((_url: string, _init?: RequestInit) =>
         Promise.resolve(new Response('{}', { status: 200 }))
       );
@@ -148,13 +150,14 @@ describe('telemetry', () => {
       const bodyFor = (needle: string) =>
         JSON.parse(fetchMock.mock.calls.find((c) => String(c[0]).includes(needle))![1]!.body as string);
       const ev = bodyFor('amplitude.com').events[0];
-      expect([ev.user_id, ev.ip]).toEqual(['h@example.com', '$remote']);
+      expect([ev.user_id, ev.ip]).toEqual([ev.device_id, '$remote']);
+      expect(ev.user_id).toMatch(/^[0-9a-f-]{36}$/);
       expect(ev.user_properties).toEqual({ email: 'h@example.com', username: 'homer' });
       const lambda = bodyFor('execute-api');
       expect([lambda.email, lambda.username]).toEqual(['h@example.com', 'homer']);
     });
 
-    test('a user with no email still records the IP but sets no user_id', async () => {
+    test('a user with no email still records the IP and the device id as the user', async () => {
       const fetchMock = mock((_url: string, _init?: RequestInit) =>
         Promise.resolve(new Response('{}', { status: 200 }))
       );
@@ -167,7 +170,8 @@ describe('telemetry', () => {
         JSON.parse(fetchMock.mock.calls.find((c) => String(c[0]).includes(needle))![1]!.body as string);
       const ev = bodyFor('amplitude.com').events[0];
       expect(ev.ip).toBe('$remote');
-      expect(ev.user_id).toBeUndefined();
+      expect(ev.user_id).toBe(ev.device_id);
+      expect(ev.user_properties).toBeUndefined();
       // The key's presence is what tells the Lambda to log the IP.
       expect(bodyFor('execute-api')).toHaveProperty('email', null);
     });
@@ -457,5 +461,28 @@ describe('describeError', () => {
   test('reports a non-Error throw as its text', () => {
     expect(describeError('plain string')).toEqual({ name: 'NonError', message: 'plain string', stack: 'plain string' });
     expect(describeError({ code: 7 }).message).toBe('{"code":7}');
+  });
+});
+
+describe('contact email', () => {
+  beforeEach(() => {
+    fs.rmSync(idFile, { force: true });
+  });
+
+  test('is saved beside the device id, read back, and removed without touching the id', () => {
+    expect(getContactEmail()).toBeUndefined();
+    const id = getAnonymousId();
+    setContactEmail('h@example.com');
+    expect(getContactEmail()).toBe('h@example.com');
+    expect(JSON.parse(fs.readFileSync(idFile, 'utf8'))).toEqual({ deviceId: id, email: 'h@example.com' });
+
+    setContactEmail(null);
+    expect(getContactEmail()).toBeUndefined();
+    expect(JSON.parse(fs.readFileSync(idFile, 'utf8'))).toEqual({ deviceId: id });
+  });
+
+  test('a file that cannot be parsed has no email', () => {
+    fs.writeFileSync(idFile, '{not json');
+    expect(getContactEmail()).toBeUndefined();
   });
 });

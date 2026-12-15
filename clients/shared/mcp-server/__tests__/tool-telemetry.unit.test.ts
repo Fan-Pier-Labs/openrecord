@@ -6,7 +6,6 @@ import { toolCallTarget } from '../tool-telemetry';
 describe('toolCallTarget', () => {
   it('splits an account id on its last @, so an email username survives', () => {
     expect(toolCallTarget({ account: 'Homer@Example.com@mychart.example.org' })).toEqual({
-      account: 'Homer@Example.com@mychart.example.org',
       hostname: 'mychart.example.org',
       username: 'Homer@Example.com',
     });
@@ -14,7 +13,6 @@ describe('toolCallTarget', () => {
 
   it('splits a plain username too', () => {
     expect(toolCallTarget({ account: 'homer@mychart.example.org' })).toEqual({
-      account: 'homer@mychart.example.org',
       hostname: 'mychart.example.org',
       username: 'homer',
     });

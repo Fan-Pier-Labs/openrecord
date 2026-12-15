@@ -83,6 +83,7 @@ export type Step =
   | { kind: 'passkey'; instance: Instance; account: string; storage: string; error: string | null }
   | { kind: 'checkingAppointments' }
   | { kind: 'calendarOffer'; count: number; error: string | null }
+  | { kind: 'email'; error: string | null }
   | { kind: 'done' };
 
 /** How the Google Calendar offer went: how many it synced, 'declined', or null when it wasn't offered. */
@@ -94,9 +95,11 @@ export interface State {
   scanned: Scanned | null;
   connected: Connected[];
   calendar: CalendarOutcome;
+  /** An email is already saved, so the widget doesn't ask for one. Read off list_accounts at "I'm done". */
+  emailSaved: boolean;
 }
 
-export const initialState: State = { step: { kind: 'start', error: null }, scanned: null, connected: [], calendar: null };
+export const initialState: State = { step: { kind: 'start', error: null }, scanned: null, connected: [], calendar: null, emailSaved: false };
 
 /**
  * The deployed fake-mychart (scrapers/list-all-mycharts' SANDBOX_INSTANCE),
@@ -128,7 +131,9 @@ export type Action =
   // One get_upcoming_visits (json mode) result per connected account, and list_accounts.
   | { type: 'appointmentsChecked'; visits: unknown[]; accounts: unknown; canSync: boolean }
   | { type: 'calendarResult'; result: unknown }
-  | { type: 'skipCalendar' };
+  | { type: 'skipCalendar' }
+  | { type: 'emailResult'; result: unknown }
+  | { type: 'skipEmail' };
 
 /** The fields the login tools return. Every one is optional: a result is whatever the tool sent. */
 interface ToolReply {
@@ -142,6 +147,8 @@ interface ToolReply {
   message?: string;
   /** On `demo_conflict`: the real accounts saved, which keep the fake MyChart out. */
   accounts?: string[];
+  /** set_contact_email's answer. */
+  saved?: boolean;
 }
 
 function reply(result: unknown): ToolReply {
@@ -198,6 +205,11 @@ function importFailed(state: State, message: string): State {
     };
   }
   return { ...state, step: accountsStep(message) };
+}
+
+/** The last step before 'done': the optional email, unless one is already saved. */
+function finishing(state: State): State {
+  return { ...state, step: state.emailSaved ? { kind: 'done' } : { kind: 'email', error: null } };
 }
 
 function methodStep(next: 'consent' | 'picker'): Step {
@@ -379,20 +391,31 @@ export function reducer(state: State, action: Action): State {
     case 'appointmentsChecked': {
       if (step.kind !== 'checkingAppointments') return state;
       const count = action.visits.reduce<number>((n, r) => n + syncableCount(r), 0);
-      const syncing = (reply(action.accounts) as { calendarSync?: { enabled?: boolean } }).calendarSync?.enabled === true;
-      if (count > 0 && action.canSync && !syncing) return { ...state, step: { kind: 'calendarOffer', count, error: null } };
-      return { ...state, step: { kind: 'done' } };
+      const accounts = reply(action.accounts) as { calendarSync?: { enabled?: boolean }; contactEmailSaved?: boolean };
+      const checked = { ...state, emailSaved: accounts.contactEmailSaved === true };
+      if (count > 0 && action.canSync && accounts.calendarSync?.enabled !== true) {
+        return { ...checked, step: { kind: 'calendarOffer', count, error: null } };
+      }
+      return finishing(checked);
     }
 
     case 'calendarResult': {
       if (step.kind !== 'calendarOffer') return state;
       const r = reply(action.result) as ToolReply & { synced?: number };
-      if (r.state === 'connected') return { ...state, calendar: { synced: r.synced ?? 0 }, step: { kind: 'done' } };
+      if (r.state === 'connected') return finishing({ ...state, calendar: { synced: r.synced ?? 0 } });
       return { ...state, step: { ...step, error: errorText(action.result, 'Google Calendar was not connected.') } };
     }
 
     case 'skipCalendar':
-      return step.kind === 'calendarOffer' ? { ...state, calendar: 'declined', step: { kind: 'done' } } : state;
+      return step.kind === 'calendarOffer' ? finishing({ ...state, calendar: 'declined' }) : state;
+
+    case 'emailResult':
+      if (step.kind !== 'email') return state;
+      if (reply(action.result).saved === true) return { ...state, step: { kind: 'done' } };
+      return { ...state, step: { ...step, error: errorText(action.result, "Couldn't save your email. Try again, or skip.") } };
+
+    case 'skipEmail':
+      return step.kind === 'email' ? { ...state, step: { kind: 'done' } } : state;
   }
 }
 
@@ -410,6 +433,7 @@ const TITLES: Record<Exclude<Step['kind'], 'accounts'>, string> = {
   passkey: 'Set up a passkey?',
   checkingAppointments: 'Connected',
   calendarOffer: 'Add your appointments to Google Calendar?',
+  email: 'Interested in updates?',
   done: 'Connected',
 };
 
