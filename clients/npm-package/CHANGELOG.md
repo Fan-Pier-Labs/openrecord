@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — `MyChartErrors`: each error code by name
+
+`MyChartErrors.UNSUPPORTED_HOST` is `'MYCHART_UNSUPPORTED_HOST'`, and so on for every code in
+`MYCHART_ERROR_CODES`. A consumer that branches on a code compares against it instead of a string
+literal, so TypeScript catches a misspelled name. Frozen; built from the same list.
+
 ## Unreleased — `downloadDocument` failures carry their codes
 
 `downloadDocument` rethrew a document lookup's failure without its code, so a caller could only

@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { MYCHART_ERROR_CODES, myChartErrorCode } from '../errorCodes';
+import { MYCHART_ERROR_CODES, MyChartErrors, myChartErrorCode } from '../errorCodes';
 import { CodedError, DetailedError } from '../detailedError';
 import { describeError } from '../telemetry';
 
@@ -105,5 +105,17 @@ describe('error reporting', () => {
 
   it('leaves the field off an unclassified error rather than inventing a code', () => {
     expect(describeError(new Error('boom'))).not.toHaveProperty('code');
+  });
+});
+
+describe('MyChartErrors', () => {
+  it('names every code once, by the code without its prefix', () => {
+    expect(Object.values(MyChartErrors).sort()).toEqual([...MYCHART_ERROR_CODES].sort());
+    for (const [name, code] of Object.entries(MyChartErrors)) expect(code as string).toBe(`MYCHART_${name}`);
+    expect(MyChartErrors.UNSUPPORTED_HOST).toBe('MYCHART_UNSUPPORTED_HOST');
+  });
+
+  it('cannot be changed', () => {
+    expect(Object.isFrozen(MyChartErrors)).toBe(true);
   });
 });
