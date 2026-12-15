@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — `downloadDocument` failures carry their codes
+
+`downloadDocument` rethrew a document lookup's failure without its code, so a caller could only
+tell a view-only document from a missing one by its message. Each now carries the code of the
+failure it caught: `MYCHART_NO_SUCH_DOCUMENT`, `MYCHART_DOCUMENT_NOT_RELEASED` or
+`MYCHART_DOWNLOAD_FAILED`, as `docs/error-codes.md` lists them. Messages are unchanged.
+
 ## Unreleased — `isOnAccountHolder(request)` says whose chart a session is on
 
 `true` on the account holder's own record (and on an account that reaches no other), `false` on a
