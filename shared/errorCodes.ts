@@ -135,6 +135,18 @@ export const MYCHART_ERROR_CODES = [
 
 export type MyChartErrorCode = (typeof MYCHART_ERROR_CODES)[number];
 
+type CodeName<C> = C extends `MYCHART_${infer Name}` ? Name : never;
+
+/**
+ * Each code by its name without the prefix: `MyChartErrors.UNSUPPORTED_HOST`
+ * is `'MYCHART_UNSUPPORTED_HOST'`. For a consumer that branches on a code, so
+ * TypeScript checks the name rather than leaving a string literal to be
+ * misspelled.
+ */
+export const MyChartErrors = Object.freeze(
+  Object.fromEntries(MYCHART_ERROR_CODES.map((code) => [code.slice('MYCHART_'.length), code])),
+) as { readonly [C in MyChartErrorCode as CodeName<C>]: C };
+
 const CODES: ReadonlySet<string> = new Set(MYCHART_ERROR_CODES);
 
 /**

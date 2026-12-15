@@ -49,6 +49,7 @@ export {
 export { DetailedError, CodedError, detailedMessage } from '../../../shared/detailedError';
 export {
   MYCHART_ERROR_CODES,
+  MyChartErrors,
   myChartErrorCode,
   type MyChartErrorCode,
 } from '../../../shared/errorCodes';

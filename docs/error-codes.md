@@ -28,6 +28,9 @@ arrived. Before these codes the only signals were `err.message` and `err.name`:
 | `MachineLoginOutcome`, `HumanLoginOutcome` | `code` on `failed`, `needs_human`, `invalid_login` |
 | Our own telemetry | `ErrorReport.code` |
 
+To branch on a code, compare against `MyChartErrors`, each code by its name without the prefix,
+so TypeScript checks the name: `if (code === MyChartErrors.UNSUPPORTED_HOST)`.
+
 `myChartErrorCode(err)` returns `null` when this library did not classify the failure — a bug of
 ours, a platform error, a consumer's own throw. **Null is the honest answer**: map it to your own
 "unknown" rather than take a neighbouring code that means something specific.
