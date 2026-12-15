@@ -481,11 +481,7 @@ export type ChatMessage = { role: ChatRole; content: string };
 export type ParsedToolCall = { tool: string; args: ToolArgs };
 
 /** Provider-neutral completion function. Returns the model's raw text. */
-export type CompleteFn = (
-  messages: ChatMessage[],
-  system: string,
-  signal?: AbortSignal,
-) => Promise<string>;
+export type CompleteFn = (messages: ChatMessage[], system: string) => Promise<string>;
 
 // Every field is `?: T | undefined`, not plain `?: T`: callers forward
 // callbacks they may not have (App.tsx passes a surface's handlers straight
