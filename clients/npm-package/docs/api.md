@@ -68,7 +68,6 @@ interface MyChartClientOptions {
   protocol?: 'http' | 'https';    // default 'https'; 'http' is picked automatically for localhost / dotless hosts
   keepalive?: boolean;            // default true
   autoRenew?: boolean;            // default true — silent re-login on expiry
-  acceptTerms?: boolean;          // default true — false refuses MyChart's Terms & Conditions wall
 }
 
 interface ConnectArgs extends MyChartClientOptions {
@@ -83,7 +82,6 @@ type ConnectResult =
   | { state: 'connected'; client: MyChartClient }
   | PendingTwoFa
   | { state: 'invalid_login'; error?: string }
-  | { state: 'terms_not_accepted'; error?: string }   // acceptTerms: false only
   | { state: 'error'; error?: string };
 
 interface PendingTwoFa {
@@ -94,7 +92,7 @@ interface PendingTwoFa {
 }
 ```
 
-**Username and password.** Handle all four `state`s (five, with `acceptTerms: false`):
+**Username and password.** Handle all four `state`s:
 
 ```ts
 const result = await MyChartClient.connect({ hostname, user, pass });
@@ -141,23 +139,6 @@ const client = result.client;
 
 A silent re-login during the session advances the counter again, in place on the same
 `credential` object, so save it once more when you're done.
-
-**Terms and Conditions.** Some instances hold the account behind a Terms & Conditions page until
-the patient accepts. By default every login accepts it — fine when the person is sitting there
-signing in, but it is a legal act on their account, so an unattended run should not do it unseen.
-`acceptTerms: false` refuses instead: it makes no request at all, and the connect comes back
-`terms_not_accepted` with no client.
-
-```ts
-// Scheduled sync, nobody present.
-const result = await MyChartClient.connectWithPasskey({ hostname, credential, acceptTerms: false });
-if (result.state === 'terms_not_accepted') return askThePersonToSignIn();
-```
-
-The choice carries into `complete()` and into silent re-logins, so a session that starts refusing
-keeps refusing. Either way `machineLogin` / `humanLogin` report `termsPresented: true` when the wall
-appeared, so a caller that accepted still knows it happened. More:
-[login modes](../../../docs/login-modes.md#terms-and-conditions-acceptterms).
 
 **Whose chart you landed on.** Every login reports `activePatient` — `isAccountHolder`, the
 record's id, and the patient's name, DOB and MRN — read off the page it had already fetched, so
@@ -389,6 +370,7 @@ server**, and every read returns that record.
 | `assertProxyReadContext(patient?)` | Resolves if the active record is `patient` (default: the account holder). Throws with the fix if not |
 | `discoverProxyTargets()` | `ProxyTarget[]`, the lower-level list: `{ id, displayName, isSelf, isSelected, selectionKnown, … }`. `[]` means no other record is reachable; a discovery that could not tell throws `ProxyDiscoveryFailedError` (`MYCHART_PROXY_DISCOVERY_FAILED`) |
 | `checkProxyContext(patient?)` | `{ targets, wanted, current, active, determinedBy }` — which record the portal is on, reported rather than thrown. `determinedBy: 'unknown'` means `active` is not evidence |
+| `isOnAccountHolder()` | `boolean \| null` — whether the session is on the account holder's own chart (true also when the account reaches no other record). `null`: the portal can't tell, so treat it like `false` |
 | `switchProxyTarget({ id } \| { displayName })` | Lower-level switch, verified against the profile page |
 | `verifyActiveProxyTarget()` | What the profile page says is active |
 
@@ -478,6 +460,25 @@ resetLogSink();                                               // back to console
 ```
 
 The sink is process-wide, like the logger.
+
+## Keepalive
+
+Every session that answers a request is enrolled in a shared keepalive, which pings MyChart's two
+keepalive pages every 30 seconds, as MyChart's own page does. That suits a person who will use the
+session again in a minute. A server that signs in, reads and leaves doesn't need it: its requests
+keep the session alive while it reads, and once it's done, an enrolled session keeps pinging the
+hospital from the server's addresses until the hospital ends it. Turn it off for the process:
+
+```ts
+import { setKeepAlive } from 'mychart-cli';
+
+setKeepAlive(false); // no session is enrolled or pinged; any enrolled ones are dropped
+setKeepAlive(true);  // back to the default
+```
+
+Like the log sink, it's process-wide. It covers every session, whether it came from a
+`MyChartClient`, `machineLogin`, `humanLogin` or a renewal. `keepalive: false` on a client opts
+out that one client.
 
 ## Imaging and CLO image conversion
 
@@ -570,7 +571,7 @@ import { myChartUserPassLogin, complete2faFlow, getMedications, listLabResults }
 let login = await myChartUserPassLogin({ hostname, user, pass });
 if (login.state === 'need_2fa') {
   const done = await complete2faFlow({ mychartRequest: login.mychartRequest, code });
-  if (done.state !== 'logged_in') throw new Error(done.state);   // 'invalid_2fa' | 'terms_not_accepted' | 'error'
+  if (done.state !== 'logged_in') throw new Error(done.state);   // 'invalid_2fa' | 'error'
 }
 if (login.state !== 'logged_in' && login.state !== 'need_2fa') throw new Error(login.error);
 
@@ -584,7 +585,7 @@ const meds = await getMedications(req);
 | Sessions | `MyChartRequest` (`serialize()`, `MyChartRequest.unserialize(json)`), `makeAuthenticatedRequest`, `machineLogin`, `humanLogin`, `wireSilentReauthentication`, `renewMyChartSession` |
 | Passkeys | `setupPasskey`, `listPasskeys`, `deletePasskey`, `renamePasskey`, `passkeyRawId`, `PASSKEY_NAME_MAX_LENGTH`, `serializeCredential`, `deserializeCredential` |
 | TOTP | `setupTotp`, `disableTotp`, `generateTotpCode(secret, timestamp?)`, `parseTotpUri(uri)` |
-| Profile and proxy | `getMyChartProfile`, `getProfile`, `getEmail`, `discoverProxyTargets`, `ProxyDiscoveryFailedError`, `switchProxyTarget`, `verifyActiveProxyTarget`, `checkProxyContext`, `compareProfileNames` |
+| Profile and proxy | `getMyChartProfile`, `getProfile`, `getEmail`, `discoverProxyTargets`, `ProxyDiscoveryFailedError`, `switchProxyTarget`, `verifyActiveProxyTarget`, `checkProxyContext`, `isOnAccountHolder`, `compareProfileNames` |
 | Chart reads | `getHealthSummary`, `getVitals`, `getMedications`, `getAllergies`, `getHealthIssues`, `getMedicalHistory`, `getImmunizations`, `listLabResults`, `getImagingResults`, `upcomingVisits`, `pastVisits`, `getVisitNotes`, `getNoteContent`, `getVisitAVS`, `getBillingHistory`, `getCareTeam`, `getReferrals`, `getInsurance`, `getInsuranceBenefits`, `getInsurancePayers`, `getDocuments`, `getGoals`, `getCareJourneys`, `getUpcomingOrders`, `getPreventiveCare`, `getEducationMaterials`, `getQuestionnaires`, `getActivityFeed`, `getLetters`, `getLetterDetails`, `getEmergencyContacts`, `getNotificationPreferences`, `getAccountSettings`, `getLinkedMyChartAccounts`, `getEhiExportTemplates` |
 | Messages | `listConversations`, `getConversationMessages`, `downloadMessageAttachment`, `getVerificationToken`, `getMessageRecipients`, `getMessageTopics`, `listMessageRecipients`, `listMessageTopics`, `sendNewMessage`, `sendReply`, `deleteMessage` |
 | Files | `downloadBillingStatement`, `downloadImagingStudyDirect` |

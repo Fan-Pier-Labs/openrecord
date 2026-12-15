@@ -163,7 +163,7 @@ mobile app all have exactly the same set. The full list is in **[docs/capabiliti
 
 ## Telemetry
 
-The CLI and library send anonymous usage events, which tell us which scrapers are used in the
+The CLI and library send usage events, which tell us which scrapers are used in the
 wild and which ones break. Each event carries:
 
 - the event name (e.g. `scraper_login_started`) and the MyChart **portal** hostname it targeted

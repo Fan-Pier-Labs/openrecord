@@ -24,6 +24,8 @@ import { myChartUserPassLogin } from '../../auth/login'
 import { setMountMode, resetFakeMyChart } from './mountMode'
 import { buildUploadBody } from '../../chart/messages/messageUpload'
 import { getVerificationToken } from '../../chart/messages/communicationCenterToken'
+import { studyImageToBitmap } from '../../clo-image-parser/studyImageToBitmap'
+import { generateCheckerboard } from '../../clo-image-parser/generate_clo'
 import {
   CAPABILITIES,
   CAPABILITY_IDS,
@@ -429,12 +431,34 @@ describe('capability registry against fake-mychart', () => {
     })) as StudyImagePayload
 
     expect(payload.errors).toHaveLength(0)
-    // The CT study seeds 9 real instances (5 AXIAL + 3 BONE RECON + 1 SCOUT).
-    expect(payload.images.length).toBeGreaterThanOrEqual(9)
+    // The CT study seeds 10 real instances (5 AXIAL + 3 BONE RECON + 1 SCOUT + 1 SCREEN SAVE).
+    expect(payload.images.length).toBeGreaterThanOrEqual(10)
     for (const image of payload.images) {
       expect(image.seriesDescription).not.toBe('SeriesSelector')
       expect(image.pixelData?.length ?? 0).toBeGreaterThan(0)
     }
+  }, 60_000)
+
+  it('decodes an 8-bit image served with one byte plane per subband', async () => {
+    // The CT study's SCREEN SAVE series is an 8-bit image in eUnity's
+    // single-plane layout: no MSB blocks, overflow bits at bit 8. The decoder
+    // used to throw "Missing LL approximation block" on it, which failed the
+    // whole study. Its pixels are known, so the decode is checked exactly.
+    const { orders } = (await executeCapability(session, 'get_imaging_results')) as {
+      orders: Array<{ image_id: string | null; orderName: string | null }>
+    }
+    const ct = orders.find((r) => r.image_id && (r.orderName ?? '').includes('CT'))
+    expect(ct).toBeDefined()
+
+    const payload = (await executeCapability(session, 'download_imaging_study', {
+      image_id: ct!.image_id,
+    })) as StudyImagePayload
+    const screenSave = payload.images.find((image) => image.seriesDescription === 'SCREEN SAVE')
+    expect(screenSave).toBeDefined()
+
+    const bitmap = studyImageToBitmap(screenSave!)
+    expect([bitmap.width, bitmap.height]).toEqual([512, 512])
+    expect(Buffer.from(bitmap.pixels).equals(Buffer.from(Uint8Array.from(generateCheckerboard(512, 512, 3, 0, 255))))).toBe(true)
   }, 60_000)
 
   // ── Writes ────────────────────────────────────────────────────────────────

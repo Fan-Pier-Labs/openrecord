@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, it, expect, mock } from 'bun:test'
 import { MyChartRequest } from '../../core/myChartRequest'
 import {
   checkProxyContext,
+  isOnAccountHolder,
   compareProfileNames,
   discoverProxyTargets,
   findProxyTarget,
@@ -1057,5 +1058,32 @@ describe('checkProxyContext', () => {
     const check = await checkProxyContext(r)
     expect(check.active).toBe(true)
     expect(check.wanted).toBeNull()
+  })
+
+  describe('isOnAccountHolder', () => {
+    it('true on the account holder\'s own record', async () => {
+      expect(await isOnAccountHolder(req(SELF_ID))).toBe(true)
+    })
+
+    it('false on a family member\'s record', async () => {
+      expect(await isOnAccountHolder(req(CHILD_ID))).toBe(false)
+    })
+
+    it('true by the profile name when the portal reports no selection', async () => {
+      expect(await isOnAccountHolder(req(SELF_ID, { reportSelection: false }))).toBe(true)
+    })
+
+    it('null when the portal can\'t tell which record is active', async () => {
+      expect(await isOnAccountHolder(req(CHILD_ID, { reportSelection: false, profileName: 'Someone Unrelated' }))).toBeNull()
+    })
+
+    it('true on an account that reaches no other record', async () => {
+      const r = requestWithMockedResponses((config) => {
+        if (config.path?.startsWith('/ProxySwitch')) return jsonResponse({ ProxySubjectList: [] })
+        if (config.path === '/Home') return htmlResponse(profileHtml('Solo Patient'))
+        throw new Error(`Unexpected request ${JSON.stringify(config)}`)
+      })
+      expect(await isOnAccountHolder(r)).toBe(true)
+    })
   })
 })
