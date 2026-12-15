@@ -36,6 +36,32 @@ class SessionStore {
   private keepAliveCounter = 0;
   private readonly keepAliveErrors = new Map<string, number>();
   private autoTokenCounter = 0;
+  private keepaliveOn = true;
+
+  /**
+   * Turn the keepalive on or off for the whole process. Off, no session is
+   * enrolled or pinged: the interval stops, sessions the keepalive enrolled on
+   * its own are dropped, and startKeepalive and registerForKeepalive do
+   * nothing. Sessions a client stored itself stay stored.
+   *
+   * For a server that signs in, reads, and leaves. Its sessions are kept alive
+   * by their own requests while it reads; enrolled, each would be pinged every
+   * 30 seconds after the caller is done with it, until the hospital ends it,
+   * all from the server's addresses, and its entry would stay in memory.
+   */
+  setKeepAlive(on: boolean) {
+    this.keepaliveOn = on;
+    if (on) return;
+    this.stopKeepalive();
+    for (const token of Array.from(this.sessions.keys())) {
+      if (token.startsWith('auto:')) this.delete(token);
+    }
+  }
+
+  /** Whether the keepalive is on for this process. */
+  get keepAliveEnabled(): boolean {
+    return this.keepaliveOn;
+  }
 
   /** Store a session. */
   set(token: string, request: MyChartRequest, opts?: { hostname?: string; status?: SessionEntry['status'] }) {
@@ -105,7 +131,7 @@ class SessionStore {
    * Returns a stop function to cancel the interval.
    */
   startKeepalive(): () => void {
-    if (this.intervalHandle) {
+    if (!this.keepaliveOn || this.intervalHandle) {
       return () => this.stopKeepalive();
     }
     logger.debug(`[keepalive] Starting keepalive (every ${KEEPALIVE_INTERVAL_MS / 1000}s)`);
@@ -129,6 +155,7 @@ class SessionStore {
    * renewed session re-enters the ping rotation after being marked expired.
    */
   registerForKeepalive(request: MyChartRequest) {
+    if (!this.keepaliveOn) return;
     for (const entry of this.sessions.values()) {
       if (entry.request === request) {
         entry.status = 'logged_in';
@@ -262,3 +289,8 @@ const globalKey = '__mychart_session_store__' as const;
 export const sessionStore: SessionStore =
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   (globalThis as any)[globalKey] ??= new SessionStore();
+
+/** Turn MyChart's 30-second keepalive on or off for every session in this process. See SessionStore.setKeepAlive. */
+export function setKeepAlive(on: boolean): void {
+  sessionStore.setKeepAlive(on);
+}

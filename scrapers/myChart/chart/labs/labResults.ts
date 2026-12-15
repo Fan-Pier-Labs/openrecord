@@ -193,7 +193,10 @@ export async function fetchImagingResultsRaw(
       const session = await getImageViewerSamlUrl(mychartRequest, fdi, collector);
       if (session && options?.followSaml) {
         const viewer = await followSamlChain(mychartRequest, session.samlUrl);
-        if (viewer) {
+        // Only an eUnity handoff has a page to record. An organization on
+        // another viewer vendor still gets its SAML URL recorded above, which
+        // is what the viewer-link fallback needs.
+        if (viewer?.kind === 'eunity') {
           collector.requests.push({ path: viewer.viewerUrl, method: 'GET', status: 200, contentType: 'text/html', body: viewer.viewerBody });
         }
       }

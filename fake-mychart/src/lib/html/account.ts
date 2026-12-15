@@ -33,7 +33,7 @@ export function billingDetailsPage(encId: string): string {
     <div id="content"><div class="loading">Loading billing details...</div></div>
     ${inlineScript('billing-details-controller.js')}
     <script>
-      accountDetailsController.Initialize({ "ID": "742", "EncID": "${encId}", "EncCID": "" });
+      accountDetailsController.Initialize({ "ID": "742", "EncID": "${encId}", "EncBillSys": "HOMER-BILLSYS", "EncCID": "" });
     </script>
     ${inlineScript('billing-details.js')}
   `);

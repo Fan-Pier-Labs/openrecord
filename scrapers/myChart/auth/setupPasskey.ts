@@ -160,15 +160,32 @@ export async function setupPasskey(
   const createPasskeyResult = await createPasskeyResp.json();
   logger.debug('  CreatePasskey response keys:', Object.keys(createPasskeyResult).join(', '));
 
-  // Check for success — the response should contain passkey metadata
-  if (createPasskeyResult.rawId || createPasskeyResult.RawId || createPasskeyResult.success || createPasskeyResult.Success) {
-    logger.debug('  Passkey registered successfully!');
-  } else if (createPasskeyResult.name || createPasskeyResult.Name) {
-    // Some instances might return just the passkey object directly
-    logger.debug('  Passkey registered successfully! Name:', createPasskeyResult.name || createPasskeyResult.Name);
-  } else {
-    logger.debug('  Passkey registration may have failed. Check the response above.');
+  // Success is passkey metadata or a success flag; some instances answer with
+  // just the passkey object, named.
+  const answeredSuccess = Boolean(
+    createPasskeyResult.rawId || createPasskeyResult.RawId || createPasskeyResult.success ||
+    createPasskeyResult.Success || createPasskeyResult.name || createPasskeyResult.Name,
+  );
+  if (!answeredSuccess) {
+    // A 200 with no sign it worked: read the account's passkeys back rather
+    // than hand over a credential MyChart didn't keep, which would fail at the
+    // first login. A list that can't be read settles nothing, and a 200 means
+    // the server most likely took it, so the credential is handed back rather
+    // than a passkey that may well be live thrown away.
+    const mine = sameRawId(registrationResult.credential.credentialId);
+    const listed = await listPasskeys(mychartRequest);
+    const kept = listed === null || listed.some((entry) => {
+      const id = passkeyRawId(entry);
+      return id !== undefined && sameRawId(id) === mine;
+    });
+    if (!kept) {
+      throw new CredentialSetupError(
+        'MYCHART_WRITE_NOT_CONFIRMED',
+        'MyChart answered the passkey registration without saying it worked, and its passkey list does not show the new passkey.',
+      );
+    }
   }
+  logger.debug('  Passkey registered.');
 
   // Step 4: name it. The credential was created whatever the envelope above
   // said, so this runs on every path — and its own failure never withdraws a
@@ -184,6 +201,11 @@ export async function setupPasskey(
   }
 
   return registrationResult.credential;
+}
+
+/** A passkey id in one form, so standard and URL-safe base64 compare equal. */
+function sameRawId(id: string): string {
+  return id.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 /**

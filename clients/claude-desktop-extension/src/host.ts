@@ -2,6 +2,7 @@
 
 import type { McpHost } from '../../shared/mcp-server/host';
 import { version } from '../manifest.json';
+import { registerBrowserImportTools } from './browser-import-tools';
 import { registerCalendarTools } from './calendar-tools';
 import { calendarSyncStatus } from './google-calendar/applet';
 import { registerTelemetryTool } from './telemetry-tool';
@@ -14,6 +15,7 @@ export const MCPB_HOST: McpHost = {
   app: 'mcpb',
   version,
   registerExtraTools: (server) => {
+    registerBrowserImportTools(server);
     registerCalendarTools(server);
     registerTelemetryTool(server);
   },

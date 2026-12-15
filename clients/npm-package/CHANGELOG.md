@@ -1,5 +1,110 @@
 # Changelog
 
+## Unreleased — `acceptTerms` is gone (breaking)
+
+Every login accepts MyChart's Terms & Conditions again, with no opt-out. The `acceptTerms` option
+on `MyChartClient.connect*`, the login functions, `machineLogin` and `humanLogin` is removed, along
+with the `terms_not_accepted` state, the `termsPresented` flag and the `MYCHART_TERMS_NOT_ACCEPTED`
+code.
+
+## Unreleased — `setupPasskey` confirms an unclear registration
+
+When `CreatePasskey` answered 200 with no sign it worked, `setupPasskey` logged "may have failed"
+and returned the credential anyway. It now reads the passkey list back and throws a
+`CredentialSetupError` with `MYCHART_WRITE_NOT_CONFIRMED` when the list doesn't show the new
+passkey. A list that can't be read still returns the credential, as before.
+
+## Unreleased — `MyChartErrors`: each error code by name
+
+`MyChartErrors.UNSUPPORTED_HOST` is `'MYCHART_UNSUPPORTED_HOST'`, and so on for every code in
+`MYCHART_ERROR_CODES`. A consumer that branches on a code compares against it instead of a string
+literal, so TypeScript catches a misspelled name. Frozen; built from the same list.
+
+## Unreleased — `downloadDocument` failures carry their codes
+
+`downloadDocument` rethrew a document lookup's failure without its code, so a caller could only
+tell a view-only document from a missing one by its message. Each now carries the code of the
+failure it caught: `MYCHART_NO_SUCH_DOCUMENT`, `MYCHART_DOCUMENT_NOT_RELEASED` or
+`MYCHART_DOWNLOAD_FAILED`, as `docs/error-codes.md` lists them. Messages are unchanged.
+
+## Unreleased — `isOnAccountHolder(request)` says whose chart a session is on
+
+`true` on the account holder's own record (and on an account that reaches no other), `false` on a
+family member's, `null` when the portal can't tell. It settles what a login's
+`activePatient.isAccountHolder` leaves null, which on most instances is every login, without a
+caller combining `checkProxyContext`'s `targets`, `active` and `determinedBy` itself. Also on the
+client as `client.isOnAccountHolder()`. Read-only; throws `ProxyDiscoveryFailedError` when no
+surface answered.
+
+## Unreleased — `setKeepAlive(false)` turns the keepalive off for the process
+
+The shared keepalive enrolls every session after its first successful request, including a session
+returned by `machineLogin` or `humanLogin`, and pings it every 30 seconds until the hospital ends
+it. A server that signs in, reads and leaves had no way to opt out short of building every session
+through `MyChartClient` with `keepalive: false`. `setKeepAlive(false)` stops the interval, drops
+the sessions the keepalive enrolled on its own, and enrolls nothing after. Sessions a client stored
+itself stay stored. It is off only when you call it; the default is unchanged.
+
+## Unreleased — the CLI no longer reads browser saved passwords (breaking)
+
+`--read-login-from-browser` is gone, and so is the browser scan behind `--host` with no other
+credentials and the interactive "scan browsers" choice. `--host` alone now signs in with the saved
+passkey and otherwise asks for `--user`/`--pass`. npm's publish-time malware scan blocks a package
+that decrypts browser password stores, so that code now ships only in the Claude Desktop extension,
+which is also the only place `import_browser_passwords` and `connect_imported_account` remain:
+`mychart-cli mcp` no longer offers them. The `node-sqlite3-wasm.wasm` file left the package with it.
+
+## Unreleased — `MyChartClient` says which chart it connected to
+
+`connect` and `connectWithPasskey` report `activePatient` on a `connected` result — the active
+record's `isAccountHolder`, its id, and the patient's name, DOB and MRN — read off the page the
+login had already fetched, so an unattended pull that must only ever store the account holder's
+own records can check before it writes anything, without a second request. The same object is on
+the client as `client.activePatient`, which is where a login finished after a 2FA challenge
+reports it: `complete()` resolves to the client itself, and changing that return would have broken
+every existing caller. `ActivePatient` is exported.
+
+**`null` is "the portal did not say", not "no proxy access".** A login that ends somewhere other
+than `/Home`, and an instance that writes its patient selector in markup we don't recognise, both
+read as all-nulls — so a caller that must not write one person's records against another refuses
+on `null` exactly as it does on `false`. The login spends no request beyond itself, so settling a
+`null` is the caller's own call: `client.discoverProxyTargets()` returns `[]` only when a surface
+answered and the account reaches no other chart, and throws `ProxyDiscoveryFailedError` when none
+answered.
+
+What is verified and what is not: that a fresh session starts on the account holder's own record is
+**believed, not confirmed** against a live proxy-capable instance, which is why this is reported
+rather than promised. On the one live instance probed it has to be settled — its `/Home` names the
+records without saying which one is active. And `client.activePatient` is what the login read, not
+a live answer: `fromSerialized` never logged in and reports all nulls, and a silent re-login
+mid-session does not refresh it. See
+[login modes](../../docs/login-modes.md#which-chart-the-session-landed-on).
+
+## Unreleased — an unsupported image viewer is distinguishable from a failed download
+
+`downloadImagingStudyDirect` speaks one vendor's protocol — **eUnity** — and MyChart hands imaging
+off to whichever viewer the organization bought. An organization on another one (NilRead, say) came
+back as the error `Failed to follow SAML chain to eUnity`, which a consumer cannot tell from a
+transient failure. The two want opposite handling: an unsupported viewer is permanent and the
+fallback is to hand the user the study's own short-lived viewer link, while a failure is worth
+retrying.
+
+`DirectDownloadResult` and `StudyImagePayload` now carry `unsupportedViewer` —
+`{ vendor, viewerOrigin, message }` — set only when the imaging handoff **completed** on a viewer
+that is not eUnity. A transient failure leaves it unset and reports in `errors`, as before. Also
+`detectImagingViewerVendor(url, body?)`, `describeImagingViewerVendor(vendor)`,
+`SUPPORTED_IMAGING_VIEWER_VENDOR` and the `ImagingViewerVendor` / `UnsupportedImagingViewer` types.
+`followSamlChain` returns a discriminated `ImagingViewerHandoff` rather than a session-or-null.
+
+The signal does not depend on recognising the vendor: `vendor` is `'nilread'` or `'unknown'`, a
+label for the message a user reads and never a claim about a protocol. **NilRead is not supported**
+and nothing here has ever talked to a NilRead server — what it would take is written up in
+[scrapers/myChart/eunity/README.md](../../scrapers/myChart/eunity/README.md#other-viewers).
+
+`viewerOrigin` is the origin alone, and the "could not extract study params" error no longer
+carries the full viewer URL: that URL is a single-use credential and can carry an accession number
+and an MRN, and these strings reach logs.
+
 ## Unreleased — `RawResponse` and `RawRequestRecord` are exported, and the envelope is a contract
 
 The types the `fetch…Raw` family returns are now exported, so code that stores or post-processes an
@@ -103,6 +208,32 @@ Also exported: `checkProxyContext(req, patient?)` and `MyChartClient.checkProxyC
 which answer *which record is the portal on* directly — `{ current, active, determinedBy }`, where
 `determinedBy: 'unknown'` says `active` is not evidence — rather than leaving a caller to infer it
 from `isSelected` over a list that carries no selection flag at all on one discovery surface.
+
+## Unreleased — a login outcome says whose chart the session is on
+
+`machineLogin` / `humanLogin` now report `activePatient` on every `logged_in` outcome, and the new
+`ActivePatient` type is exported. A consumer whose rule is "only ever store the account holder's
+own records" had to spend a second request — `discoverProxyTargets` or `verifyActiveProxyTarget` —
+after every single login to find out whether it was allowed to write what it had just read.
+MyChart's active patient is server-side session state, so there was nothing on the session object
+to consult. The login's own landing page already carries the answer, and we were throwing it away.
+
+Every field is nullable and the nulls are load-bearing: `isAccountHolder: null` means the portal
+did not say which record is active, **not** that there is no proxy access. A caller that must
+not read the wrong family member's chart treats `null` as "don't know" and checks, rather than as
+"it's fine". The login spends no request beyond itself to fill a null: a caller that needs one
+settled calls `discoverProxyTargets`, whose `/ProxySwitch` JSON marks the active record and the
+account holder's own.
+
+What one real instance actually served, probed rather than inferred: `POST …/Login/DoLogin`
+redirects to `/Home` and the full page comes back, print header included, so `name`, `dob` and
+`mrn` populate for free. But that instance names the accessible records in a script payload with
+**no selection flag and no self flag of any kind** — so `isAccountHolder` and `recordId` came back
+`null`, and a caller there has to call `discoverProxyTargets` to settle them.
+
+Additive for anyone reading an outcome. Breaking only for code that *constructs* a `logged_in`
+outcome — the field is required, not optional, because a caller silently receiving `undefined`
+would read it as "no proxy access" and write the file.
 
 ## Unreleased — `getMyChartSite(hostname)`: exact host lookup
 

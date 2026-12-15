@@ -13,3 +13,16 @@
  */
 export const MASKED_EMAIL_RE = /(?<![\w*])[\w*]\w*\*[\w*]*@[\w.]+/;
 export const MASKED_PHONE_RE = /(?<!\*)\*\*[\d*-]*\d{4}/;
+
+/**
+ * The same masked number, for scanning a whole document rather than text a
+ * person reads.
+ *
+ * `**` is also JavaScript's exponent operator, so `2**1024` in a page's inline
+ * script reads as a number masked down to its last four digits — which is how
+ * `**1024` got as far as the "where your code went" string. A masked contact is
+ * printed for a person to read, so it never follows an identifier, a digit or a
+ * closing bracket; excluding those start offsets costs no real match and keeps
+ * the linear-time property the patterns above were rewritten for.
+ */
+export const MASKED_PHONE_IN_DOCUMENT_RE = /(?<![\w*)\]])\*\*[\d*-]*\d{4}/;

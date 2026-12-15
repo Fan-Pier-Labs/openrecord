@@ -28,6 +28,9 @@ arrived. Before these codes the only signals were `err.message` and `err.name`:
 | `MachineLoginOutcome`, `HumanLoginOutcome` | `code` on `failed`, `needs_human`, `invalid_login` |
 | Our own telemetry | `ErrorReport.code` |
 
+To branch on a code, compare against `MyChartErrors`, each code by its name without the prefix,
+so TypeScript checks the name: `if (code === MyChartErrors.UNSUPPORTED_HOST)`.
+
 `myChartErrorCode(err)` returns `null` when this library did not classify the failure — a bug of
 ours, a platform error, a consumer's own throw. **Null is the honest answer**: map it to your own
 "unknown" rather than take a neighbouring code that means something specific.
@@ -59,6 +62,19 @@ rest, keeps working across minors.
 | `MYCHART_ERROR_PAGE` | Epic's own ASP.NET error page, served 200 or pointed at by a redirect | Yes |
 | `MYCHART_WAF_BLOCKED` | The firewall in front of MyChart rejected the request; MyChart never saw it | Yes |
 
+### Never reached MyChart at all
+
+| Code | Means | Retry? |
+| --- | --- | --- |
+| `MYCHART_TIMEOUT` | The host took the connection and did not answer inside the two-minute deadline | Yes |
+| `MYCHART_NETWORK` | No answer at all: DNS, a refused or reset connection, an unreachable host | Yes |
+| `MYCHART_TLS` | The TLS handshake failed — expired, self-signed or wrong-host certificate, no shared protocol | Not usefully |
+
+All three arrive from the platform as `TypeError: fetch failed`. `scrapers/http.ts` is the only
+place that can still see the cause, so it is the only place that names it; the platform's own code
+(`ENOTFOUND`, `ERR_TLS_CERT_ALTNAME_INVALID`) is in the message and the original error is on
+`cause`. The host is named, never the path — a download URL carries a one-time key.
+
 ### Session and tokens
 
 | Code | Means | Retry? |
@@ -82,7 +98,6 @@ rest, keeps working across minors.
 | `MYCHART_2FA_REQUIRED` | A code is wanted and nothing stored can answer it | No — a person must sign in |
 | `MYCHART_TOTP_REJECTED` | MyChart rejected the code from a TOTP secret, stored or just issued | No |
 | `MYCHART_INVALID_2FA_CODE` | MyChart rejected the 2FA code it was given | No — ask for it again |
-| `MYCHART_TERMS_NOT_ACCEPTED` | Terms & Conditions are up and this login was told not to accept them | No — a person must read them |
 | `MYCHART_TERMS_ACCEPT_FAILED` | Terms blocked the sign-in and the attempt to accept them failed | Yes |
 | `MYCHART_PASSKEY_UNAVAILABLE` | The instance does not offer passkey sign-in | Never for this host |
 | `MYCHART_PASSKEY_CHALLENGE_FAILED` | MyChart would not issue a WebAuthn challenge — signing in, or registering | Yes |

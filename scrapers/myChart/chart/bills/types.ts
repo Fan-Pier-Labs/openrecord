@@ -310,20 +310,22 @@ export interface StatementItem {
   LinkDescription: string;
   IsRead: boolean;
 
-  // this is the fileKey param on the PDF download call
+  // empty when MyChart has no PDF for the statement (the web page then shows an HTML one)
   ImagePath: string;
 
-  // this is the token param on the PDF download call
-  Token: string;
+  // only the mobile app's download uses it; null on a live instance's web API
+  Token: string | null;
   IsPaperless: boolean;
+  // `id` on the web download
   PrintID: string;
+  // `magicId` on the web download
+  MagicId?: string;
   StatementAmountDisplay: string;
   IsEB: boolean;
   Format: number;
   IsDetailBill: boolean;
   BillingSystem: number;
 
-  // this is the billSys param on the PDF download call
   EncBillingSystem: string;
   RecordID: string;
 }

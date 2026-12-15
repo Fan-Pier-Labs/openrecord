@@ -155,13 +155,37 @@ export async function fetchDcsFile(
   // only fires when MyChart itself did not say the file was HTML.
   if (contentType.includes('text/html') && !declaredMime.includes('html')) fail('a web page instead of the file');
 
+  const mimeType = declaredMime || contentType.split(';')[0]!.trim();
   const extension = extensionFrom(downloadUrl);
   const named = dispositionFileName(response.headers.get('content-disposition') ?? '')
     || (displayName && extension ? `${displayName}.${extension}` : displayName);
   return {
     fileName: safeFileName(named, extension ? `document.${extension}` : 'document'),
-    mimeType: declaredMime || contentType.split(';')[0]!.trim(),
-    bytes,
+    mimeType,
+    bytes: mimeType.includes('html') ? wrapHtmlFragment(bytes, displayName, contentType) : bytes,
     displayName,
   };
+}
+
+/**
+ * MyChart serves an e-signed HTML document as the bare `<main>` fragment its
+ * viewer injects (7 of 7 on a live instance): no doctype, no charset, no
+ * `<body>`. Saved as-is, a browser opens it in quirks mode and guesses the
+ * encoding. Wrap it into a document; a body that already is one is untouched.
+ */
+export function wrapHtmlFragment(bytes: Uint8Array, title: string, contentType: string): Uint8Array {
+  const head = new TextDecoder().decode(bytes.subarray(0, 4096));
+  if (/<!doctype|<html[\s>]/i.test(head)) return bytes;
+  const charset = /charset=([\w-]+)/i.exec(contentType)?.[1] ?? 'utf-8';
+  const escaped = title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const encoder = new TextEncoder();
+  const before = encoder.encode(
+    `<!DOCTYPE html>\n<html><head><meta charset="${charset}"><title>${escaped}</title></head><body>\n`,
+  );
+  const after = encoder.encode('\n</body></html>\n');
+  const out = new Uint8Array(before.length + bytes.length + after.length);
+  out.set(before, 0);
+  out.set(bytes, before.length);
+  out.set(after, before.length + bytes.length);
+  return out;
 }

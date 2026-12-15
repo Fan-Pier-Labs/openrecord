@@ -86,6 +86,12 @@ const ARGS: Record<string, ArgSupplier> = {
     };
     return { hno_id: letters.letters[0]!.hnoId, csn: letters.letters[0]!.csn };
   },
+  get_provider_details: async (s) => {
+    const team = (await executeCapability(s, 'get_care_team', { mode: 'json' })) as {
+      ProvidersList: Array<{ ID: string }>;
+    };
+    return { provider_id: team.ProvidersList[0]!.ID };
+  },
 };
 
 async function firstVisitCsn(session: MyChartRequest): Promise<string> {

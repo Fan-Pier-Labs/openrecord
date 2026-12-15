@@ -66,6 +66,13 @@ Downloading the pixels is [`../../eunity/`](../../eunity/); decoding them is
   (`imageStudies`, `scans`, `narrative`, `reportDetails`). Because the classifier is a
   heuristic, it publishes its own audit trail: `isImagingByName` and `isImagingByContent`
   say *why* an order was classified as imaging.
+- **A radiology report's words may be only in `reportContentText`.** On one instance,
+  reported by a downstream consumer, 10 of 13 imaging studies came back with
+  `studyResult.impression` and `.narrative` both `""`, and the radiologist's findings
+  existed only in the rendered report. A reader that wants a study's prose should take the
+  first non-blank of `impression`, `narrative`, the first `providerComments[].commentText`,
+  then `reportContentText` (which repeats the first two when they are present). The
+  processor passes all four through unchanged and does not pick one.
 - **Two ways to find the viewer context.** Normally the report HTML embeds a
   `data-fdi-context` JSON attribute holding `fdi` and `ord`. Some instances (observed on
   Mass General Brigham) never embed it — each result instead carries a structured

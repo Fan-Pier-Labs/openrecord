@@ -127,15 +127,6 @@ bare-string body, the HTML hidden input, the empty-body `/Home` fallback, and th
 bounce that must *not* fall back. Same reasoning: fake-mychart serves one shape, so this suite is the
 only place the matrix runs.
 
-**One suite brings its own server.**
-`scrapers/myChart/__tests__/fake-mychart/launcher.integration.test.ts` calls
-`startFakeMyChart()` — the entry point the `fake-mychart` npm package publishes — so it starts and
-stops its own process on a free port and ignores `FAKE_MYCHART_HOST` and the compose service. What it
-needs instead is fake-mychart's production build: `cd fake-mychart && bun install && bun run build`,
-which the `integration` job does in a step of its own. Without it the suite fails with that command
-in the message. It is the only place the published launcher, and the tarball's `files` list behind
-it, are exercised the way an outside project exercises them.
-
 **Protocol detection**: hostnames without a dot (e.g. Docker service names like
 `fake-mychart:3000`) automatically use HTTP instead of HTTPS.
 

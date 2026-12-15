@@ -17,11 +17,22 @@ sibling [`../insurancePayers/`](../insurancePayers/).
 | --- | --- | --- |
 | `GET /Insurance` | — | antiforgery token only (see below) |
 | `POST /Insurance/Coverages/GetCoverages` | `isStandAlone=true&encounterCsn=&encounterDepartmentId=&encounterDTE=` (form-encoded) | the coverages |
+| `POST /Insurance/Coverages/GetStandaloneCoverages` | `encounterCsn=&encounterDepartmentId=&encounterDTE=` (form-encoded) | the coverages, only when `GetCoverages` answered every list `null` |
 
 The four form fields are `$$WP.Insurance.CoveragesController._loadCoverages`' own.
 `isStandAlone` is true on the standalone Insurance activity; the three `encounter*` fields
 carry pre-visit verification context when the same component runs inside eCheck-In, and are
 empty here exactly as the standalone page sends them.
+
+**Two live instances answer `GetCoverages` with all five lists `null`** (and `Settings: null`),
+an envelope that says nothing about coverage. Their Insurance page's controller
+(`bundles/insurance-controllers`) does not call `GetCoverages` at all: `_loadCoverages` posts
+`GetStandaloneCoverages` on the standalone page (`GetEmbeddedCoverages` inside a visit) with
+the three `encounter*` fields. Asked that, both answered the same envelope with real arrays and
+the same 35-field coverage element — 7 and 1 active coverages. The scraper still asks
+`GetCoverages` first, because that is what the four earlier captures answered, and asks
+`GetStandaloneCoverages` only on the all-`null` answer; whether the earlier instances serve
+`GetStandaloneCoverages` too is unverified.
 
 ## Notes and research
 
