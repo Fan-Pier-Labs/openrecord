@@ -7,6 +7,13 @@ on `MyChartClient.connect*`, the login functions, `machineLogin` and `humanLogin
 with the `terms_not_accepted` state, the `termsPresented` flag and the `MYCHART_TERMS_NOT_ACCEPTED`
 code.
 
+## Unreleased — `setupPasskey` confirms an unclear registration
+
+When `CreatePasskey` answered 200 with no sign it worked, `setupPasskey` logged "may have failed"
+and returned the credential anyway. It now reads the passkey list back and throws a
+`CredentialSetupError` with `MYCHART_WRITE_NOT_CONFIRMED` when the list doesn't show the new
+passkey. A list that can't be read still returns the credential, as before.
+
 ## Unreleased — `MyChartErrors`: each error code by name
 
 `MyChartErrors.UNSUPPORTED_HOST` is `'MYCHART_UNSUPPORTED_HOST'`, and so on for every code in
