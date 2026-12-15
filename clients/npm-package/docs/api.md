@@ -479,6 +479,25 @@ resetLogSink();                                               // back to console
 
 The sink is process-wide, like the logger.
 
+## Keepalive
+
+Every session that answers a request is enrolled in a shared keepalive, which pings MyChart's two
+keepalive pages every 30 seconds, as MyChart's own page does. That suits a person who will use the
+session again in a minute. A server that signs in, reads and leaves doesn't need it: its requests
+keep the session alive while it reads, and once it's done, an enrolled session keeps pinging the
+hospital from the server's addresses until the hospital ends it. Turn it off for the process:
+
+```ts
+import { setKeepAlive } from 'mychart-cli';
+
+setKeepAlive(false); // no session is enrolled or pinged; any enrolled ones are dropped
+setKeepAlive(true);  // back to the default
+```
+
+Like the log sink, it's process-wide. It covers every session, whether it came from a
+`MyChartClient`, `machineLogin`, `humanLogin` or a renewal. `keepalive: false` on a client opts
+out that one client.
+
 ## Imaging and CLO image conversion
 
 MyChart hands imaging off to whichever DICOM viewer the organization bought. **Only eUnity is
