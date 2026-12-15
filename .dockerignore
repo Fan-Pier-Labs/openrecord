@@ -16,3 +16,6 @@ node_modules
 # Agent worktrees are full checkouts of this repo — including them would make
 # the build context recursive.
 .claude/worktrees
+
+# Deployed on its own (fake-mychart/origin-dns-lambda/deploy.sh), not part of the app image.
+fake-mychart/origin-dns-lambda

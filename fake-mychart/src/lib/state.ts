@@ -17,6 +17,7 @@ import { resetProxyDiscoveryMode } from './proxy';
 import { resetRequireTerms } from './terms';
 import { resetEpicVersion } from './epicVersion';
 import { resetFailingEndpoints } from './outage';
+import { resetPasskeyChallenges } from './passkeyChallenge';
 
 /**
  * Homer's own patient record id. Real instances give the account holder a real
@@ -32,6 +33,14 @@ const MARGE_SELF_PROXY_ID =
 type Passkey = {
   rawId: string;
   name: string;
+  /**
+   * The credential's COSE public key (base64), lifted out of the attestation
+   * `CreatePasskey` was given. Every assertion's signature is checked against
+   * it at login. **Never serialized into an endpoint's response** — no real
+   * instance hands the public key back, and the passkey endpoints project it
+   * out (`publicPasskey` in `src/handlers/passkeys.ts`).
+   */
+  publicKey: string | null;
   createdOnDevice: string;
   creationInstant: string;
   lastUsedInstant: string | null;
@@ -284,6 +293,7 @@ export function resetState(): void {
   resetFailingEndpoints();
   resetDatasetCache();
   resetOutbox();
+  resetPasskeyChallenges();
 }
 
 export type ActiveRecord = {

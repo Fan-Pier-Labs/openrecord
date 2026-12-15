@@ -2240,9 +2240,11 @@ export const billingStatements = {
         LinkDescription: 'View the statement sent on January 15, 2026 (PDF).',
         IsRead: false,
         ImagePath: 'HOMER-STMT-001',
-        Token: 'HOMER-TOKEN-001',
+        // Null on a live instance's web API; only the mobile app's download uses it.
+        Token: null,
         IsPaperless: false,
         PrintID: 'HOMER-PRINT-001',
+        MagicId: 'HOMER-MAGIC-001',
         StatementAmountDisplay: '$350.00',
         IsEB: false,
         Format: 1,
@@ -3344,6 +3346,15 @@ export const ctImaging = {
       instanceUIDs: ['1.3.51.0.7.300000003.44444.55555.66666.77777.88888.99999.1'],
       seriesDescription: 'SCOUT',
       cloPrefix: 'diagonal_510x510',
+    },
+    {
+      // An 8-bit image (bitsStored 8). A real eUnity serves these with one
+      // byte plane per subband — no MSB blocks — and the overflow bits at
+      // bit 8, a layout the decoder once rejected outright.
+      seriesUID: '1.3.51.0.7.400000004.12121.23232.34343.45454.56565.67676',
+      instanceUIDs: ['1.3.51.0.7.400000004.12121.23232.34343.45454.56565.67676.1'],
+      seriesDescription: 'SCREEN SAVE',
+      cloPrefix: 'checkerboard_8bit_512x512',
     },
   ],
 };

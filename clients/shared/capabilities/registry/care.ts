@@ -3,6 +3,8 @@
 /** The `Care` group — everything the care team sends, orders, or assigns. */
 
 import { fetchCareTeamRaw, careTeamProcessor } from '../../../../scrapers/myChart/chart/careTeam/careTeam';
+import { fetchProviderDetailsRaw, providerDetailsProcessor } from '../../../../scrapers/myChart/chart/providerDetails/providerDetails';
+import { fetchProviderPhoto } from '../../../../scrapers/myChart/chart/providerDetails/providerPhoto';
 import { fetchReferralsRaw, referralsProcessor } from '../../../../scrapers/myChart/chart/referrals/referrals';
 import {
   fetchLettersRaw,
@@ -35,6 +37,43 @@ export const CARE_CAPABILITIES: readonly CapabilityImpl[] = [
     params: [],
     run: (request) => fetchCareTeamRaw(request),
     processor: careTeamProcessor,
+  },
+  {
+    id: 'get_provider_details',
+    title: 'Provider details',
+    description:
+      "One provider's profile: credentials, specialties, NPI, clinic locations with phone numbers, state licenses and photo URL. Identify the provider with the `ID` from get_care_team.",
+    kind: 'read',
+    group: 'Care',
+    lessFrequentlyUsed: true,
+    params: [
+      {
+        name: 'provider_id',
+        type: 'string',
+        description: 'The provider\'s `ID` from get_care_team. Copy it verbatim; it is an opaque token, not an NPI.',
+        required: true,
+      },
+    ],
+    run: (request, args) => fetchProviderDetailsRaw(request, requireStr(args, 'provider_id')),
+    processor: providerDetailsProcessor,
+  },
+  {
+    id: 'get_provider_photo',
+    title: 'Provider photo',
+    description: "A provider's headshot, by the `photoUrl` from get_provider_details.",
+    kind: 'read',
+    group: 'Care',
+    lessFrequentlyUsed: true,
+    returnsFile: true,
+    params: [
+      {
+        name: 'photo_url',
+        type: 'string',
+        description: 'The `photoUrl` from get_provider_details, copied verbatim. Only paths on this MyChart instance are fetched.',
+        required: true,
+      },
+    ],
+    run: (request, args) => fetchProviderPhoto(request, requireStr(args, 'photo_url')),
   },
   {
     id: 'get_referrals',

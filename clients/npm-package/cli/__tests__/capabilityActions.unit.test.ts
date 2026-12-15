@@ -133,6 +133,20 @@ describe('runCapabilityAction', () => {
   });
 });
 
+describe('the full scrape under --mode json', () => {
+  it('puts a failed category in the one collected object, keyed by capability, with its code', async () => {
+    const collected: Record<string, unknown> = {};
+    const ok = await runCapabilityAction(
+      MEDICATIONS, session(familyRequest(CHILD_ID)), undefined, {}, undefined, undefined, 'json', collected,
+    );
+
+    expect(ok).toBe(false);
+    const entry = collected.get_medications as { error: { code: unknown; message: string } };
+    expect(entry.error.message).toContain("MyChart is currently on 'Bart Simpson'");
+    expect(entry.error).toHaveProperty('code');
+  });
+});
+
 describe('jsonSafeReplacer', () => {
   it('summarizes Uint8Arrays', () => {
     expect(jsonSafeReplacer('k', new Uint8Array(5))).toBe('<5 bytes>');

@@ -4,7 +4,7 @@ import { describe, it, expect, afterEach } from 'bun:test';
 import { MyChartRequest } from '../myChartRequest';
 import { makeAuthenticatedRequest, SessionExpiredError } from '../makeAuthenticatedRequest';
 import { looksLikeSignedOutPage } from '../signedOutPage';
-import { sessionStore } from '../sessionStore';
+import { sessionStore, setKeepAlive } from '../sessionStore';
 
 const LOGIN_PAGE_HTML = `<!DOCTYPE html><html><head><title>MyChart - Login Page</title></head>
 <body class="loginPage isPrelogin">
@@ -260,6 +260,18 @@ describe('makeAuthenticatedRequest', () => {
     await makeAuthenticatedRequest(optedOut.request, { path: '/Clinical/Allergies' });
     const optedOutRegistered = [...sessionStore.all().values()].some((e) => e.request === optedOut.request);
     expect(optedOutRegistered).toBe(false);
+  });
+
+  it('enrolls nothing while setKeepAlive(false) is in force', async () => {
+    setKeepAlive(false);
+    try {
+      const { request, state } = fakeMyChart();
+      state.loggedIn = true;
+      await makeAuthenticatedRequest(request, { path: '/Clinical/Allergies' });
+      expect([...sessionStore.all().values()].some((e) => e.request === request)).toBe(false);
+    } finally {
+      setKeepAlive(true);
+    }
   });
 });
 

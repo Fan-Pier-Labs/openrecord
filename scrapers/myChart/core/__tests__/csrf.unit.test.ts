@@ -83,6 +83,40 @@ describe('fetchSessionCsrfToken — the /Home fallback', () => {
     expect(await fetchSessionCsrfToken(req)).toBeNull()
   })
 
+  // The empty endpoint is a property of the deployment, so a session that has
+  // met it once stops paying for it: the saving is one round trip on every
+  // later TOTP, passkey or imaging flow in the same session.
+  it('skips the dead endpoint for the rest of the session once it has answered with nothing', async () => {
+    const { req, callsTo } = createMockRequest({
+      '/Home/CSRFToken': () => new Response('', { status: 200 }),
+      '/Home': () => htmlResponse(pageWithCsrfToken(CSRF)),
+    })
+
+    expect(await fetchSessionCsrfToken(req)).toBe(CSRF)
+    expect(await fetchSessionCsrfToken(req)).toBe(CSRF)
+    expect(await fetchSessionCsrfToken(req)).toBe(CSRF)
+
+    expect(callsTo('/Home/CSRFToken').length).toBe(1)
+    expect(callsTo('/Home').length).toBe(3)
+  })
+
+  // Skipping the endpoint skips its T&C check too, so the fallback has to carry
+  // one. On the URL only: /Home's own asset URLs mention termsconditions.
+  it('returns null when /Home itself redirects to Terms & Conditions', async () => {
+    const { req } = createMockRequest({
+      '/Home/CSRFToken': () => new Response('', { status: 200 }),
+      '/Home': () => {
+        const res = htmlResponse(pageWithCsrfToken('tc-token'))
+        Object.defineProperty(res, 'url', {
+          value: 'https://mychart.example.org/MyChart/Authentication/TermsConditions',
+        })
+        return res
+      },
+    })
+
+    expect(await fetchSessionCsrfToken(req)).toBeNull()
+  })
+
   it('returns null rather than throwing when the /Home fallback itself fails', async () => {
     const { req } = createMockRequest({
       '/Home/CSRFToken': () => new Response('', { status: 200 }),

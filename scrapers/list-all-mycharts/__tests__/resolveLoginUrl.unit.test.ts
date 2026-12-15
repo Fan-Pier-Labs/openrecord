@@ -88,10 +88,18 @@ describe('resolveLoginUrl', () => {
       'https://c.example.org/': html('forbidden', 403),
       'https://d.example.org/': () => new Error('The operation timed out.'),
     });
-    expect(await resolveLoginUrl('https://a.example.org/')).toEqual({ kind: 'down', reason: 'Unable to connect' });
+    // scraperFetch names the host and keeps the platform's own words, so the
+    // reason says which host failed and not only that something did.
+    expect(await resolveLoginUrl('https://a.example.org/')).toEqual({
+      kind: 'down',
+      reason: 'a.example.org could not be reached: Unable to connect',
+    });
     expect(await resolveLoginUrl('https://b.example.org/')).toEqual({ kind: 'down', reason: 'HTTP 503' });
     expect(await resolveLoginUrl('https://c.example.org/')).toEqual({ kind: 'down', reason: 'HTTP 403' });
-    expect(await resolveLoginUrl('https://d.example.org/')).toEqual({ kind: 'down', reason: 'The operation timed out.' });
+    expect(await resolveLoginUrl('https://d.example.org/')).toEqual({
+      kind: 'down',
+      reason: 'd.example.org could not be reached: The operation timed out.',
+    });
   });
 
   it('gives up after five redirects', async () => {
