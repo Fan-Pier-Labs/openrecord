@@ -41,7 +41,7 @@ import type { MyChartRequest } from './myChartRequest';
 import type { RequestConfig } from './types';
 import { describeResponseFailure, type RawCollector } from './rawResponse';
 import type { MyChartErrorCode } from '../../../shared/errorCodes';
-import { safeFileName } from './safeFileName';
+import { dispositionFileName, safeFileName } from './safeFileName';
 import { rec, text } from '../processors/read';
 import type { GetDocumentDetailsLegacy } from './mychart.types';
 
@@ -94,17 +94,6 @@ export interface DcsRequest {
   useOldMobileLink: boolean;
   /** `true` picks `GetDocumentDetailsLegacy`, as the message viewer does. */
   legacy: boolean;
-}
-
-/**
- * `Content-Disposition: attachment; filename="Visit Summary.pdf"` — the name a
- * browser would save, extension included. Preferred over building one from
- * `displayName`, whose extension is inconsistent: it carried `.pdf` on some
- * documents and nothing on others, while the header had it every time.
- */
-function dispositionFileName(header: string): string {
-  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(header);
-  return match ? decodeURIComponent(match[1]!.trim()) : '';
 }
 
 /** `?dcsExt=PDF` off the download link, lower-cased, for the fallback name. */
@@ -166,13 +155,37 @@ export async function fetchDcsFile(
   // only fires when MyChart itself did not say the file was HTML.
   if (contentType.includes('text/html') && !declaredMime.includes('html')) fail('a web page instead of the file');
 
+  const mimeType = declaredMime || contentType.split(';')[0]!.trim();
   const extension = extensionFrom(downloadUrl);
   const named = dispositionFileName(response.headers.get('content-disposition') ?? '')
     || (displayName && extension ? `${displayName}.${extension}` : displayName);
   return {
     fileName: safeFileName(named, extension ? `document.${extension}` : 'document'),
-    mimeType: declaredMime || contentType.split(';')[0]!.trim(),
-    bytes,
+    mimeType,
+    bytes: mimeType.includes('html') ? wrapHtmlFragment(bytes, displayName, contentType) : bytes,
     displayName,
   };
+}
+
+/**
+ * MyChart serves an e-signed HTML document as the bare `<main>` fragment its
+ * viewer injects (7 of 7 on a live instance): no doctype, no charset, no
+ * `<body>`. Saved as-is, a browser opens it in quirks mode and guesses the
+ * encoding. Wrap it into a document; a body that already is one is untouched.
+ */
+export function wrapHtmlFragment(bytes: Uint8Array, title: string, contentType: string): Uint8Array {
+  const head = new TextDecoder().decode(bytes.subarray(0, 4096));
+  if (/<!doctype|<html[\s>]/i.test(head)) return bytes;
+  const charset = /charset=([\w-]+)/i.exec(contentType)?.[1] ?? 'utf-8';
+  const escaped = title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const encoder = new TextEncoder();
+  const before = encoder.encode(
+    `<!DOCTYPE html>\n<html><head><meta charset="${charset}"><title>${escaped}</title></head><body>\n`,
+  );
+  const after = encoder.encode('\n</body></html>\n');
+  const out = new Uint8Array(before.length + bytes.length + after.length);
+  out.set(before, 0);
+  out.set(bytes, before.length);
+  out.set(after, before.length + bytes.length);
+  return out;
 }

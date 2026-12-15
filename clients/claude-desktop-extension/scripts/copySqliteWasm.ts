@@ -4,7 +4,7 @@ import fs from 'fs';
 import path from 'path';
 
 /**
- * For the tsup configs of clients that bundle read-local-passwords.
+ * For the tsup config: read-local-passwords reads browser databases with it.
  * node-sqlite3-wasm loads its WebAssembly module from `__dirname` at require
  * time. After bundling, `__dirname` is `dist/`, so the .wasm has to sit beside
  * the bundle — the JS gets inlined, the .wasm cannot be.

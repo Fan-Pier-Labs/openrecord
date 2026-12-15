@@ -17,6 +17,7 @@ import { resetProxyDiscoveryMode } from './proxy';
 import { resetRequireTerms } from './terms';
 import { resetEpicVersion } from './epicVersion';
 import { resetFailingEndpoints } from './outage';
+import { resetPasskeyChallenges } from './passkeyChallenge';
 
 /**
  * Homer's own patient record id. Real instances give the account holder a real
@@ -32,6 +33,14 @@ const MARGE_SELF_PROXY_ID =
 type Passkey = {
   rawId: string;
   name: string;
+  /**
+   * The credential's COSE public key (base64), lifted out of the attestation
+   * `CreatePasskey` was given. Every assertion's signature is checked against
+   * it at login. **Never serialized into an endpoint's response** — no real
+   * instance hands the public key back, and the passkey endpoints project it
+   * out (`publicPasskey` in `src/handlers/passkeys.ts`).
+   */
+  publicKey: string | null;
   createdOnDevice: string;
   creationInstant: string;
   lastUsedInstant: string | null;
@@ -203,6 +212,15 @@ type State = {
    * chart from listing the account holder's contacts.
    */
   emergencyContactsByRecord: Record<string, typeof homer.emergencyContacts>;
+  /**
+   * Record releases submitted during this session, keyed by patient record id
+   * — what `CreateROIRelease` files and `GetReleaseRecords` then lists under
+   * `pendingReleases`. Mutable and per-patient, so it sits here rather than in
+   * the immutable per-record dataset, which holds the seeded released and
+   * expired ones.
+   */
+  pendingReleasesByRecord: Record<string, Array<Record<string, unknown>>>;
+  releaseIdCounter: number;
   ecIdCounter: number;
   composeIdCounter: number;
   /**
@@ -241,6 +259,8 @@ function freshState(): State {
       [HOMER_SELF_PROXY_ID]: JSON.parse(JSON.stringify(homer.emergencyContacts)),
       ...Object.fromEntries(HOMER_PROXY_RECORDS.map(kid => [kid.id, { relationships: [] }])),
     },
+    pendingReleasesByRecord: {},
+    releaseIdCounter: 500,
     ecIdCounter: 100,
     composeIdCounter: 1000,
     uploadedFiles: {},
@@ -257,6 +277,8 @@ export function resetState(): void {
   state.users = next.users;
   state.conversationsByRecord = next.conversationsByRecord;
   state.emergencyContactsByRecord = next.emergencyContactsByRecord;
+  state.pendingReleasesByRecord = next.pendingReleasesByRecord;
+  state.releaseIdCounter = next.releaseIdCounter;
   state.ecIdCounter = next.ecIdCounter;
   state.composeIdCounter = next.composeIdCounter;
   state.uploadedFiles = next.uploadedFiles;
@@ -271,6 +293,7 @@ export function resetState(): void {
   resetFailingEndpoints();
   resetDatasetCache();
   resetOutbox();
+  resetPasskeyChallenges();
 }
 
 export type ActiveRecord = {

@@ -55,6 +55,56 @@ The authenticator-app setup flow is not stubbed:
 
 `marge` is seeded with the standard test secret `JBSWY3DPEHPK3PXP`, since she starts with TOTP already enabled.
 
+### Passkey assertions are cryptographically verified
+
+Passkey sign-in is a real WebAuthn ceremony, not a `rawId` lookup.
+
+- `POST /api/passkey-management/CreatePasskey` parses the attestation object it is
+  sent and keeps the credential's **COSE public key** with the stored entry
+  (`src/lib/webauthn.ts`). ES256 (`-7`) and RS256 (`-257`) are both accepted,
+  which are the two algorithms `GenerateCreateRequest` advertises in
+  `pubKeyCredParams` — a credential registered under either one has to be able
+  to sign in afterwards. The key is never serialized back out: no real instance
+  returns it, so the passkey endpoints project it off every response.
+- `POST /Authentication/Login/GetPasskeyGetParams` mints a fresh 32-byte
+  challenge, as a real instance does, and now **holds** it. Each is good for
+  one assertion and expires after the 60 seconds the response's `Timeout` and
+  `ExpirationInstantIso` advertise. `POST /reset` forgets them all.
+- `POST /Authentication/Login/DoLogin` with `Type: "PasskeyLogin"` checks, before
+  the signature-counter rule: the client data parses, its `type` is
+  `webauthn.get`, its `challenge` is one this server issued and has not already
+  spent, its `origin` is this instance, the `rpIdHash` in `authenticatorData` is
+  SHA-256 of the RP id (the origin's hostname — both `rp.id` and `RpId` go out
+  empty, which tells the authenticator to derive it that way), and the signature
+  over `authenticatorData || SHA-256(clientDataJSON)` verifies against the stored
+  public key. So a forged, replayed, tampered or absent signature does not get in,
+  and neither does an assertion over a challenge the server never handed out.
+
+#### The checks come from `@simplewebauthn/server`
+
+Attestation parsing and every check above are
+[`@simplewebauthn/server`](https://simplewebauthn.dev)'s, rather than hand-rolled
+CBOR, COSE and signature code. Two things stay here because they are Epic's
+behaviour, not the spec's: the signature-counter rule (`src/handlers/auth.ts`; the
+library's own counter check is turned off by passing a stored counter of 0), and
+which algorithms a registration may use. `src/lib/__tests__/webauthn.unit.test.ts`
+checks the result against blobs a browser authenticator produced, so a library
+upgrade that started refusing a real browser's assertion would fail there.
+
+**Every refusal answers the same `login failed` page a replayed counter gets.**
+That is deliberate, and it is the one thing here that is not modelled on an
+observation: what a real Epic instance answers for a bad signature has never
+been captured — not on the 9 instances probed nor the one real account (see
+`scrapers/myChart/auth/README.md`). Inventing a distinct surface would hand
+clients a contract no instance was seen to have, so a client **cannot** use this
+server to learn how Epic reports a bad assertion; it can only learn that Epic
+refuses one. If the real surface is ever captured, the branch in
+`src/handlers/auth.ts` is where it goes.
+
+`FAKE_MYCHART_ACCEPT_ANY` does not loosen this, for the same reason it does not
+loosen TOTP code validation: it widens credential lookup, and the signature is
+the one genuinely computational step in the flow.
+
 Set `FAKE_MYCHART_ACCEPT_ANY=true` to accept any username/password (treated as homer).
 Set `FAKE_MYCHART_REQUIRE_2FA=true` to force every login (including homer's) through the 2FA flow.
 
@@ -303,7 +353,7 @@ Because all state lives in RAM, mutations during a session (sent messages, delet
 - **Browser**: visit [`/reset`](http://localhost:4000/reset) and click the **Reset Fake MyChart RAM** button.
 - **HTTP**: `curl -X POST http://localhost:4000/reset` — returns `{"ok":true}`.
 
-Reset clears all sessions, restores the seeded conversations and emergency contacts, returns each user's TOTP to its seed state (off with no secret for homer, on with the seeded secret for marge — any secret minted during a setup is discarded), removes all passkeys, forgets booked appointments, restores the default mount and proxy-discovery modes, and stops failing any endpoints.
+Reset clears all sessions, restores the seeded conversations and emergency contacts, returns each user's TOTP to its seed state (off with no secret for homer, on with the seeded secret for marge — any secret minted during a setup is discarded), removes all passkeys and any outstanding passkey login challenge, forgets booked appointments, restores the default mount and proxy-discovery modes, and stops failing any endpoints.
 
 ## Running
 
@@ -324,6 +374,97 @@ For production builds:
 bun run build
 bun run start  # Production mode → http://localhost:4000
 ```
+
+## Using It From Another Project
+
+This package is published to npm, so a project that depends on `mychart-cli` can
+start a real MyChart in its own test suite instead of writing a mock of the parts
+of the library it uses. A mock encodes what its author believes the library does;
+this server encodes what MyChart does.
+
+```bash
+npm install --save-dev fake-mychart
+```
+
+```ts
+import { startFakeMyChart, type FakeMyChartHandle } from 'fake-mychart';
+import { myChartUserPassLogin, complete2faFlow } from 'mychart-cli';
+
+let srv: FakeMyChartHandle;
+
+beforeAll(async () => { srv = await startFakeMyChart(); });   // ~0.5s, free port
+afterAll(async () => { await srv.close(); });
+beforeEach(async () => { await srv.reset(); });
+
+it('survives the two-step 2FA handoff', async () => {
+  const pending = await myChartUserPassLogin({
+    hostname: srv.host,          // '127.0.0.1:<port>' — no certificate, so
+    protocol: 'http',            // 'http' is required
+    user: 'marge',
+    pass: 'donuts123',
+  });
+  if (pending.state !== 'need_2fa') throw new Error(`expected 2FA, got ${pending.state}`);
+
+  // The code is minted server-side and delivered out of band, exactly as a real
+  // instance texts it. Read it back from the outbox.
+  const delivered = await srv.outbox('marge');
+  const session = await complete2faFlow({
+    mychartRequest: pending.mychartRequest,
+    code: delivered[0]!.code,
+  });
+  expect(session.state).toBe('logged_in');
+});
+```
+
+`startFakeMyChart({ port?, logs?, timeoutMs? })` spawns the prebuilt server as a
+child process and resolves once it answers `/api/health`. With no `port` it takes
+a free one, so test files can run in parallel. The handle carries:
+
+| Member | What it does |
+|---|---|
+| `url` / `host` / `port` | `http://127.0.0.1:<port>`, `127.0.0.1:<port>`, the number |
+| `reset()` | `POST /reset` — back to seed state. Call it between tests; all state is global to the server |
+| `mode(knobs)` | `POST /mode` — any test knob in [Deployment Shape and Discovery Modes](#deployment-shape-and-discovery-modes), e.g. `{ mode: 'root' }`, `{ requireTerms: true }`, `{ failingEndpoints: [...] }`. Returns the new mode |
+| `outbox(username)` | Every 2FA code the server has "sent" that user since the last reset |
+| `close()` | Stops the process. Idempotent |
+
+What you get to test against, and where it is documented here:
+
+- **`homer` / `donuts123`** — signs in with no 2FA, and has family members on his
+  account (Bart, Lisa, Maggie, plus Lisa's record at a second organization) for
+  the proxy/active-patient rules in
+  [Proxy (Multi-Patient) Records](#proxy-multi-patient-records). 30+ chart
+  categories, listed under [Patient Data](#patient-data-homer-jay-simpson).
+- **`marge` / `donuts123`** — always needs 2FA. Accepts the delivered code from
+  `outbox()`, the fixed `123456`, or a live TOTP code for her seeded secret
+  `JBSWY3DPEHPK3PXP`. See [Credentials](#credentials) and
+  [the outbox](#the-outbox-codes-the-fake-sends).
+- **Unhappy paths** — a wrong password answers `invalid_login`; `mode()` turns on
+  Terms & Conditions, flips the mount shape, fails named endpoints and delays
+  responses.
+- **Passkeys** — registration, listing, deletion, the signature-counter rule,
+  and a real WebAuthn assertion check at sign-in: challenge, origin, `rpIdHash`
+  and signature against the registered key, so a client's signing code is
+  genuinely exercised. See
+  [Passkey assertions are cryptographically verified](#passkey-assertions-are-cryptographically-verified)
+  for the one thing that is still unmodelled — how a real instance *reports* a
+  bad assertion.
+
+Two things the package deliberately does not hide: the server is a separate
+process (so `close()` really disposes of its RAM), and its state is global (so
+`reset()` is not optional). The tarball carries a prebuilt Next server, which is
+why installing it pulls `next` and `react` as dependencies.
+
+**Publishing it.** `npm publish` from this directory is the whole release:
+`prepack` copies the repo's `LICENSE` in, runs `next build`, drops `.next/cache`,
+and builds `dist/launcher.mjs` plus its types — those from `tsconfig.launcher.json`
+rather than `tsconfig.json`, which is Next's: it is `noEmit`, it covers the whole
+app, and the launcher is plain Node glue with no Next types in it. All three of
+those outputs are gitignored
+— the repo keeps one copy of the licence and no build output, and the tarball
+gets its own. The `files` list decides the contents, and
+`tests/fake-mychart-publishable.unit.test.ts` fails the build if a fixture
+directory the server reads at runtime is added without being listed there.
 
 ## Connecting Scrapers
 
@@ -610,7 +751,7 @@ The two imaging studies deliberately advertise their viewer differently, matchin
 Pre-generated CLO files for each Homer study live in `src/data/clo-images/`:
 
 - **X-ray skull** — `skull_ap_*.clo`, `skull_lateral_*.clo`
-- **CT head** — `checkerboard_512x512_*.clo`, `circle_512x512_*.clo`, `gradient_h_512x512_*.clo`, `gradient_v_512x512_*.clo`, `diagonal_510x510_*.clo` (one per series/instance)
+- **CT head** — `checkerboard_512x512_*.clo`, `circle_512x512_*.clo`, `gradient_h_512x512_*.clo`, `gradient_v_512x512_*.clo`, `diagonal_510x510_*.clo` (one per series/instance), and `checkerboard_8bit_512x512_*.clo` — an 8-bit image in eUnity's single-plane layout (no MSB blocks, overflow bits at bit 8)
 
 Each image is a wrapper + pixel pair. The pixel encoder lives at
 `scrapers/myChart/clo-image-parser/generate_clo.ts` if you need to add more synthetic test
@@ -745,6 +886,15 @@ served as the login shell with the activity's data inlined, the way real instanc
   reCAPTCHA-gated step — is not implemented.
 
 ## What's NOT Implemented
+
+### How a real instance refuses a passkey assertion
+
+Assertions are verified — challenge, origin, `rpIdHash` and signature, see
+[Passkey assertions are cryptographically verified](#passkey-assertions-are-cryptographically-verified).
+What is **not** modelled is what a real instance *says* when one fails: no probe
+has ever sent a live instance a bad signature to find out, so every refusal here
+answers the same `login failed` page a replayed counter gets. A client can learn
+from this server that Epic refuses a bad assertion, never how Epic reports it.
 
 ### Draft Persistence
 

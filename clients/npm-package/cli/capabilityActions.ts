@@ -35,13 +35,17 @@ import {
   type StudyImagePayload,
   type FilePayload,
 } from '../../shared/capabilities';
-import { convertCloToBitmap } from '../../../scrapers/myChart/clo-image-parser/clo_to_bitmap';
+import { hasStudyImage, studyImageToBitmap } from '../../../scrapers/myChart/clo-image-parser/studyImageToBitmap';
 import { convertBitmapToJpg } from '../../../scrapers/myChart/clo-image-parser/exporters/to_jpg';
+import { convertBitmapToJpgPureJs } from '../../../scrapers/myChart/clo-image-parser/exporters/to_jpg_purejs';
+import { tryLoadSharp } from '../../../scrapers/myChart/clo-image-parser/exporters/load_sharp';
 import { loadTotpSecret, saveTotpSecret } from './totpStore';
 import { savePasskeyCredential } from './passkeyStore';
 import { readLocalFile } from '../../shared/readLocalFile';
 import type { PasskeyCredential } from '../../../scrapers/myChart/auth/softwareAuthenticator';
 import { detailedMessage } from '../../../shared/detailedError';
+import { myChartErrorCode } from '../../../shared/errorCodes';
+import { logger } from '../../../shared/logger';
 
 /**
  * Dashed action names the CLI accepted back when each had a hand-written
@@ -275,6 +279,13 @@ export interface WrittenStudyImage {
  * bytes and each client encodes them its own way — this is the CLI's way,
  * kept separate from `runCapabilityAction` so it can be tested without a
  * MyChart session.
+ *
+ * `sharp` is optional, so the JPEG encoder is picked once up front: sharp when
+ * it loads, `jpeg-js` when it doesn't. Both encode at quality 100, so neither
+ * path discards detail to save bytes — the file sizes differ because they are
+ * different encoders, not because one is the lossy option. Only JPEG has a
+ * pure-JS path; PNG, TIFF, WebP and AVIF still need sharp, and the CLI writes
+ * JPEG.
  */
 export async function writeStudyImages(
   payload: StudyImagePayload,
@@ -284,30 +295,38 @@ export async function writeStudyImages(
   await fs.promises.mkdir(outputDir, { recursive: true });
   const safeStudy = (payload.studyName || 'study').replace(/[^a-zA-Z0-9_-]/g, '_').substring(0, 80);
   const written: WrittenStudyImage[] = [];
+  const useSharp = (await tryLoadSharp()) !== null;
+  if (!useSharp) {
+    logger.warn('sharp is not installed; encoding JPEGs with jpeg-js instead (also quality 100)');
+  }
 
   for (const image of payload.images) {
-    if (!image.pixelData) continue;
+    if (!hasStudyImage(image)) continue;
     const safeSeries = image.seriesDescription.replace(/[^a-zA-Z0-9_-]/g, '_');
     const baseName = `${safeStudy}_${String(image.index).padStart(3, '0')}_${safeSeries}`;
     const filePath = path.join(outputDir, `${baseName}.jpg`);
-    if (options.saveClo) {
+    if (options.saveClo && image.pixelData) {
       await fs.promises.writeFile(path.join(outputDir, `${baseName}_pixel.clo`), image.pixelData);
       if (image.wrapperData) {
         await fs.promises.writeFile(path.join(outputDir, `${baseName}_wrapper.clo`), image.wrapperData);
       }
     }
-    const bitmap = convertCloToBitmap(
-      Buffer.from(image.pixelData),
-      image.wrapperData ? Buffer.from(image.wrapperData) : undefined,
-    );
-    const jpeg = await convertBitmapToJpg(bitmap, filePath);
+    const bitmap = studyImageToBitmap(image);
+    let jpegBytes: number;
+    if (useSharp) {
+      jpegBytes = (await convertBitmapToJpg(bitmap, filePath)).length;
+    } else {
+      const encoded = convertBitmapToJpgPureJs(bitmap);
+      await fs.promises.writeFile(filePath, encoded.buffer);
+      jpegBytes = encoded.buffer.length;
+    }
     written.push({
       filePath,
       seriesUID: image.seriesUID,
       seriesDescription: image.seriesDescription,
       width: bitmap.width,
       height: bitmap.height,
-      jpegBytes: jpeg.length,
+      jpegBytes,
     });
   }
   return written;
@@ -335,6 +354,15 @@ export async function writeFilePayload(payload: FilePayload, outputDir: string):
 }
 
 /**
+ * The payload, and only the payload, on stdout. Under `--mode json` the CLI
+ * points `console.log` at stderr (`cli.ts`), so banners, progress and the
+ * request log stay off the stream a caller pipes into `jq`.
+ */
+export function printPayload(text: string): void {
+  process.stdout.write(`${text}\n`);
+}
+
+/**
  * Run one capability against one session and print its JSON result.
  *
  * Dispatch goes through `executeCapability`, never `capability.run` — that is
@@ -350,6 +378,8 @@ export async function runCapabilityAction(
   outputDir?: string,
   patient?: string,
   mode?: string,
+  /** The full scrape's one JSON object: the result goes in under the capability id instead of to stdout. */
+  collect?: Record<string, unknown>,
 ): Promise<boolean> {
   console.log(`\n${'='.repeat(60)}\n  ${capability.title}: ${session.hostname}\n${'='.repeat(60)}`);
   try {
@@ -375,7 +405,7 @@ export async function runCapabilityAction(
       // A file payload becomes exactly that: the file, under --output (default: the current directory).
       const { bytes, ...rest } = result as FilePayload;
       const filePath = await writeFilePayload(result as FilePayload, path.resolve(outputDir ?? process.cwd()));
-      console.log(JSON.stringify({ filePath, sizeBytes: bytes.length, ...rest }, jsonSafeReplacer, 2));
+      printPayload(JSON.stringify({ filePath, sizeBytes: bytes.length, ...rest }, jsonSafeReplacer, 2));
       return true;
     }
 
@@ -384,7 +414,7 @@ export async function runCapabilityAction(
       const payload = result as StudyImagePayload;
       const dir = path.resolve(outputDir ?? path.join(process.cwd(), 'imaging-output'));
       const files = await writeStudyImages(payload, dir);
-      console.log(JSON.stringify({
+      printPayload(JSON.stringify({
         studyName: payload.studyName,
         totalImages: payload.totalImages,
         outputDir: dir,
@@ -396,11 +426,16 @@ export async function runCapabilityAction(
       return files.length > 0 || payload.errors.length === 0;
     }
 
+    if (collect) {
+      collect[capability.id] = JSON.parse(JSON.stringify(result, jsonSafeReplacer)) as unknown;
+      return true;
+    }
     // The markdown modes are text already; the data modes are printed as JSON.
-    console.log(typeof result === 'string' ? result : JSON.stringify(result, jsonSafeReplacer, 2));
+    printPayload(typeof result === 'string' ? result : JSON.stringify(result, jsonSafeReplacer, 2));
     return true;
   } catch (err) {
     console.log(`  ${detailedMessage(err)}`);
+    if (collect) collect[capability.id] = { error: { code: myChartErrorCode(err), message: detailedMessage(err) } };
     return false;
   }
 }
@@ -424,7 +459,7 @@ export async function runPublicCapabilityAction(
     // executeCapability with no session: a public capability's `run` cannot
     // take one, and this keeps "no client reaches capability.run" absolute.
     const result = await executeCapability(null, capability.id, coerced);
-    console.log(typeof result === 'string' ? result : JSON.stringify(result, jsonSafeReplacer, 2));
+    printPayload(typeof result === 'string' ? result : JSON.stringify(result, jsonSafeReplacer, 2));
     return true;
   } catch (err) {
     console.log(`  ${detailedMessage(err)}`);

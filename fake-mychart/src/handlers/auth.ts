@@ -1,6 +1,5 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
-import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import {
   createSession, sessionCookieHeader, acceptTerms, getSessionUsername,
@@ -13,26 +12,13 @@ import { findUser, findUserByPasskey, state } from '@/lib/state';
 import { getRequireTerms } from '@/lib/terms';
 import { verifyTotpCode } from '@/lib/totp';
 import { channelFromSendCodeBody, deliverCode, wasSentTo } from '@/lib/outbox';
+import { parseSignCount, verifyPasskeyAssertion } from '@/lib/webauthn';
+import { consumeLoginChallenge, issueLoginChallenge } from '@/lib/passkeyChallenge';
+import { publicProtocolAndHost } from '@/lib/publicUrl';
 import { html, json, redirectTo } from './respond';
 import { acceptAny } from './guards';
 import { currentUser } from './records';
 import { pattern, prefix, type ExactRoutes, type PatternRoute } from './types';
-
-/**
- * Extract the WebAuthn signature counter from a base64 `authenticatorData`.
- * Layout: rpIdHash (32 bytes) || flags (1 byte) || signCount (4 bytes, BE).
- * Returns null if the data is missing or too short to contain a counter.
- */
-function parseSignCount(authenticatorDataB64: string | undefined): number | null {
-  if (!authenticatorDataB64) return null;
-  try {
-    const buf = Buffer.from(authenticatorDataB64, 'base64');
-    if (buf.length < 37) return null;
-    return buf.readUInt32BE(33);
-  } catch {
-    return null;
-  }
-}
 
 // ─── GET ────────────────────────────────────────────────────────────
 // The whole login flow is served before the session gate, so these live in the
@@ -72,6 +58,37 @@ export const authPost: ExactRoutes = {
         if (matchedUser || acceptAny()) {
           const pk = matchedUser?.passkeys.find(p => p.rawId === creds.rawId);
           if (pk) {
+            // Verify the assertion against the key `CreatePasskey` stored,
+            // before the counter check (`src/lib/webauthn.ts` does the work).
+            //
+            // **Every refusal answers the same page a replayed counter gets.**
+            // What a real instance answers for a bad signature has not been
+            // observed — not on the 9 instances probed nor the one real
+            // account — so there is nothing to model, and inventing a distinct
+            // surface would hand clients a contract no instance was seen to
+            // have. If one is ever captured, this is where it goes.
+            //
+            // `FAKE_MYCHART_ACCEPT_ANY` does not loosen this, for the same
+            // reason it doesn't loosen TOTP code validation: it widens
+            // credential lookup, and the signature is the one genuinely
+            // computational step. A credential no account holds has no stored
+            // key, so that knob's own path (no `pk`) still logs in unverified
+            // — there is nothing there to check against.
+            const { protocol, host } = publicProtocolAndHost(request);
+            const failure = await verifyPasskeyAssertion({
+              assertion: creds.authenticatorAssertion,
+              publicKey: pk.publicKey ?? undefined,
+              expectedOrigin: `${protocol}://${host}`,
+              // The RP id is the origin's hostname, port excluded: both
+              // `GetPasskeyGetParams` and `GenerateCreateRequest` send an
+              // empty `RpId`/`rp.id`, which tells the authenticator to derive
+              // it that way.
+              expectedRpId: host.split(':')[0] ?? host,
+              acceptChallenge: consumeLoginChallenge,
+            });
+            if (failure) {
+              return html(doLoginFailed());
+            }
             // Enforce the WebAuthn signature-counter rule like real MyChart.
             // Per WebAuthn §6.1.1: when the counter is in use (presented or
             // stored value is non-zero) each assertion must present a counter
@@ -203,7 +220,9 @@ export const authPostPatterns: readonly PatternRoute[] = [
   // can present any one of them; we identify the user during DoLogin by
   // looking up the chosen credential's rawId.
   prefix('authentication/login/getpasskeygetparams', () => {
-    const challenge = crypto.randomBytes(32).toString('base64');
+    // Held, not discarded: `DoLogin` refuses an assertion over a challenge
+    // this server didn't issue, and spends it so it can't be replayed.
+    const challenge = issueLoginChallenge();
     const allPasskeys = Object.values(state.users).flatMap(u => u.passkeys);
     return json({
       Success: true,

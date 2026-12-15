@@ -27,6 +27,14 @@ export const MYCHART_ERROR_CODES = [
   /** The web application firewall in front of MyChart rejected the request; MyChart never saw it. */
   'MYCHART_WAF_BLOCKED',
 
+  // --- Never reached MyChart at all ---------------------------------------
+  /** The host took the connection and did not answer inside the two-minute deadline. */
+  'MYCHART_TIMEOUT',
+  /** The request never got an answer: DNS, a refused or reset connection, an unreachable host. */
+  'MYCHART_NETWORK',
+  /** The TLS handshake failed — an expired, self-signed or wrong-host certificate, or no shared protocol. */
+  'MYCHART_TLS',
+
   // --- Session and tokens --------------------------------------------------
   /** The session expired and could not be renewed automatically. Sign in again. */
   'MYCHART_SESSION_EXPIRED',
@@ -79,6 +87,14 @@ export const MYCHART_ERROR_CODES = [
    */
   'MYCHART_UNEXPECTED_PAGE',
 
+  // --- Patient records (proxy access) --------------------------------------
+  /**
+   * Which patient records this account can reach could not be determined. NOT
+   * the same as reaching none: nothing may be read on the assumption that the
+   * session is on the account holder's own chart.
+   */
+  'MYCHART_PROXY_DISCOVERY_FAILED',
+
   // --- Documents and files -------------------------------------------------
   /** No such document on this record: MyChart answered the lookup with a literal `null`. */
   'MYCHART_NO_SUCH_DOCUMENT',
@@ -86,6 +102,27 @@ export const MYCHART_ERROR_CODES = [
   'MYCHART_DOCUMENT_NOT_RELEASED',
   /** The download answered, but with an empty body or a web page where the file should be. */
   'MYCHART_DOWNLOAD_FAILED',
+
+  // --- EHI export and record releases --------------------------------------
+  /** No such release on this record. Take the id from a `releaseId` in get_requested_records. */
+  'MYCHART_NO_SUCH_RELEASE',
+  /**
+   * The release is held but MyChart has no file for it yet, or no longer has
+   * one: still being prepared, expired, revoked or failed. `get_requested_records`
+   * says which — an export being built is the one case worth polling.
+   */
+  'MYCHART_RELEASE_NOT_READY',
+  /** This instance offers no EHI export at all: it serves the activity but publishes no template. Permanent for this host. */
+  'MYCHART_EHI_EXPORT_UNAVAILABLE',
+  /** The template asked for is not one this instance offers, or it offers several and none was named. Fixable by the caller. */
+  'MYCHART_NO_SUCH_EHI_TEMPLATE',
+  /**
+   * A write answered with a success and the read-back after it does not list
+   * what it created. The write is the thing to treat as not done.
+   */
+  'MYCHART_WRITE_NOT_CONFIRMED',
+  /** MyChart already holds an EHI export request for this record, so a second was not submitted. */
+  'MYCHART_EHI_EXPORT_EXISTS',
 
   // --- Before login --------------------------------------------------------
   /** A pre-login endpoint (discovery, open scheduling) did not answer with its data. */
@@ -97,6 +134,18 @@ export const MYCHART_ERROR_CODES = [
 ] as const;
 
 export type MyChartErrorCode = (typeof MYCHART_ERROR_CODES)[number];
+
+type CodeName<C> = C extends `MYCHART_${infer Name}` ? Name : never;
+
+/**
+ * Each code by its name without the prefix: `MyChartErrors.UNSUPPORTED_HOST`
+ * is `'MYCHART_UNSUPPORTED_HOST'`. For a consumer that branches on a code, so
+ * TypeScript checks the name rather than leaving a string literal to be
+ * misspelled.
+ */
+export const MyChartErrors = Object.freeze(
+  Object.fromEntries(MYCHART_ERROR_CODES.map((code) => [code.slice('MYCHART_'.length), code])),
+) as { readonly [C in MyChartErrorCode as CodeName<C>]: C };
 
 const CODES: ReadonlySet<string> = new Set(MYCHART_ERROR_CODES);
 

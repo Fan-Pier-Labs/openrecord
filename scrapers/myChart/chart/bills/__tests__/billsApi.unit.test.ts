@@ -125,29 +125,33 @@ describe('getEncBillingId', () => {
 describe('saveStatementPdf', () => {
   const STATEMENT = {
     RecordID: 'REC-1',
-    EncBillingSystem: '2',
+    PrintID: 'PRINT/1+',
+    MagicId: 'MAGIC-1',
+    EncBillingSystem: 'ROW-BS',
     ImagePath: 'path/to/file',
-    Token: 'tok en+slash/',
+    Token: null,
     DateDisplay: '2024-01-15',
   } as unknown as StatementItem
+  const MODEL = { EncID: 'ENC-1', EncBillSys: 'PAGE-BS', EncCID: '' }
 
   it('returns the PDF bytes as a Buffer', async () => {
     const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46]) // %PDF
     const { req } = mockRouted([['DownloadFromBlob', () => new Response(pdf, { status: 200 })]])
 
-    const buffer = await saveStatementPdf(req, 'ENC-1', STATEMENT)
+    const buffer = await saveStatementPdf(req, MODEL, STATEMENT)
     expect(Buffer.isBuffer(buffer)).toBe(true)
     expect(buffer.subarray(0, 4).toString()).toBe('%PDF')
   })
 
-  it('url-encodes the token so slashes and plus signs survive', async () => {
+  it("asks the way MyChart's web page does: PrintID, MagicId and the page's keys, never token", async () => {
     const { req, calls } = mockRouted([['DownloadFromBlob', () => new Response(new Uint8Array())]])
-    await saveStatementPdf(req, 'ENC-1', STATEMENT)
+    await saveStatementPdf(req, MODEL, STATEMENT)
 
-    const url = urlFor(calls, 'DownloadFromBlob')
-    expect(url).toContain(`token=${encodeURIComponent('tok en+slash/')}`)
-    expect(url).toContain('earId=ENC-1')
-    expect(url).toContain('id=REC-1')
+    const query = new URL(urlFor(calls, 'DownloadFromBlob')).searchParams
+    expect(Object.fromEntries(query)).toEqual({
+      type: '1', id: 'PRINT/1+', earId: 'ENC-1', billSys: 'PAGE-BS', magicId: 'MAGIC-1',
+      fileName: 'Statement_2024-01-15', DocExt: 'PDF', PesId: '', cid: '',
+    })
   })
 })
 
@@ -163,7 +167,7 @@ describe('downloadBillingStatement', () => {
     </div>`
   const statement = (RecordID: string, extra: Record<string, unknown> = {}) => ({
     RecordID, DateDisplay: '20260115', FormattedDateDisplay: 'Jan 15, 2026', Description: 'Sent via postal mail',
-    StatementAmountDisplay: '$350.00', IsDetailBill: false, EncBillingSystem: 'BS', ImagePath: 'IMG', Token: 'tok/en', ...extra,
+    StatementAmountDisplay: '$350.00', IsDetailBill: false, EncBillingSystem: 'BS', ImagePath: 'IMG', Token: null, PrintID: `P-${RecordID}`, MagicId: `M-${RecordID}`, ...extra,
   })
   // Two accounts: the statement lives on the second, as an itemized bill.
   const lists: Record<string, unknown> = {
@@ -210,8 +214,9 @@ describe('downloadBillingStatement', () => {
     // The download is keyed by the owning account's EncID, not the first account's.
     const download = urlFor(calls, 'DownloadFromBlob')
     expect(download).toContain('earId=ENC-2')
-    expect(download).toContain('id=REC-2')
-    expect(download).toContain(`token=${encodeURIComponent('tok/en')}`)
+    expect(download).toContain('id=P-REC-2')
+    expect(download).toContain('magicId=M-REC-2')
+    expect(download).not.toContain('token=')
     expect(calls.some((c) => c.url.includes('/Billing/Details?ID=ACC-1'))).toBe(false)
   })
 
@@ -229,6 +234,20 @@ describe('downloadBillingStatement', () => {
     const { req, calls } = withStatementLists(twoAccounts([['/Billing/Details?ID=ACC-2', '<html>no id</html>']]))
     await expect(downloadBillingStatement(req, 'REC-2')).rejects.toThrow(/carried no EncID/)
     expect(calls.some((c) => c.url.includes('DownloadFromBlob'))).toBe(false)
+  })
+
+  it('refuses a statement MyChart holds no PDF for, before requesting one', async () => {
+    const saved = lists['id=ACC-1']
+    lists['id=ACC-1'] = { DataStatement: { StatementList: [statement('REC-1', { ImagePath: '' })] }, DataDetailBill: { StatementList: [] } }
+    try {
+      const { req, calls } = withStatementLists(twoAccounts())
+      await expect(downloadBillingStatement(req, 'REC-1')).rejects.toThrow(
+        expect.objectContaining({ code: 'MYCHART_DOCUMENT_NOT_RELEASED' }),
+      )
+      expect(calls.some((c) => c.url.includes('DownloadFromBlob'))).toBe(false)
+    } finally {
+      lists['id=ACC-1'] = saved
+    }
   })
 
   it('refuses a 200 that is not a PDF instead of saving an error page as one', async () => {

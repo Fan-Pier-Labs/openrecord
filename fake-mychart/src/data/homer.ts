@@ -2240,9 +2240,11 @@ export const billingStatements = {
         LinkDescription: 'View the statement sent on January 15, 2026 (PDF).',
         IsRead: false,
         ImagePath: 'HOMER-STMT-001',
-        Token: 'HOMER-TOKEN-001',
+        // Null on a live instance's web API; only the mobile app's download uses it.
+        Token: null,
         IsPaperless: false,
         PrintID: 'HOMER-PRINT-001',
+        MagicId: 'HOMER-MAGIC-001',
         StatementAmountDisplay: '$350.00',
         IsEB: false,
         Format: 1,
@@ -2811,6 +2813,66 @@ export const ehiExport = {
   ],
 };
 
+// ─── Requested Records ───────────────────────────────
+// `/api/requested-records/GetReleaseRecords`. **Modelled from Epic's shipped
+// client, not from a capture** — no capture archive holds a response for this
+// endpoint, so the field set here is what
+// `epic.px.client.requested-records.js` destructures off the payload, read on
+// 171 real instances. See `scrapers/myChart/chart/requestedRecords/README.md`.
+//
+// One released EHI export, encrypted and downloadable, and one expired VDT
+// package. `pendingReleases` starts empty so a submitted export has somewhere
+// to land.
+export const requestedRecords = {
+  pendingReleases: [] as Array<Record<string, unknown>>,
+  currentReleases: [
+    {
+      releaseId: 'REL-EHI-001',
+      documentId: 'DOC-EHI-001',
+      packageName: 'EHI Export.zip',
+      title: null,
+      description: 'Complete export of all health information',
+      type: 'EHI',
+      status: '2',
+      requestDate: '01/14/2026',
+      requester: 'Homer Simpson',
+      recipient: '',
+      expireDateAndTime: '02/13/2026 11:59 PM',
+      isEncrypted: true,
+      password: 'KX7F2QJ9',
+      // Real MyChart reports null here even on a package that downloads; the
+      // documentId above is what says there is a file.
+      isDownloadable: null,
+    },
+  ],
+  pastReleases: [
+    {
+      releaseId: 'REL-VDT-001',
+      documentId: 'DOC-VDT-001',
+      packageName: 'Visit Records.zip',
+      title: '',
+      description: 'Download my record',
+      type: 'VDT',
+      status: '4',
+      requestDate: '09/02/2025',
+      requester: 'Homer Simpson',
+      recipient: '',
+      expireDateAndTime: '10/02/2025 11:59 PM',
+      isEncrypted: false,
+      password: '',
+      isDownloadable: false,
+    },
+  ],
+  isNotify: false,
+  hideDownloadWarning: false,
+};
+
+// The bytes behind a downloadable release, keyed by `releaseId`. Read directly
+// rather than through the per-record dataset, like `documentFiles`.
+export const releasePackages: Record<string, { mimeType: string; fileName: string; base64: string }> = {
+  'REL-EHI-001': { mimeType: 'application/zip', fileName: 'EHI Export.zip', base64: 'UEsDBBQAAAAAAAAAAAB4Bvb0JgAAACYAAAAVAAAAZWhpLWV4cG9ydC9yZWFkbWUudHh0RWxlY3Ryb25pYyBIZWFsdGggSW5mb3JtYXRpb24gZXhwb3J0LgpQSwECFAAUAAAAAAAAAAAAeAb29CYAAAAmAAAAFQAAAAAAAAAAAAAAAAAAAAAAZWhpLWV4cG9ydC9yZWFkbWUudHh0UEsFBgAAAAABAAEAQwAAAFkAAAAAAA==' },
+};
+
 // ─── Upcoming Orders ────────────────────────────────────────────────
 // Real GetUpcomingOrders responses are keyed MAPS (orderList, orderGroupList,
 // providerList) plus a settings object — never a bare `orders` array. Every
@@ -3284,6 +3346,15 @@ export const ctImaging = {
       instanceUIDs: ['1.3.51.0.7.300000003.44444.55555.66666.77777.88888.99999.1'],
       seriesDescription: 'SCOUT',
       cloPrefix: 'diagonal_510x510',
+    },
+    {
+      // An 8-bit image (bitsStored 8). A real eUnity serves these with one
+      // byte plane per subband — no MSB blocks — and the overflow bits at
+      // bit 8, a layout the decoder once rejected outright.
+      seriesUID: '1.3.51.0.7.400000004.12121.23232.34343.45454.56565.67676',
+      instanceUIDs: ['1.3.51.0.7.400000004.12121.23232.34343.45454.56565.67676.1'],
+      seriesDescription: 'SCREEN SAVE',
+      cloPrefix: 'checkerboard_8bit_512x512',
     },
   ],
 };

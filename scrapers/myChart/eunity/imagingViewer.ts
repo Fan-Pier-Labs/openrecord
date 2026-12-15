@@ -8,6 +8,12 @@ import type { RawCollector } from '../core/rawResponse';
 import type { RequestConfig } from '../core/types';
 import { fetchSessionCsrfToken } from '../core/csrf';
 import { scraperFetch } from '../../http';
+import {
+  detectImagingViewerVendor,
+  isEunityViewerUrl,
+  type UnsupportedImagingViewer,
+  unsupportedImagingViewer,
+} from './imagingViewerVendor';
 import { logger } from '../../../shared/logger';
 
 export interface FdiContext {
@@ -134,6 +140,28 @@ export async function getImageViewerSamlUrl(
 }
 
 /**
+ * Where the imaging handoff ended up.
+ *
+ * Three outcomes, and they are not interchangeable:
+ *  - `kind: 'eunity'` — an authenticated session on a viewer we can download from.
+ *  - `kind: 'unsupported'` — the chain completed and landed on a viewer that is
+ *    not eUnity. **Terminal**: retrying cannot change which viewer the
+ *    organization runs. Fall back to opening the viewer link in a browser.
+ *  - `null` — the chain itself did not complete (a non-2xx hop, a redirect with
+ *    no target, a network error, or more hops than the step limit allows).
+ *    That is a failure, and worth retrying.
+ */
+export type ImagingViewerHandoff =
+  | {
+      kind: 'eunity';
+      viewerUrl: string;
+      jsessionId: string;
+      cookieJar: tough.CookieJar;
+      viewerBody: string;
+    }
+  | { kind: 'unsupported'; viewer: UnsupportedImagingViewer };
+
+/**
  * Follow the SAML chain from the STS URL to get an eUnity viewer session.
  *
  * Chain: STS URL → HTML form with SAMLResponse → POST to redirect endpoint →
@@ -141,6 +169,9 @@ export async function getImageViewerSamlUrl(
  *
  * Uses its own cookie jar, and returns it alongside viewerUrl and jsessionId
  * so callers can keep making authenticated requests to eUnity.
+ *
+ * A chain that completes somewhere other than eUnity answers
+ * `kind: 'unsupported'` rather than null — see {@link ImagingViewerHandoff}.
  *
  * TODO: this should be the session's jar, not a second one. The original
  * reason given was to avoid "polluting" the MyChart jar, which doesn't hold —
@@ -155,7 +186,7 @@ export async function getImageViewerSamlUrl(
 export async function followSamlChain(
   _mychartRequest: MyChartRequest,
   samlUrl: string
-): Promise<{ viewerUrl: string; jsessionId: string; cookieJar: tough.CookieJar; viewerBody: string } | null> {
+): Promise<ImagingViewerHandoff | null> {
   const jar = new tough.CookieJar();
 
   // Helper: make a request against this chain's jar, manually following
@@ -174,11 +205,30 @@ export async function followSamlChain(
     }, { cookieJar: jar });
   }
 
-  async function makeViewerResult(viewerUrl: string, viewerBody: string) {
+  async function makeViewerResult(viewerUrl: string, viewerBody: string): Promise<ImagingViewerHandoff> {
     const eunityOrigin = new URL(viewerUrl).origin;
     const jsessionCookies = await jar.getCookies(eunityOrigin);
     const jsession = jsessionCookies.find(c => c.key === 'JSESSIONID');
-    return { viewerUrl, jsessionId: jsession?.value ?? '', cookieJar: jar, viewerBody };
+    return { kind: 'eunity', viewerUrl, jsessionId: jsession?.value ?? '', cookieJar: jar, viewerBody };
+  }
+
+  /**
+   * The chain arrived somewhere that is not an eUnity viewer URL. Name the
+   * vendor if we can — the answer is "unsupported" either way.
+   *
+   * A page that fingerprints as eUnity without being on `/e/viewer` is
+   * reported as `unknown` rather than as eUnity: this function's job is to say
+   * whether the handoff is one the pipeline can drive, and it cannot drive a
+   * viewer it did not arrive at by a known path. Widening the arrival test to
+   * page content would change the live imaging path on a guess — it wants a
+   * real instance that does this, not a fingerprint. The debug line below
+   * carries the origin so such an instance is recognizable if one shows up.
+   */
+  function makeUnsupportedResult(viewerUrl: string, viewerBody: string): ImagingViewerHandoff {
+    const vendor = detectImagingViewerVendor(viewerUrl, viewerBody);
+    const viewer = unsupportedImagingViewer(vendor === 'eunity' ? 'unknown' : vendor, viewerUrl);
+    logger.debug(`SAML chain reached an unsupported viewer (${viewer.vendor}) at ${viewer.viewerOrigin}`);
+    return { kind: 'unsupported', viewer };
   }
 
   try {
@@ -203,7 +253,7 @@ export async function followSamlChain(
         contentType = undefined;
 
         // Check if we've reached eUnity (detected by /e/viewer path)
-        if (url.includes('/e/viewer') || url.includes('/eUnity/viewer')) {
+        if (isEunityViewerUrl(url)) {
           const viewerRes = await req(url);
           return await makeViewerResult(url, viewerRes.status === 200 ? await viewerRes.text() : '');
         }
@@ -270,13 +320,15 @@ export async function followSamlChain(
           }
         }
 
-        if (url.includes('/e/viewer') || url.includes('/eUnity/viewer')) {
+        if (isEunityViewerUrl(url)) {
           return await makeViewerResult(url, html);
         }
 
-        // Reached a page that's not eUnity and has no redirect
+        // The chain completed and this is the end of it, but it isn't eUnity —
+        // an organization running another viewer vendor. Distinguishable from a
+        // broken chain, which falls out of the loop as null below.
         logger.debug('SAML chain stopped at:', url);
-        break;
+        return makeUnsupportedResult(url, html);
       }
 
       // Other status
@@ -290,4 +342,31 @@ export async function followSamlChain(
     logger.debug('Error following SAML chain:', (err as Error).message);
     return null;
   }
+}
+
+/**
+ * The image URLs an eUnity viewer page draws, one per series, in page order.
+ *
+ * The viewer's theme page renders each series as
+ * `<img src="wado/?requestType=XERO&studyUID=…&seriesUID=…&objectUID=…">`, and
+ * that URL answers a JPEG at the viewer's own resolution to the viewer's
+ * cookies. Markup as reported by one downstream consumer on one health system;
+ * not yet captured here. Duplicate `objectUID`s are one picture.
+ */
+export function parseWadoUrls(viewerHtml: string, viewerUrl: string): string[] {
+  const urls: string[] = [];
+  const seen = new Set<string>();
+  for (const match of viewerHtml.matchAll(/<img\b[^>]*\bsrc="(wado\/\?[^"]+)"/g)) {
+    let url: URL;
+    try {
+      url = new URL(match[1]!.replace(/&amp;/g, '&'), viewerUrl);
+    } catch {
+      continue;
+    }
+    const objectUID = url.searchParams.get('objectUID');
+    if (!objectUID || !url.searchParams.get('seriesUID') || seen.has(objectUID)) continue;
+    seen.add(objectUID);
+    urls.push(url.href);
+  }
+  return urls;
 }

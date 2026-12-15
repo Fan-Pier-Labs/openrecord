@@ -11,6 +11,7 @@
 import { Base64 } from 'js-base64';
 
 import type { FdiContext } from '../../../scrapers/myChart/eunity/imagingViewer';
+import type { UnsupportedImagingViewer } from '../../../scrapers/myChart/eunity/imagingViewerVendor';
 
 /**
  * Pack an {@link FdiContext} into one opaque `image_id` token.
@@ -64,6 +65,19 @@ export interface StudyImagePayload {
     pixelData?: Uint8Array;
     /** Raw CLO wrapper (calibration/window metadata) for the same image. */
     wrapperData?: Uint8Array;
+    /**
+     * A JPEG the eUnity viewer page rendered, at the viewer's resolution. Set
+     * instead of `pixelData` when the CLO path failed and the viewer's own
+     * pictures were fetched. `studyImageToBitmap` decodes either form.
+     */
+    jpegData?: Uint8Array;
   }>;
   errors: string[];
+  /**
+   * Set when the organization's image viewer is not eUnity — the only vendor
+   * the downloader speaks to. **Terminal**: show the message and offer the
+   * study's own viewer link rather than retrying. Absent on every other
+   * failure, which leaves `images` empty and `errors` populated.
+   */
+  unsupportedViewer?: UnsupportedImagingViewer;
 }

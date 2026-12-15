@@ -6,8 +6,6 @@ import * as path from 'path';
 import { version as CLI_VERSION } from '../package.json';
 import { myChartUserPassLogin, myChartPasskeyLogin, complete2faFlow, areCookiesValid, type TwoFaResult } from '../../../scrapers/myChart/auth/login';
 import { MyChartRequest } from '../../../scrapers/myChart/core/myChartRequest';
-import { getMyChartAccounts } from '../../shared/read-local-passwords/index';
-import type { PasswordStoreEntryWithKey } from '../../shared/read-local-passwords/types';
 import { sendNewMessage, getMessageTopics, getMessageRecipients, getVerificationToken } from '../../../scrapers/myChart/chart/messages/sendMessage';
 import { sendReply } from '../../../scrapers/myChart/chart/messages/sendReply';
 import { listConversations } from '../../../scrapers/myChart/chart/messages/conversations';
@@ -34,6 +32,7 @@ import {
 import {
   FULL_SCRAPE_CAPABILITIES,
   downloadAllImagingStudies,
+  printPayload,
   renderCapabilityList,
   resolveCliAction,
   runCapabilityAction,
@@ -42,8 +41,6 @@ import {
 import { renderCliHelp } from './help';
 import { fetchResolvedMyChartDirectory } from '../../../scrapers/list-all-mycharts/refreshDirectory';
 import { detailedMessage } from '../../../shared/detailedError';
-
-// Note: We NEVER modify or delete macOS Keychain entries. Read-only via browser password extraction.
 
 // ─── Cookie cache helpers ───
 const COOKIE_CACHE_DIR = path.join(process.cwd(), '.cookie-cache');
@@ -71,12 +68,10 @@ async function saveCachedSession(hostname: string, mychartRequest: MyChartReques
 
 // ─── Parse CLI args ───
 // Usage:
-//   npx tsx src/cli.ts --host <hostname>                        (finds creds from browser passwords)
+//   npx tsx src/cli.ts --host <hostname>                        (uses the saved passkey)
 //   npx tsx src/cli.ts --host <hostname> --user <u> --pass <p>  (uses provided creds)
 //   npx tsx src/cli.ts --host <hostname> --2fa <code>           (provides 2FA code)
 //   npx tsx src/cli.ts --host <hostname> --no-cache             (skip cached cookies)
-//   npx tsx src/cli.ts --read-login-from-browser --host <hostname>  (read creds from browser password stores)
-//   npx tsx src/cli.ts --read-login-from-browser               (auto-pick first MyChart account from browsers)
 //   npx tsx src/cli.ts --host <hostname> --action send-message  (send a new message)
 //   npx tsx src/cli.ts --host <hostname> --action send-reply --conversation-id <id> --message <msg>
 //   npx tsx src/cli.ts --host <hostname> --action list-proxies                 (list accessible patient records)
@@ -98,7 +93,7 @@ async function saveCachedSession(hostname: string, mychartRequest: MyChartReques
 
 interface CliArgs {
   host?: string; user?: string; pass?: string; twofa?: string;
-  nocache?: boolean; readLoginFromBrowser?: boolean; action?: string;
+  nocache?: boolean; action?: string;
   conversationId?: string; message?: string; subject?: string;
   patient?: string; switchPatient?: string;
   setupTotp?: boolean; useSavedTotp?: boolean; disableTotp?: boolean;
@@ -141,7 +136,6 @@ function parseArgs(): CliArgs {
     else if (args[i] === '--pass' && args[i + 1]) parsed.pass = args[++i]!;
     else if (args[i] === '--2fa' && args[i + 1]) parsed.twofa = args[++i]!;
     else if (args[i] === '--no-cache') parsed.nocache = true;
-    else if (args[i] === '--read-login-from-browser') parsed.readLoginFromBrowser = true;
     else if (args[i] === '--action' && args[i + 1]) parsed.action = args[++i]!;
     else if (args[i] === '--conversation-id' && args[i + 1]) parsed.conversationId = args[++i]!;
     else if (args[i] === '--message' && args[i + 1]) parsed.message = args[++i]!;
@@ -170,27 +164,6 @@ function parseArgs(): CliArgs {
 
 // Parsed when the CLI runs, not when this module loads, so importing it reads no argv.
 let cliArgs: CliArgs;
-
-// If --host provided, try to find creds from browser password stores (read-only)
-async function resolveCredsFromBrowsers(host: string): Promise<{ user: string; pass: string } | null> {
-  console.log(`  Scanning browser passwords for ${host}...`);
-  try {
-    const accounts = await getMyChartAccounts();
-    const match = accounts.find(a => {
-      try {
-        return new URL(a.url).hostname === host;
-      } catch { return false; }
-    });
-    if (match?.user && match.pass) {
-      console.log(`  Found credentials for ${host} in browser passwords (user: ${match.user})`);
-      return { user: match.user, pass: match.pass };
-    }
-  } catch (err) {
-    console.log(`  Could not scan browser passwords: ${(err as Error).message}`);
-  }
-
-  return null;
-}
 
 let nonInteractive = false;
 
@@ -224,76 +197,7 @@ function subheader(title: string) {
   console.log(`\n  -- ${title} --`);
 }
 
-// ─── Step 1: Discover or manually enter credentials ───
-
-async function discoverAccounts(): Promise<PasswordStoreEntryWithKey[]> {
-  header('Discovering MyChart Accounts');
-  console.log('  Scanning your browsers for saved MyChart passwords...');
-  console.log('  (Chrome, Arc, Firefox)\n');
-
-  try {
-    const accounts = await getMyChartAccounts();
-    if (accounts.length === 0) {
-      console.log('  No MyChart accounts found in your browsers.');
-    } else {
-      console.log(`  Found ${accounts.length} MyChart account(s):\n`);
-      for (let i = 0; i < accounts.length; i++) {
-        const a = accounts[i]!; // loop condition guarantees i < accounts.length
-        const hostname = new URL(a.url).hostname;
-        console.log(`    [${i + 1}] ${hostname} - ${a.user || '(no username)'}`);
-      }
-    }
-    return accounts;
-  } catch (err) {
-    console.log('  Could not scan browsers:', (err as Error).message);
-    console.log('  You can still enter credentials manually.\n');
-    return [];
-  }
-}
-
-async function getCredentials(): Promise<{ hostname: string; username: string; password: string }[]> {
-  const choice = await ask('\n  How would you like to proceed?\n    [1] Scan browsers for saved MyChart passwords (Recommended)\n    [2] Enter credentials manually\n  Choice (1 or 2): ');
-
-  if (choice === '1') {
-    const accounts = await discoverAccounts();
-
-    if (accounts.length === 0) {
-      console.log('\n  No accounts found. Falling back to manual entry.\n');
-      return [await getManualCredentials()];
-    }
-
-    const selection = await ask(`\n  Which accounts to scrape?\n    [a] All of them\n    [#] Enter number (e.g. "1" or "1,3")\n    [m] Enter credentials manually instead\n  Choice: `);
-
-    if (selection.toLowerCase() === 'm') {
-      return [await getManualCredentials()];
-    }
-
-    let selectedAccounts: PasswordStoreEntryWithKey[];
-
-    if (selection.toLowerCase() === 'a') {
-      selectedAccounts = accounts;
-    } else {
-      const indices = selection.split(',').map(s => parseInt(s.trim(), 10) - 1).filter(i => i >= 0 && i < accounts.length);
-      if (indices.length === 0) {
-        console.log('  Invalid selection. Using all accounts.');
-        selectedAccounts = accounts;
-      } else {
-        selectedAccounts = indices.map(i => accounts[i]!); // indices were filtered to be in range
-      }
-    }
-
-    return selectedAccounts.map(a => {
-      const hostname = new URL(a.url).hostname;
-      return {
-        hostname,
-        username: a.user || '',
-        password: a.pass || '',
-      };
-    });
-  }
-
-  return [await getManualCredentials()];
-}
+// ─── Step 1: Enter credentials ───
 
 async function getManualCredentials(): Promise<{ hostname: string; username: string; password: string }> {
   console.log('\n  Example hostnames:');
@@ -536,6 +440,9 @@ async function scrapeAll(
   header(`Scraping: ${session.hostname}`);
   console.log('  This may take a minute...');
 
+  // Under --mode json the scrape is one JSON object keyed by capability id,
+  // not one document per category between banners.
+  const collected: Record<string, unknown> | undefined = cliArgs.mode === 'json' ? {} : undefined;
   let failures = 0;
   for (const capability of FULL_SCRAPE_CAPABILITIES) {
     const ok = await runCapabilityAction(
@@ -546,9 +453,11 @@ async function scrapeAll(
       cliArgs.output,
       cliArgs.patient,
       cliArgs.mode,
+      collected,
     );
     if (!ok) failures++;
   }
+  if (collected) printPayload(JSON.stringify(collected, null, 2));
 
   if (failures > 0) {
     console.log(`\n  ${failures} of ${FULL_SCRAPE_CAPABILITIES.length} categories failed on ${session.hostname}; see above.`);
@@ -699,6 +608,14 @@ async function handleSendReply(mychartRequest: MyChartRequest) {
 // ─── Main ───
 
 async function main() {
+  // `--mode json` promises machine-readable stdout: everything human — banners,
+  // sign-in progress, the logger's request lines — goes to stderr, and only
+  // `printPayload` writes stdout. A terminal shows both, so nothing is lost.
+  if (cliArgs.mode === 'json') {
+    console.log = console.error;
+    console.info = console.error;
+  }
+
   // Fire-and-forget telemetry — never blocks or breaks the CLI
   setTelemetryApp('cli', CLI_VERSION);
   sendTelemetryEvent('cli_started', {
@@ -757,7 +674,7 @@ async function main() {
       instances.sort((a, b) => a.name.localeCompare(b.name) || a.slgId.localeCompare(b.slgId));
       const json = JSON.stringify(instances, null, 2);
       if (cliArgs.output) fs.writeFileSync(cliArgs.output, `${json}\n`);
-      else console.log(json);
+      else printPayload(json);
       console.error(
         `  ${instances.length} MyCharts: ${corrected} login URLs corrected, ${down.length} down` +
           (cliArgs.output ? ` — written to ${cliArgs.output}` : ''),
@@ -773,54 +690,17 @@ async function main() {
 
   header('MyChart Scraper - Terminal');
 
-  // ─── Resolve credentials from browser passwords ───
-  // --read-login-from-browser: scan browser password stores for the given --host (or pick from all MyChart accounts)
-  if (cliArgs.readLoginFromBrowser) {
-    console.log('\n  Scanning browser password stores for saved MyChart credentials...');
-    const accounts = await getMyChartAccounts();
-    if (cliArgs.host) {
-      const match = accounts.find(a => {
-        try { return new URL(a.url).hostname === cliArgs.host; } catch { return false; }
-      });
-      if (match?.user && match.pass) {
-        console.log(`  Found credentials for ${cliArgs.host} (user: ${match.user})`);
-        cliArgs.user = match.user;
-        cliArgs.pass = match.pass;
-      } else {
-        console.log(`  No saved credentials found for ${cliArgs.host}.`);
-        closeRL();
-        process.exit(1);
-      }
-    } else {
-      // No --host: pick the first MyChart account found
-      if (accounts.length === 0) {
-        console.log('  No MyChart credentials found in any browser.');
-        closeRL();
-        process.exit(1);
-      }
-      const first = accounts[0]!; // non-empty checked just above
-      cliArgs.host = new URL(first.url).hostname;
-      cliArgs.user = first.user!;
-      cliArgs.pass = first.pass!;
-      console.log(`  Using ${cliArgs.host} (user: ${cliArgs.user})`);
-    }
-  } else if (cliArgs.host && !cliArgs.user && !cliArgs.pass) {
+  if (cliArgs.host && !cliArgs.user && !cliArgs.pass) {
     // Check for saved passkey first — no username/password needed
     const savedPasskey = await loadPasskeyCredential(cliArgs.host);
     if (savedPasskey) {
       console.log(`\n  Found saved passkey for ${cliArgs.host}. Logging in with passkey...`);
       cliArgs.usePasskey = true;
     } else {
-      const resolved = await resolveCredsFromBrowsers(cliArgs.host);
-      if (resolved) {
-        cliArgs.user = resolved.user;
-        cliArgs.pass = resolved.pass;
-      } else {
-        console.log(`\n  Could not find credentials for ${cliArgs.host}.`);
-        console.log(`  Provide them: npx tsx src/cli.ts --host ${cliArgs.host} --user X --pass Y\n`);
-        closeRL();
-        process.exit(1);
-      }
+      console.log(`\n  No saved passkey for ${cliArgs.host}.`);
+      console.log(`  Provide credentials: npx tsx src/cli.ts --host ${cliArgs.host} --user X --pass Y\n`);
+      closeRL();
+      process.exit(1);
     }
   }
   nonInteractive = !!(cliArgs.host && (cliArgs.usePasskey || (cliArgs.user && cliArgs.pass)));
@@ -844,7 +724,7 @@ async function main() {
   } else {
     console.log('\n  This tool logs into your MyChart account(s) and scrapes');
     console.log('  your medical data (profile, bills, visits, labs, messages).');
-    credentialsList = await getCredentials();
+    credentialsList = [await getManualCredentials()];
   }
 
   if (credentialsList.length === 0) {

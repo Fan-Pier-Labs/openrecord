@@ -31,12 +31,23 @@ export { conversationsProcessor } from './conversations.processor';
 /** Bound the paging loop, so a server that never clears `hasMoreConversations` can't spin forever. */
 export const MAX_PAGES = 40;
 
+export interface ConversationsOptions {
+  /**
+   * ISO instant. Paging stops once a page's oldest loaded instant is at or
+   * before it — pages arrive newest-first, so every later page is older
+   * still. The first page is always fetched: the portal has no date filter
+   * on this call, so `since` bounds the walk, it does not skip the inbox.
+   * Pages fetched are recorded whole, as without the option.
+   */
+  since?: string;
+}
+
 /**
  * `GET /app/communication-center` for the token every `/api/conversations/*`
  * POST has to carry, then `POST /api/conversations/GetConversationList` with
  * the request the portal's inbox sends, once per page.
  */
-export async function fetchConversationsRaw(mychartRequest: MyChartRequest): Promise<RawResponse> {
+export async function fetchConversationsRaw(mychartRequest: MyChartRequest, options?: ConversationsOptions): Promise<RawResponse> {
   const collector = new RawCollector(mychartRequest);
   const token = await collector.pageToken('/app/communication-center');
 
@@ -61,6 +72,11 @@ export async function fetchConversationsRaw(mychartRequest: MyChartRequest): Pro
     const payload = rec(body);
     const summary = rec(payload.localSummary);
     if (summary.hasMoreConversations !== true) break;
+    if (options?.since) {
+      const oldestMs = Date.parse(text(summary.oldestLoadedInstantISO));
+      const sinceMs = Date.parse(options.since);
+      if (!Number.isNaN(oldestMs) && !Number.isNaN(sinceMs) && oldestMs <= sinceMs) break;
+    }
     if (page === MAX_PAGES) {
       logger.debug(`Stopped paging the inbox after ${MAX_PAGES} pages`);
       break;
@@ -76,6 +92,15 @@ export async function fetchConversationsRaw(mychartRequest: MyChartRequest): Pro
 }
 
 /** The standard object — what `mode: 'json'` returns. */
-export async function listConversations(mychartRequest: MyChartRequest): Promise<ConversationsStandard> {
-  return conversationsProcessor.standard(await fetchConversationsRaw(mychartRequest));
+export async function listConversations(mychartRequest: MyChartRequest, options?: ConversationsOptions): Promise<ConversationsStandard> {
+  const standard = conversationsProcessor.standard(await fetchConversationsRaw(mychartRequest, options));
+  const sinceMs = options?.since ? Date.parse(options.since) : Number.NaN;
+  if (Number.isNaN(sinceMs)) return standard;
+  return {
+    ...standard,
+    conversations: standard.conversations.filter((c) => {
+      const ms = c.latestMessageInstantISO ? Date.parse(c.latestMessageInstantISO) : Number.NaN;
+      return !Number.isNaN(ms) && ms >= sinceMs;
+    }),
+  };
 }

@@ -28,6 +28,9 @@ arrived. Before these codes the only signals were `err.message` and `err.name`:
 | `MachineLoginOutcome`, `HumanLoginOutcome` | `code` on `failed`, `needs_human`, `invalid_login` |
 | Our own telemetry | `ErrorReport.code` |
 
+To branch on a code, compare against `MyChartErrors`, each code by its name without the prefix,
+so TypeScript checks the name: `if (code === MyChartErrors.UNSUPPORTED_HOST)`.
+
 `myChartErrorCode(err)` returns `null` when this library did not classify the failure — a bug of
 ours, a platform error, a consumer's own throw. **Null is the honest answer**: map it to your own
 "unknown" rather than take a neighbouring code that means something specific.
@@ -58,6 +61,19 @@ rest, keeps working across minors.
 | `MYCHART_HTTP_ERROR` | A non-2xx status; `status` says which | Yes |
 | `MYCHART_ERROR_PAGE` | Epic's own ASP.NET error page, served 200 or pointed at by a redirect | Yes |
 | `MYCHART_WAF_BLOCKED` | The firewall in front of MyChart rejected the request; MyChart never saw it | Yes |
+
+### Never reached MyChart at all
+
+| Code | Means | Retry? |
+| --- | --- | --- |
+| `MYCHART_TIMEOUT` | The host took the connection and did not answer inside the two-minute deadline | Yes |
+| `MYCHART_NETWORK` | No answer at all: DNS, a refused or reset connection, an unreachable host | Yes |
+| `MYCHART_TLS` | The TLS handshake failed — expired, self-signed or wrong-host certificate, no shared protocol | Not usefully |
+
+All three arrive from the platform as `TypeError: fetch failed`. `scrapers/http.ts` is the only
+place that can still see the cause, so it is the only place that names it; the platform's own code
+(`ENOTFOUND`, `ERR_TLS_CERT_ALTNAME_INVALID`) is in the message and the original error is on
+`cause`. The host is named, never the path — a download URL carries a one-time key.
 
 ### Session and tokens
 
@@ -130,6 +146,16 @@ reading made the failure permanent for the host — when a 500 is the status for
 and is worth retrying. The hint that the instance may not offer authenticator setup now lives in
 the message, where a consumer shows it and does not branch on it.
 
+### Patient records (proxy access)
+
+| Code | Means | Retry? |
+| --- | --- | --- |
+| `MYCHART_PROXY_DISCOVERY_FAILED` | Which records this account can reach could not be determined | Yes |
+
+Not the same as reaching none, which is an empty list and no error. Whether the session is on the
+account holder's own chart is unknown, so nothing may be read on the assumption that it is — see
+[`scrapers/myChart/proxy/`](../scrapers/myChart/proxy/README.md).
+
 ### Documents and files
 
 | Code | Means | Retry? |
@@ -137,6 +163,21 @@ the message, where a consumer shows it and does not branch on it.
 | `MYCHART_NO_SUCH_DOCUMENT` | The lookup answered with a literal `null` | Never |
 | `MYCHART_DOCUMENT_NOT_RELEASED` | Listed, but MyChart serves no file for it | Not usefully |
 | `MYCHART_DOWNLOAD_FAILED` | The download answered with an empty body or a web page | Yes |
+
+### EHI export and record releases
+
+| Code | Means | Retry? |
+| --- | --- | --- |
+| `MYCHART_NO_SUCH_RELEASE` | The record holds no release under that `releaseId` | Never |
+| `MYCHART_RELEASE_NOT_READY` | Held, but no `documentId` yet — still being built, or MyChart says outright it is not downloadable | Only while it is being built |
+| `MYCHART_EHI_EXPORT_UNAVAILABLE` | This instance serves the activity but publishes no EHI export template | Never |
+| `MYCHART_NO_SUCH_EHI_TEMPLATE` | The template named is not offered, or several are and none was named | No — name one it offers |
+| `MYCHART_EHI_EXPORT_EXISTS` | A request is already on file, so a second was not submitted | Never |
+| `MYCHART_WRITE_NOT_CONFIRMED` | A write answered success and the read-back does not list what it created | Not usefully |
+
+`MYCHART_WRITE_NOT_CONFIRMED` is the code for what makes an unwatched write dangerous: an endpoint
+that ignored the body still answers 200. `request_ehi_export` reads Requested Records before and
+after submitting, and raises this rather than reporting an export that is not coming.
 
 ### Before login
 

@@ -50,6 +50,7 @@ function seedPatient(seed: PatientSeed): PatientState {
     emergencyContacts: clone(seed.record.emergencyContacts),
     upcomingVisits: clone(seed.record.upcomingVisits),
     availableAppointments: clone(seed.record.availableAppointments),
+    requestedRecords: [],
   };
 }
 
@@ -213,6 +214,18 @@ export const TOOL_SPECS: ToolSpec[] = [
   { name: 'get_vitals', group: 'Record', description: 'Vitals history — blood pressure, heart rate, weight, BMI', args: { instance: 'optional' } },
   { name: 'get_immunizations', group: 'Record', description: 'Immunization records', args: { instance: 'optional' } },
   { name: 'get_care_team', group: 'Record', description: 'Care team members and their contact numbers', args: { instance: 'optional' } },
+  {
+    name: 'get_provider_details',
+    group: 'Record',
+    description: "One provider's credentials, specialties, NPI, clinic locations and licenses",
+    args: { provider_id: 'ID from the chosen get_care_team entry', instance: 'optional' },
+  },
+  {
+    name: 'get_provider_photo',
+    group: 'Record',
+    description: "A provider's headshot, by the photoUrl from get_provider_details",
+    args: { photo_url: 'photoUrl from get_provider_details', instance: 'optional' },
+  },
   { name: 'get_emergency_contacts', group: 'Record', description: 'Emergency contacts on file', args: { instance: 'optional' } },
   { name: 'get_goals', group: 'Record', description: 'Care team and patient goals', args: { instance: 'optional' } },
   { name: 'get_preventive_care', group: 'Record', description: 'Preventive care items — what is due, overdue, or complete', args: { instance: 'optional' } },
@@ -274,6 +287,25 @@ export const TOOL_SPECS: ToolSpec[] = [
   { name: 'get_education_materials', group: 'Documents', description: 'Patient education materials assigned by the care team', args: { instance: 'optional' } },
   { name: 'get_activity_feed', group: 'Documents', description: 'Recent portal activity feed', args: { instance: 'optional' } },
   { name: 'get_ehi_export', group: 'Documents', description: 'Electronic Health Information export formats (Cures Act)', args: { instance: 'optional' } },
+  {
+    name: 'request_ehi_export',
+    group: 'Documents',
+    write: {
+      title: 'Request EHI Export',
+      description: 'Asks the health system for a full export of the chart. This emails the patient that a records request was filed. Staff process it over hours to days, and it cannot be withdrawn.',
+      verb: 'Request',
+    },
+    description:
+      'Ask the health system for an Electronic Health Information export — the whole chart in one package. Emails the patient that a request was filed. Takes hours to days; poll get_requested_records for its status.',
+    args: { template_id: 'optional id from get_ehi_export', comment: 'optional note filed with the request', instance: 'optional' },
+  },
+  { name: 'get_requested_records', group: 'Documents', description: 'Record releases the health system is preparing or holding — the status poll for request_ehi_export', args: { instance: 'optional' } },
+  {
+    name: 'download_requested_record',
+    group: 'Documents',
+    description: 'Download one released record package by the releaseId of a get_requested_records entry',
+    args: { release_id: 'releaseId from the chosen get_requested_records entry', instance: 'optional' },
+  },
   { name: 'get_linked_accounts', group: 'Documents', description: 'Linked MyChart accounts at other health systems', args: { instance: 'optional' } },
   {
     name: 'get_notification_preferences',
@@ -888,6 +920,11 @@ const HANDLERS: Record<string, Handler> = {
   get_vitals: (s) => clone(record(s).vitals),
   get_immunizations: (s) => clone(record(s).immunizations),
   get_care_team: (s) => clone(record(s).careTeam),
+  // The demo's care team rows carry no provider ID for this to be handed.
+  get_provider_photo: () =>
+    fail('The demo record has no provider photos. On a real MyChart account this returns the provider\'s headshot.'),
+  get_provider_details: () =>
+    fail('The demo record has no provider profiles. On a real MyChart account this returns the provider\'s credentials, specialties, NPI, clinic locations and licenses.'),
   get_emergency_contacts: (s) => clone(s.emergencyContacts),
   get_goals: (s) => clone(record(s).goals),
   get_preventive_care: (s) => clone(record(s).preventiveCare),
@@ -1017,6 +1054,40 @@ const HANDLERS: Record<string, Handler> = {
   get_education_materials: (s) => clone(record(s).educationMaterials),
   get_activity_feed: (s) => clone(record(s).activityFeed),
   get_ehi_export: (s) => clone(record(s).ehiExport),
+  // A submitted export is queued, not ready: the demo shows the wait the real
+  // thing has, rather than handing over a package the moment it is asked for.
+  request_ehi_export: (s, args) => {
+    const patient = activePatient(s);
+    if (patient.requestedRecords.some((r) => r.type === 'EHI' && !r.isDownloadable)) {
+      return fail('An EHI export request is already pending on this record. Most health systems allow one at a time — check get_requested_records.');
+    }
+    const comment = str(args, 'comment');
+    patient.requestedRecords.push({
+      releaseId: `rel-${String(patient.requestedRecords.length + 1).padStart(3, '0')}`,
+      packageName: '',
+      type: 'EHI',
+      // Real Epic files an export as InProgress, never Submitted.
+      statusName: 'InProgress',
+      requestDate: today(),
+      isDownloadable: false,
+      description: comment || 'Complete export of all health information',
+    });
+    logActivity(s, 'ehi_export', 'Requested an Electronic Health Information export');
+    return {
+      submitted: true,
+      message:
+        'EHI export requested. The health system builds these over hours to days — call get_requested_records to see when the package is ready, then download_requested_record to fetch it.',
+    };
+  },
+  get_requested_records: (s) => ({
+    pendingReleases: clone(activePatient(s).requestedRecords.filter((r) => !r.isDownloadable)),
+    currentReleases: clone(activePatient(s).requestedRecords.filter((r) => r.isDownloadable)),
+    pastReleases: [],
+  }),
+  // The real product writes the package to disk; nothing in the demo is ever
+  // released, so there is no releaseId this could be handed.
+  download_requested_record: () =>
+    fail('No export package has been released on the demo record. On a real MyChart account this saves the package to the Downloads folder once its status is Available.'),
   get_linked_accounts: (s) => clone(record(s).linkedAccounts),
   get_notification_preferences: () => clone(data.notificationPreferences),
   get_account_settings: () => clone(data.accountSettings),
