@@ -344,6 +344,12 @@ client log in with a passkey and skip 2FA entirely.
   only way to change it, so `setupPasskey(req, name)` registers and then renames, and a failed
   rename is logged and ignored rather than withdrawing a passkey that is already live. See
   [Naming a passkey](#naming-a-passkey).
+- **A `CreatePasskey` answer with no sign it worked is checked by reading the list back.**
+  Success is passkey metadata or a `success` flag; on a 200 with neither, `setupPasskey` reads
+  `LoadPasskeyInfo` and throws `MYCHART_WRITE_NOT_CONFIRMED` when the list doesn't show the new
+  credential (by `rawId`, standard or URL-safe base64), rather than hand over a passkey that
+  fails at the first login. A list that can't be read settles nothing, so the credential is
+  returned as before rather than a passkey that may be live thrown away.
 - Registration and login are separate endpoint families: `/api/passkey-management/*`
   (enrollment, authenticated) versus `/Authentication/Login/GetPasskeyGetParams` +
   `DoLogin` with `Type: "PasskeyLogin"` (login, unauthenticated).
