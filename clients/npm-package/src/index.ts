@@ -105,6 +105,7 @@ export {
   verifyActiveProxyTarget,
   checkProxyContext,
   isOnAccountHolder,
+  ensureAccountOwnerIsSelected,
   compareProfileNames,
   type ProxyTarget,
   type ProxyContextCheck,

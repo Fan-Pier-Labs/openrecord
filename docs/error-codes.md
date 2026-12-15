@@ -151,6 +151,7 @@ the message, where a consumer shows it and does not branch on it.
 | Code | Means | Retry? |
 | --- | --- | --- |
 | `MYCHART_PROXY_DISCOVERY_FAILED` | Which records this account can reach could not be determined | Yes |
+| `MYCHART_ACCOUNT_OWNER_NOT_SELECTED` | `ensureAccountOwnerIsSelected` could not make the account holder's own record the active one, or the portal can't tell whether it is | Not usefully |
 
 Not the same as reaching none, which is an empty list and no error. Whether the session is on the
 account holder's own chart is unknown, so nothing may be read on the assumption that it is — see

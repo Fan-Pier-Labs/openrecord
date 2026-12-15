@@ -94,6 +94,8 @@ export const MYCHART_ERROR_CODES = [
    * session is on the account holder's own chart.
    */
   'MYCHART_PROXY_DISCOVERY_FAILED',
+  /** The account holder's own record could not be made the active one, or the portal can't tell whether it is. */
+  'MYCHART_ACCOUNT_OWNER_NOT_SELECTED',
 
   // --- Documents and files -------------------------------------------------
   /** No such document on this record: MyChart answered the lookup with a literal `null`. */

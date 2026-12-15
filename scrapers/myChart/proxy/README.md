@@ -20,6 +20,12 @@ call resolves it — rather than returning the wrong family member's record.
 This matters more than it looks: sessions are resumed from cached cookies, so a stale active
 patient can persist **across processes**.
 
+A library caller that must only ever read the account holder's own chart (an unattended pull)
+asks `isOnAccountHolder(request)`, which answers `null` when the portal can't tell, or calls
+`ensureAccountOwnerIsSelected(request)`. That one switches back to the account holder's record
+(`switchProxyTarget(req, { self: true })`, verified by profile name) when a family member's is
+active, and throws `MYCHART_ACCOUNT_OWNER_NOT_SELECTED` when it can't make sure.
+
 ## Endpoints
 
 | Request | Purpose |
