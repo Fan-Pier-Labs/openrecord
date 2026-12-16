@@ -49,10 +49,11 @@ in [`docs/mcpb-setup-flow.md`](../../docs/mcpb-setup-flow.md).
 1. **Pick a health system** — an autocomplete dropdown over the full MyChart
    directory. Results appear only once you type (no default list); each shows
    the system's banner logo. A portal the directory lacks can be reached by
-   typing its web address, which adds a "Use <host>" row. Search **test**, **springfield**, or
-   **fake-mychart** to find the **Springfield General Hospital (test)** entry,
-   which points at the `fake-mychart.fanpierlabs.com` sandbox (Homer Simpson
-   fake data, no real credentials needed — sign in with `homer` / `donuts123`).
+   typing its web address, which adds a "Use <host>" row. The search lists only
+   real health systems, never the fake-mychart sandbox: to try it, pick **Use a
+   fake MyChart** on the first screen, or type `fake-mychart.fanpierlabs.com`
+   here and pick its "Use" row (Homer Simpson fake data, no real credentials
+   needed — sign in with `homer` / `donuts123`).
 2. **Sign in** — the chosen system's logo sits above username + password
    fields. Submitting runs the real login scrapers via `setup_account`.
    Validation/login errors show inline beneath the button.

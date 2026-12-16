@@ -468,9 +468,10 @@ and had quietly stopped matching anything.
   patient's chart. The account id tools accept is `username@hostname`, resolved by `lookupAccount`
   in `clients/shared/mcp-server/credential-store.ts` on a perfect hostname + username match or not at all — no
   hostname-only or fuzzy fallback. `search_mycharts` is a registry capability rather than a meta
-  tool, and offers a built-in **Springfield General Hospital (test)** instance pointing at
-  `fake-mychart.fanpierlabs.com` (`SANDBOX_INSTANCE` in
-  `scrapers/list-all-mycharts/searchDirectory.ts`). See `clients/claude-desktop-extension/README.md`.
+  tool, and lists only real health systems: the built-in **Springfield General Hospital (test)**
+  instance at `fake-mychart.fanpierlabs.com` (`SANDBOX_INSTANCE` in
+  `scrapers/list-all-mycharts/searchDirectory.ts`) is never in its results. The setup widget's
+  demo button connects to it by host. See `clients/claude-desktop-extension/README.md`.
 - **Mobile app** (`clients/expo-app/`) — tools come from `src/lib/ai/tool-catalog.ts`, derived from the
   registry and kept free of React Native imports so tests can read it;
   `src/lib/scrapers/session-manager.ts` dispatches every one through `executeCapability`, and

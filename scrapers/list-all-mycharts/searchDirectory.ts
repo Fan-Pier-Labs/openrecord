@@ -30,12 +30,14 @@
  *
  * {@link SANDBOX_INSTANCE} is the deployed fake-mychart, so anyone can walk
  * the whole connect flow against Homer Simpson's fictional record without a
- * real Epic account. It is never a default suggestion — it only appears when
- * the query matches it — and its "(test)" suffix is there so nobody mistakes
- * it for a health system.
+ * real Epic account. A search never returns it: whatever is typed, a search
+ * lists only real health systems, so an app that shows its results to the
+ * people it serves never offers them a fake. {@link getMyChartSite} finds it by
+ * its exact host (`fake-mychart.fanpierlabs.com`), for a demo or a test that
+ * names it.
  *
  * The sandbox is a single small deployment that gets torn down whenever its
- * bill outweighs its use, so a search that matches it probes it first and
+ * bill outweighs its use, so a lookup of its host probes it first and
  * carries {@link SANDBOX_UNAVAILABLE_NOTE} on the match when it is down. A
  * client offering a dead sandbox sends someone through the whole connect flow
  * to a login that can never succeed, which is exactly how it was reported.
@@ -293,16 +295,17 @@ export function rankDirectoryMatches(
  * Find the MyChart instances whose name, alias or hostname matches `query`.
  *
  * Reads the last refresh's list, or the checked-in one until there is one; the
- * result says which. Makes no request, except to check the sandbox entry when
- * the query turns it up. The result
+ * result says which. Makes no request. The result
  * says which one answered, because "your health system isn't listed" means
  * something different depending on whether the list was six months old.
  *
- * The {@link SANDBOX_INSTANCE} is searched alongside the real ones, and is
- * listed first so a query naming it outranks any real "Springfield…" match.
- * When a search turns it up, its reachability is probed and a match that
- * isn't serving comes back carrying {@link SANDBOX_UNAVAILABLE_NOTE}.
+ * Only real health systems: the {@link SANDBOX_INSTANCE} is never in the
+ * results, whatever the query ("springfield", "test", its own hostname).
+ * {@link getMyChartSite} finds it by its exact host.
  */
+// Async though nothing in it waits any more: it is public API, and a bad query
+// has always come back as a rejected promise, not a throw.
+// eslint-disable-next-line @typescript-eslint/require-await
 export async function searchMyChartDirectory(
   query: string,
   options: MyChartDirectorySearchOptions = {},
@@ -318,12 +321,7 @@ export async function searchMyChartDirectory(
 
   const instances = refreshed?.entries ?? listMyCharts();
 
-  const matches = rankDirectoryMatches([SANDBOX_INSTANCE, ...instances], text, limit);
-
-  // Only pay for the probe when the query actually turned up the sandbox,
-  // which almost no real search does.
-  const sandbox = matches.find((match) => match.slgId === SANDBOX_INSTANCE.slgId);
-  if (sandbox && !(await isSandboxAvailable())) sandbox.unavailable = SANDBOX_UNAVAILABLE_NOTE;
+  const matches = rankDirectoryMatches(instances, text, limit);
 
   return refreshed
     ? { query: text, source: 'refreshed', refreshedAt: refreshed.at, count: matches.length, matches }
@@ -397,9 +395,8 @@ export async function getMyChartSite(hostname: string): Promise<MyChartDirectory
   }
   if (!best) return null;
 
-  // Same contract as a search that turns up the sandbox: it is one small
-  // deployment that gets torn down, and an entry that cannot be connected
-  // says so rather than looking fine.
+  // The sandbox is one small deployment that gets torn down, and an entry
+  // that cannot be connected says so rather than looking fine.
   if (best.slgId === SANDBOX_INSTANCE.slgId && !(await isSandboxAvailable())) {
     best.unavailable = SANDBOX_UNAVAILABLE_NOTE;
   }
