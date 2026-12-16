@@ -98,6 +98,26 @@ The rule is: **the prefix is whatever precedes MyChart's own login route.**
 
 `null` means *no prefix at all*, not even the separating slash.
 
+### A prefix in the hostname skips discovery
+
+A caller can name the deployment in the hostname it passes (`mychart.example.org/MyChart/`),
+and `parseFirstPathPartFromInput` takes it without discovery when either:
+
+- the prefix says MyChart (`/MyChart/`, `/UCSFMyChart/`), listed or not; or
+- the bundled directory lists that prefix on that host. It is returned in the directory's casing.
+
+Any other path (a marketing page, a typo) falls back to discovery.
+
+The directory case matters because many hosts serve several MyCharts, each under its own
+prefix: 746 of the directory's 1,448 entries share a host, 245 on `mychart.ochin.org` alone,
+and 543 entries sit under a prefix without "mychart" (`mychart.osu.edu/memorialhealth/`,
+`myucsdchart.ucsd.edu/ucsd/`). Before, such a prefix was dropped, and discovery landed on
+whichever MyChart the host's root points to: another health system's. Checked on real
+instances by fetching `<host>/<prefix>/Authentication/Login` for 32 of those entries: 30 served
+a MyChart login page at that prefix. One timed out, and one is listed at a path that isn't a
+MyChart (`/dashboard`), which now fails at sign-in rather than going to discovery
+(openrecord#732).
+
 ### The shapes discovery has to handle
 
 Measured across **every one of the ~750 unique hostnames** in the instance directory, each
@@ -184,10 +204,7 @@ no MRN or PCP (see [`../chart/profile/`](../chart/profile/)).
   [`termsAndConditions.ts`](termsAndConditions.ts) detects the page during login
   (`landedOnTermsAndConditions`, matched on the URL, or on the body outside `/home` — a Home
   page's own asset URLs contain `termsconditions`) and posts the form back with every hidden
-  field intact. Accepting is a POST, not a read, so `acceptTerms: false` on any of the three
-  login entry points refuses instead: `resolveTermsAndConditions` returns without making a
-  request and the login ends `terms_not_accepted`. Either way the result carries
-  `termsPresented: true`. See [docs/login-modes.md](../../../docs/login-modes.md#terms-and-conditions-acceptterms).
+  field intact.
 
 ## Two-factor delivery detection
 
@@ -344,6 +361,12 @@ client log in with a passkey and skip 2FA entirely.
   only way to change it, so `setupPasskey(req, name)` registers and then renames, and a failed
   rename is logged and ignored rather than withdrawing a passkey that is already live. See
   [Naming a passkey](#naming-a-passkey).
+- **A `CreatePasskey` answer with no sign it worked is checked by reading the list back.**
+  Success is passkey metadata or a `success` flag; on a 200 with neither, `setupPasskey` reads
+  `LoadPasskeyInfo` and throws `MYCHART_WRITE_NOT_CONFIRMED` when the list doesn't show the new
+  credential (by `rawId`, standard or URL-safe base64), rather than hand over a passkey that
+  fails at the first login. A list that can't be read settles nothing, so the credential is
+  returned as before rather than a passkey that may be live thrown away.
 - Registration and login are separate endpoint families: `/api/passkey-management/*`
   (enrollment, authenticated) versus `/Authentication/Login/GetPasskeyGetParams` +
   `DoLogin` with `Type: "PasskeyLogin"` (login, unauthenticated).
