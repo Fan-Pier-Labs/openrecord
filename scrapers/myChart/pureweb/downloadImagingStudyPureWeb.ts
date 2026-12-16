@@ -23,7 +23,7 @@ import { logger } from '../../../shared/logger';
  * Series first, then the slice order inside it: the file's own
  * `InstanceNumber`, falling back to its Z position, then its frame.
  */
-export function compareSlices(a: DirectDownloadedImage, b: DirectDownloadedImage): number {
+function compareSlices(a: DirectDownloadedImage, b: DirectDownloadedImage): number {
   const key = (img: DirectDownloadedImage) => [
     img.detail?.seriesNumber ?? Number.MAX_SAFE_INTEGER,
     img.seriesUID,

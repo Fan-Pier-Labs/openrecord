@@ -22,7 +22,7 @@
 export const EXPLICIT_VR_LITTLE_ENDIAN = '1.2.840.10008.1.2.1';
 
 /** The transfer syntaxes this module reads. Anything else is reported, not guessed at. */
-export const SUPPORTED_TRANSFER_SYNTAXES = [
+const SUPPORTED_TRANSFER_SYNTAXES = [
   EXPLICIT_VR_LITTLE_ENDIAN, // uncompressed; PixelData is native, not encapsulated
   '1.2.840.10008.1.2.4.57', // JPEG Lossless, Nonhierarchical (Process 14)
   '1.2.840.10008.1.2.4.70', // JPEG Lossless, Nonhierarchical, First-Order Prediction (Process 14 [Selection 1])
