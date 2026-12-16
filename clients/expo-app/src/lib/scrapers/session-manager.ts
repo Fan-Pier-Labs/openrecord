@@ -152,10 +152,6 @@ export async function connectAccount(account: StoredMyChartAccount): Promise<Con
         return { state: "need_2fa", accountId: account.id, twoFaDelivery: outcome.delivery };
       case "invalid_login":
         return { state: "invalid_login", accountId: account.id, error: "Invalid credentials" };
-      // Unreachable — the app never passes `acceptTerms: false` — but the
-      // state exists, and a person reading the terms is the only way through.
-      case "terms_not_accepted":
-        return { state: "needs_human", accountId: account.id, error: outcome.reason };
       case "failed":
         return { state: "error", accountId: account.id, error: outcome.reason };
     }
@@ -177,9 +173,6 @@ async function connectAccountSilently(account: StoredMyChartAccount): Promise<Co
       case "logged_in":
         return adoptLoggedIn(account, outcome.mychartRequest);
       case "needs_human":
-        return { state: "needs_human", accountId: account.id, error: outcome.reason };
-      // Unreachable (see above), and the fix is the same: a person signs in.
-      case "terms_not_accepted":
         return { state: "needs_human", accountId: account.id, error: outcome.reason };
       case "failed":
         return { state: "error", accountId: account.id, error: outcome.reason };
@@ -214,9 +207,7 @@ export async function complete2fa(
     return { state: "logged_in" };
   }
 
-  // terms_not_accepted can't happen here (the app never refuses them) and the
-  // screen has nothing to show for it, so it reads as a plain error.
-  return { state: result.state === "invalid_2fa" ? "invalid_2fa" : "error" };
+  return { state: result.state };
 }
 
 /**

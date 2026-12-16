@@ -48,11 +48,6 @@ export const MYCHART_ERROR_CODES = [
   'MYCHART_MOUNT_NOT_FOUND',
 
   // --- Signing in ----------------------------------------------------------
-  /**
-   * MyChart is holding the account behind new Terms & Conditions and this login
-   * was told not to accept them (`acceptTerms: false`). A person has to read them.
-   */
-  'MYCHART_TERMS_NOT_ACCEPTED',
   /** Terms & Conditions blocked the sign-in and the attempt to accept them failed. */
   'MYCHART_TERMS_ACCEPT_FAILED',
   /** The instance does not offer passkey sign-in. Permanent for this host. */
@@ -94,6 +89,8 @@ export const MYCHART_ERROR_CODES = [
    * session is on the account holder's own chart.
    */
   'MYCHART_PROXY_DISCOVERY_FAILED',
+  /** The account holder's own record could not be made the active one, or the portal can't tell whether it is. */
+  'MYCHART_ACCOUNT_OWNER_NOT_SELECTED',
 
   // --- Documents and files -------------------------------------------------
   /** No such document on this record: MyChart answered the lookup with a literal `null`. */

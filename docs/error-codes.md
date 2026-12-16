@@ -98,7 +98,6 @@ place that can still see the cause, so it is the only place that names it; the p
 | `MYCHART_2FA_REQUIRED` | A code is wanted and nothing stored can answer it | No — a person must sign in |
 | `MYCHART_TOTP_REJECTED` | MyChart rejected the code from a TOTP secret, stored or just issued | No |
 | `MYCHART_INVALID_2FA_CODE` | MyChart rejected the 2FA code it was given | No — ask for it again |
-| `MYCHART_TERMS_NOT_ACCEPTED` | Terms & Conditions are up and this login was told not to accept them | No — a person must read them |
 | `MYCHART_TERMS_ACCEPT_FAILED` | Terms blocked the sign-in and the attempt to accept them failed | Yes |
 | `MYCHART_PASSKEY_UNAVAILABLE` | The instance does not offer passkey sign-in | Never for this host |
 | `MYCHART_PASSKEY_CHALLENGE_FAILED` | MyChart would not issue a WebAuthn challenge — signing in, or registering | Yes |
@@ -151,6 +150,7 @@ the message, where a consumer shows it and does not branch on it.
 | Code | Means | Retry? |
 | --- | --- | --- |
 | `MYCHART_PROXY_DISCOVERY_FAILED` | Which records this account can reach could not be determined | Yes |
+| `MYCHART_ACCOUNT_OWNER_NOT_SELECTED` | `ensureAccountOwnerIsSelected` could not make the account holder's own record the active one, or the portal can't tell whether it is | Not usefully |
 
 Not the same as reaching none, which is an empty list and no error. Whether the session is on the
 account holder's own chart is unknown, so nothing may be read on the assumption that it is — see

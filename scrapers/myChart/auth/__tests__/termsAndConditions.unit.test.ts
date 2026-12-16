@@ -2,7 +2,7 @@
 
 import { describe, it, expect, mock } from 'bun:test'
 import { MyChartRequest } from '../../core/myChartRequest'
-import { acceptTermsAndConditions, landedOnTermsAndConditions, resolveTermsAndConditions } from '../termsAndConditions'
+import { acceptTermsAndConditions, landedOnTermsAndConditions } from '../termsAndConditions'
 
 /**
  * Helper to create a MyChartRequest with a mocked transport.
@@ -248,56 +248,5 @@ describe('landedOnTermsAndConditions', () => {
 
   it('does not match an ordinary page', () => {
     expect(landedOnTermsAndConditions('https://example.com/MyChart/Home', '<html><body>Welcome</body></html>')).toBe(false)
-  })
-})
-
-describe('resolveTermsAndConditions', () => {
-  it('refuses without touching MyChart when acceptTerms is false', async () => {
-    const req = createMockRequest()
-    const transport = mock(async () => new Response(buildTermsPage(), { status: 200 }))
-    req.transport = transport
-
-    expect(await resolveTermsAndConditions(req, false)).toBe('refused')
-    // Refusing has to mean refusing: not one request, so nothing on the
-    // account could have been agreed to.
-    expect(transport).toHaveBeenCalledTimes(0)
-  })
-
-  it('accepts when acceptTerms is true', async () => {
-    const req = createMockRequest()
-    let callCount = 0
-    req.transport = mock(async () => {
-      callCount++
-      if (callCount === 1) return new Response(buildTermsPage(), { status: 200 })
-      return new Response('<html><body>Welcome Home</body></html>', { status: 200 })
-    })
-
-    expect(await resolveTermsAndConditions(req, true)).toBe('accepted')
-  })
-
-  it('accepts when acceptTerms is undefined — the behaviour before the option existed', async () => {
-    const req = createMockRequest()
-    let callCount = 0
-    req.transport = mock(async () => {
-      callCount++
-      if (callCount === 1) return new Response(buildTermsPage(), { status: 200 })
-      return new Response('<html><body>Welcome Home</body></html>', { status: 200 })
-    })
-
-    expect(await resolveTermsAndConditions(req, undefined)).toBe('accepted')
-    expect(callCount).toBeGreaterThan(1)
-  })
-
-  it('reports failed when MyChart keeps us on the wall', async () => {
-    const req = createMockRequest()
-    let callCount = 0
-    req.transport = mock(async () => {
-      callCount++
-      if (callCount === 1) return new Response(buildTermsPage(), { status: 200 })
-      // Still gated after the POST, and no accept link to try.
-      return new Response('<html><body><h1>termsconditions</h1><p>You must accept.</p></body></html>', { status: 200 })
-    })
-
-    expect(await resolveTermsAndConditions(req, true)).toBe('failed')
   })
 })
