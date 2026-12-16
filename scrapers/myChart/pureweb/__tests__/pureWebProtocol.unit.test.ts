@@ -1,7 +1,13 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
 import { describe, expect, test } from 'bun:test';
-import { buildSearchFetchCommand, extractResolvedStudy, parsePureWebMultipart } from '../pureWebProtocol';
+import {
+  buildConnectSessionCommand,
+  buildSearchFetchCommand,
+  buildSessionModeCommands,
+  extractResolvedStudy,
+  parsePureWebMultipart,
+} from '../pureWebProtocol';
 
 // Synthetic — shaped exactly like one live instance's captured frame, but
 // every identifier (UIDs, repository name) is made up for the test.
@@ -62,7 +68,33 @@ describe('buildSearchFetchCommand', () => {
   });
 });
 
+describe('buildConnectSessionCommand', () => {
+  test('carries the server address and the session id', () => {
+    const xml = buildConnectSessionCommand('https://viewer.example.org', 'SESSION&1');
+    expect(xml).toContain('<ServerAddress>https://viewer.example.org:443</ServerAddress>');
+    expect(xml).toContain('<__Type>InitializeSessionStorage</__Type><SessionId>SESSION&amp;1</SessionId>');
+  });
+});
+
+describe('buildSessionModeCommands', () => {
+  test('is one <commands> frame per step, in the real client order', () => {
+    const frames = buildSessionModeCommands();
+    expect(frames.map((f) => /<__Type>(\w+)<\/__Type>/.exec(f)?.[1])).toEqual(['SetMetadataMode', 'DisableLoupe', 'UpdateSequenceId']);
+    expect(frames.every((f) => f.startsWith('<commands>') && f.endsWith('</commands>'))).toBe(true);
+  });
+});
+
 describe('extractResolvedStudy', () => {
+  test('skips a SearchResults part whose value is not JSON', () => {
+    const body = '<SessionStorageParams><value><![CDATA[not json]]></value><key>SearchResults</key></SessionStorageParams>';
+    expect(extractResolvedStudy([{ description: 'SessionStorage', contentType: 'text/xml', body }])).toBeNull();
+  });
+
+  test('returns null when the study lacks a UID or repository', () => {
+    const frame = sessionStorageFrame('{"list":[{"StudyInstanceUID":"1.2.3"}]}');
+    expect(extractResolvedStudy(parsePureWebMultipart(frame))).toBeNull();
+  });
+
   test('finds the resolved study in the SearchResults part', () => {
     const frame = sessionStorageFrame(
       '{"error":{},"list":[{"StudyInstanceUID":"1.2.3.4.5","RepositoryName":"TEST-PACS"}]}',

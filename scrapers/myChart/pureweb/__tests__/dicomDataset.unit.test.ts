@@ -230,3 +230,107 @@ describe('parseDicomFile, uncompressed', () => {
     expect(parsed.frames[1]!.readInt16LE(0)).toBe(5);
   });
 });
+
+/** An `(FFFE,xxxx)` item header: the tag and its 4-byte length, no VR. */
+function itemHeader(element: number, length: number): Buffer {
+  const h = Buffer.alloc(8);
+  h.writeUInt16LE(0xfffe, 0);
+  h.writeUInt16LE(element, 2);
+  h.writeUInt32LE(length, 4);
+  return h;
+}
+
+const IMAGE_TAGS = [
+  usElement(0x0028, 0x0002, 1),
+  strElement(0x0028, 0x0004, 'CS', 'MONOCHROME2'),
+  usElement(0x0028, 0x0010, 2),
+  usElement(0x0028, 0x0011, 2),
+  usElement(0x0028, 0x0100, 16),
+  usElement(0x0028, 0x0101, 16),
+  usElement(0x0028, 0x0103, 0),
+];
+
+function dicomWith(transferSyntaxUID: string, dataset: Buffer[]): Buffer {
+  const meta = strElement(0x0002, 0x0010, 'UI', transferSyntaxUID);
+  return Buffer.concat([Buffer.alloc(128), Buffer.from('DICM'), usLikeElement(0x0002, 0x0000, meta.length), meta, ...dataset]);
+}
+
+/** Undefined-length encapsulated PixelData with the given items after an empty offset table. */
+function encapsulated(fragments: Buffer[]): Buffer {
+  const header = Buffer.alloc(12);
+  header.writeUInt16LE(0x7fe0, 0);
+  header.writeUInt16LE(0x0010, 2);
+  header.write('OB', 4, 'ascii');
+  header.writeUInt32LE(0xffffffff, 8);
+  return Buffer.concat([
+    header,
+    itemHeader(0xe000, 0),
+    ...fragments.flatMap((f) => [itemHeader(0xe000, f.length), f]),
+    itemHeader(0xe0dd, 0),
+  ]);
+}
+
+describe('parseDicomFile, structure and errors', () => {
+  test('skips an undefined-length sequence, defined- and undefined-length items alike', () => {
+    const sqHeader = Buffer.alloc(12);
+    sqHeader.writeUInt16LE(0x0008, 0);
+    sqHeader.writeUInt16LE(0x1140, 2); // ReferencedImageSequence — not a tag this module reads
+    sqHeader.write('SQ', 4, 'ascii');
+    sqHeader.writeUInt32LE(0xffffffff, 8);
+    const nested = strElement(0x0008, 0x1150, 'UI', '1.2.3');
+    const sequence = Buffer.concat([
+      sqHeader,
+      itemHeader(0xe000, nested.length),
+      nested,
+      itemHeader(0xe000, 0xffffffff),
+      nested,
+      itemHeader(0xe00d, 0),
+      itemHeader(0xe0dd, 0),
+    ]);
+
+    const parsed = parseDicomFile(dicomWith('1.2.840.10008.1.2.4.70', [sequence, ...IMAGE_TAGS, encapsulated([Buffer.from('F')])]));
+    expect(parsed.rows).toBe(2);
+    expect(parsed.frames[0]!.toString()).toBe('F');
+  });
+
+  test('takes one fragment per frame for a multi-frame file', () => {
+    const parsed = parseDicomFile(
+      dicomWith('1.2.840.10008.1.2.4.70', [strElement(0x0028, 0x0008, 'IS', '2'), ...IMAGE_TAGS, encapsulated([Buffer.from('A'), Buffer.from('B')])]),
+    );
+    expect(parsed.frames.map((f) => f.toString())).toEqual(['A', 'B']);
+  });
+
+  test('throws when frames and fragments do not line up', () => {
+    const buf = dicomWith('1.2.840.10008.1.2.4.70', [strElement(0x0028, 0x0008, 'IS', '3'), ...IMAGE_TAGS, encapsulated([Buffer.from('A'), Buffer.from('B')])]);
+    expect(() => parseDicomFile(buf)).toThrow(/3 frames in 2 fragments/);
+  });
+
+  test('throws on a stray tag inside encapsulated PixelData', () => {
+    const pixelData = encapsulated([Buffer.from('A')]);
+    pixelData.writeUInt16LE(0x1234, 12); // corrupt the offset-table item's tag
+    expect(() => parseDicomFile(dicomWith('1.2.840.10008.1.2.4.70', [...IMAGE_TAGS, pixelData]))).toThrow(/Expected a PixelData item/);
+  });
+
+  test('throws when the File Meta group has no transfer syntax', () => {
+    const meta = strElement(0x0002, 0x0002, 'UI', '1.2.840.10008.5.1.4.1.1.1');
+    const buf = Buffer.concat([Buffer.alloc(128), Buffer.from('DICM'), meta, ...IMAGE_TAGS]);
+    expect(() => parseDicomFile(buf)).toThrow(/no Transfer Syntax UID/);
+  });
+
+  test('throws when a required image tag is missing', () => {
+    expect(() => parseDicomFile(dicomWith('1.2.840.10008.1.2.1', [usElement(0x0028, 0x0010, 2)]))).toThrow(/missing a required image tag/);
+  });
+
+  test('throws for an uncompressed file with no PixelData', () => {
+    expect(() => parseDicomFile(dicomWith('1.2.840.10008.1.2.1', IMAGE_TAGS))).toThrow(/no native PixelData/);
+  });
+
+  test('throws when native PixelData does not divide into the frame count', () => {
+    const buf = dicomWith('1.2.840.10008.1.2.1', [strElement(0x0028, 0x0008, 'IS', '3'), ...IMAGE_TAGS, nativePixelData([1, 2, 3, 4])]);
+    expect(() => parseDicomFile(buf)).toThrow(/3 frames do not divide evenly/);
+  });
+
+  test('throws for a JPEG Lossless file whose PixelData is not encapsulated', () => {
+    expect(() => parseDicomFile(dicomWith('1.2.840.10008.1.2.4.70', [...IMAGE_TAGS, nativePixelData([1, 2, 3, 4])]))).toThrow(/not encapsulated/);
+  });
+});

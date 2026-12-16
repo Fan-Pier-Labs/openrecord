@@ -2,8 +2,9 @@
 
 import { describe, expect, test } from 'bun:test';
 import * as zlib from 'zlib';
+import jpegJs from 'jpeg-js';
 import type { ParsedDicomImage } from '../dicomDataset';
-import { decodePureWebFrame, encodePng16 } from '../pureWebImageDecode';
+import { decodePureWebFrame, encodePng16, renderWindowedJpeg } from '../pureWebImageDecode';
 
 function image(overrides: Partial<ParsedDicomImage>, samples: number[]): ParsedDicomImage {
   const frame = Buffer.alloc(samples.length * 2);
@@ -55,6 +56,55 @@ describe('decodePureWebFrame', () => {
 
   test('rejects color rather than guessing', () => {
     expect(() => decodePureWebFrame(image({ samplesPerPixel: 3, photometricInterpretation: 'RGB' }, [0, 0, 0, 0]), 0)).toThrow(/Unsupported pixel layout/);
+  });
+
+  test('reads 8-bit samples', () => {
+    const dicom = image({ bitsAllocated: 8, bitsStored: 8, frames: [Buffer.from([0, 7, 200, 255])] }, []);
+    expect([...decodePureWebFrame(dicom, 0).samples]).toEqual([0, 7, 200, 255]);
+  });
+
+  test('rejects an unsupported BitsAllocated', () => {
+    expect(() => decodePureWebFrame(image({ bitsAllocated: 32 }, [0, 0, 0, 0]), 0)).toThrow(/BitsAllocated=32/);
+  });
+
+  test('rejects a frame index past the end', () => {
+    expect(() => decodePureWebFrame(image({}, [0, 0, 0, 0]), 1)).toThrow(/Frame 1 does not exist/);
+  });
+
+  test('rejects a frame shorter than Rows x Columns', () => {
+    expect(() => decodePureWebFrame(image({}, [0, 0]), 0)).toThrow(/decoded to 4 bytes, expected 8/);
+  });
+});
+
+/** Mean luminance of a JPEG this module wrote (grayscale, so the red channel will do). */
+function meanGray(jpeg: { buffer: Uint8Array }): number {
+  const { data } = jpegJs.decode(jpeg.buffer);
+  let sum = 0;
+  for (let i = 0; i < data.length; i += 4) sum += data[i]!;
+  return sum / (data.length / 4);
+}
+
+describe('renderWindowedJpeg', () => {
+  const uniform = (value: number) => ({ rows: 8, columns: 8, samples: new Int32Array(64).fill(value) });
+
+  test('applies the modality LUT, then the file window', () => {
+    // 100 * 2 - 100 = 100, the middle of a 0..200 window.
+    const dicom = image({ rows: 8, columns: 8, rescaleSlope: 2, rescaleIntercept: -100, windowCenter: 100, windowWidth: 200 }, []);
+    const jpeg = renderWindowedJpeg(dicom, uniform(100));
+    expect(jpeg).toMatchObject({ width: 8, height: 8 });
+    expect(Math.abs(meanGray(jpeg) - 128)).toBeLessThan(3);
+  });
+
+  test('clamps values outside the window', () => {
+    const dicom = image({ rows: 8, columns: 8, windowCenter: 0, windowWidth: 10 }, []);
+    expect(meanGray(renderWindowedJpeg(dicom, uniform(1000)))).toBeGreaterThan(252);
+    expect(meanGray(renderWindowedJpeg(dicom, uniform(-1000)))).toBeLessThan(3);
+  });
+
+  test('falls back to min/max without a window, and inverts MONOCHROME1', () => {
+    const flat = uniform(500); // min == max, so every pixel sits at the bottom of the range
+    expect(meanGray(renderWindowedJpeg(image({ rows: 8, columns: 8 }, []), flat))).toBeLessThan(3);
+    expect(meanGray(renderWindowedJpeg(image({ rows: 8, columns: 8, photometricInterpretation: 'MONOCHROME1' }, []), flat))).toBeGreaterThan(252);
   });
 });
 
