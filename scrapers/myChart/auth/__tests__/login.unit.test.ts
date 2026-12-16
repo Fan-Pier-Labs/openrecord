@@ -564,6 +564,30 @@ describe('parseFirstPathPartFromInput', () => {
       'https://uchealth.org/access-my-health-connection/'
     )).toBe(null)
   })
+
+  // Shared hosts serve several MyCharts, each under a prefix the bundled
+  // directory lists; the prefix need not say "mychart" (openrecord#732).
+  it('takes a prefix without "mychart" when the directory lists it on that host', () => {
+    expect(parseFirstPathPartFromInput('mychart.osu.edu/memorialhealth/')).toBe('memorialhealth')
+    expect(parseFirstPathPartFromInput('https://mychart.osu.edu/memorialhealth/Authentication/Login')).toBe('memorialhealth')
+    // The shallowest entry on a shared host, whose own prefix lacks "mychart".
+    expect(parseFirstPathPartFromInput('myucsdchart.ucsd.edu/ucsd/')).toBe('ucsd')
+  })
+
+  it("answers in the directory's casing, whatever casing was passed", () => {
+    expect(parseFirstPathPartFromInput('MyChart.OSU.edu/MemorialHealth/')).toBe('memorialhealth')
+  })
+
+  it('falls back to discovery for a prefix the directory does not list on that host', () => {
+    expect(parseFirstPathPartFromInput('mychart.osu.edu/not-a-listed-tenant/')).toBe(null)
+    // Listed, but on another host.
+    expect(parseFirstPathPartFromInput('mychart.example.org/memorialhealth/')).toBe(null)
+    expect(parseFirstPathPartFromInput('mychart.osu.edu')).toBe(null)
+  })
+
+  it('still takes any prefix that says MyChart, listed or not', () => {
+    expect(parseFirstPathPartFromInput('mychart.example.org/MyChartNorth/')).toBe('MyChartNorth')
+  })
 })
 
 describe('cross-domain redirect handling', () => {
