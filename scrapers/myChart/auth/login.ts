@@ -132,18 +132,25 @@ export function parseFirstPathPartFromLocation(locationHeader: string, hostname:
   return firstPathPartFromPathname(pathname);
 }
 
+/**
+ * The deployment prefix a caller named in the hostname they passed
+ * (`mychart.example.org/MyChart/`), or null to discover it.
+ *
+ * A path that says MyChart is taken as written. Any other path is taken only
+ * when the bundled directory lists it on that host, in the directory's casing:
+ * many hosts serve several MyCharts, each under its own prefix
+ * (`mychart.osu.edu/memorialhealth/`, `myucsdchart.ucsd.edu/ucsd/`), and
+ * discovery would land on whichever one the host's root points to. An unlisted
+ * path (a marketing page, a typo) still falls back to discovery.
+ */
 export function parseFirstPathPartFromInput(input: string): string | null {
   const trimmed = input.trim();
   try {
     const parsed = new URL(trimmed.includes('://') ? trimmed : `https://${trimmed}`);
     const part = parsed.pathname.split('/').find(Boolean);
-    // `part` is `.split('/').find(Boolean)`-shaped: undefined or a
-    // non-empty string, never '' — so `!part?.…` and the old `!part || !part.…`
-    // take identical branches.
-    if (!part?.toLowerCase().includes('mychart')) {
-      return null;
-    }
-    return part;
+    if (!part) return null;
+    if (part.toLowerCase().includes('mychart')) return part;
+    return directoryPrefixesFor(parsed.host).find((p) => p.toLowerCase() === part.toLowerCase()) ?? null;
   } catch {
     return null;
   }
