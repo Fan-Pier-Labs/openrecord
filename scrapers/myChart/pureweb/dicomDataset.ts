@@ -173,14 +173,13 @@ function skipSequenceItems(buf: Buffer, offset: number): number {
   return pos;
 }
 
+// The item's contents are Explicit VR elements, so walk them with readElement; only the delimiter has no VR.
 function skipUndefinedLengthItem(buf: Buffer, offset: number): number {
   let pos = offset;
   while (pos < buf.length) {
     const tag = ((buf.readUInt16LE(pos) << 16) | buf.readUInt16LE(pos + 2)) >>> 0;
-    const length = buf.readUInt32LE(pos + 4);
-    pos += 8;
-    if (tag === ITEM_DELIMITATION_TAG) break;
-    pos += length;
+    if (tag === ITEM_DELIMITATION_TAG) return pos + 8;
+    pos = readElement(buf, pos).next;
   }
   return pos;
 }
