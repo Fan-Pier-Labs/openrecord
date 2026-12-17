@@ -303,16 +303,13 @@ export function rankDirectoryMatches(
  * results, whatever the query ("springfield", "test", its own hostname).
  * {@link getMyChartSite} finds it by its exact host.
  */
-// Async though nothing in it waits any more: it is public API, and a bad query
-// has always come back as a rejected promise, not a throw.
-// eslint-disable-next-line @typescript-eslint/require-await
-export async function searchMyChartDirectory(
+export function searchMyChartDirectory(
   query: string,
   options: MyChartDirectorySearchOptions = {},
 ): Promise<MyChartDirectorySearchResult> {
   const text = query.trim();
   if (!text) {
-    throw new Error('Pass a query — a few letters of the health system name.');
+    return Promise.reject(new Error('Pass a query — a few letters of the health system name.'));
   }
   const limit = Math.min(
     MAX_DIRECTORY_SEARCH_LIMIT,
@@ -323,9 +320,11 @@ export async function searchMyChartDirectory(
 
   const matches = rankDirectoryMatches(instances, text, limit);
 
-  return refreshed
-    ? { query: text, source: 'refreshed', refreshedAt: refreshed.at, count: matches.length, matches }
-    : { query: text, source: 'bundled', count: matches.length, matches };
+  return Promise.resolve(
+    refreshed
+      ? { query: text, source: 'refreshed', refreshedAt: refreshed.at, count: matches.length, matches }
+      : { query: text, source: 'bundled', count: matches.length, matches },
+  );
 }
 
 // ── Exact lookup ───────────────────────────────────────────────────────────
