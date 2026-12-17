@@ -70,16 +70,20 @@ record, and `phone` / `email` / `faq` (present on 958 / 390 / 1,271 of 1,414 org
   search-then-find-the-exact-host come back empty — indistinguishable from *not listed* — once
   more entries than the limit outrank the host under its own name.
 - `SANDBOX_INSTANCE` is the deployed fake-mychart, so anyone can walk the whole connect flow
-  against a fictional record without a real Epic account. **A search never returns it**,
-  whatever is typed (its name, "test", its own hostname): an app shows search results to the
-  people it serves, and none of them should be offered a fake. `getMyChartSite` finds it by
-  its exact host, `fake-mychart.fanpierlabs.com`, for a demo or a test that names it.
-- **A lookup of the sandbox's host probes it first.** It is one small deployment that
+  against a fictional record without a real Epic account. **`searchMyChartDirectory` never
+  returns it**, whatever is typed (its name, "test", its own hostname): it is what the npm
+  package offers, an app shows search results to the people it serves, and none of them should
+  be offered a fake. `getMyChartSite` finds it by its exact host, `fake-mychart.fanpierlabs.com`,
+  for a demo or a test that names it.
+- openrecord's own apps search with **`searchMyChartDirectoryWithSandbox`**, which the npm package
+  does not export: it also lists the sandbox for a query that matches it ("fake mychart", "test",
+  "springfield"), first, and only while it is up.
+- **Both probe the sandbox first.** It is one small deployment that
   gets torn down whenever its bill outweighs its use, and clients went on offering it —
-  people picked it and hit a login that could never succeed. A sandbox that isn't serving
-  comes back with `unavailable` set to `SANDBOX_UNAVAILABLE_NOTE`; clients show the row
-  greyed out and unselectable, carrying that text, rather than dropping it. The answer is
-  cached for a minute, and no other query pays for the probe.
+  people picked it and hit a login that could never succeed. A lookup of its host while it
+  isn't serving comes back with `unavailable` set to `SANDBOX_UNAVAILABLE_NOTE`; clients show
+  the row greyed out and unselectable, carrying that text. The search with it leaves it out.
+  The answer is cached for a minute, and no other query pays for the probe.
 - fake-mychart serves **both halves** (`/cached-api/help/organizations/` and the mirrored
   media path), so neither the tests nor the mobile app's refresh has to reach Epic.
 

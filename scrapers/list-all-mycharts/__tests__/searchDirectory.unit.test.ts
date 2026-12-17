@@ -3,7 +3,8 @@
 /**
  * Searching the MyChart directory: the ranking, which list a search reads (the
  * checked-in one until a refresh, the refresh's after), and the sandbox entry,
- * which a search never returns.
+ * which the npm package's search never returns and openrecord's own apps'
+ * search lists while it is up.
  * Every list assertion reads `source`, because which list answered is silent
  * otherwise.
  */
@@ -21,6 +22,7 @@ import {
   rankDirectoryMatches,
   refreshMyChartDirectory,
   searchMyChartDirectory,
+  searchMyChartDirectoryWithSandbox,
   useRefreshedMyCharts,
 } from '../searchDirectory';
 import fixture from './fixtures/directory-response.json';
@@ -229,6 +231,54 @@ describe('searchMyChartDirectory', () => {
     expect((await searchMyChartDirectory('a')).matches.length).toBeLessThanOrEqual(
       DEFAULT_DIRECTORY_SEARCH_LIMIT,
     );
+  });
+});
+
+describe('searchMyChartDirectoryWithSandbox', () => {
+  /** The sandbox answering as the live one does (`up`), or gone; counts its probes. */
+  function sandbox(up: boolean) {
+    const probes = { count: 0 };
+    setTestTransport((url) => {
+      if (!url.includes('fake-mychart')) return Promise.resolve(new Response(JSON.stringify(fixture), { status: 200 }));
+      probes.count++;
+      return up
+        ? Promise.resolve(new Response(null, { status: 308, headers: { Location: '/MyChart' } }))
+        : Promise.reject(new Error('getaddrinfo ENOTFOUND'));
+    });
+    return probes;
+  }
+  const isSandbox = (m: { slgId: string }) => m.slgId === SANDBOX_INSTANCE.slgId;
+
+  it('lists the sandbox, first, for the loose ways someone asks for it, while it is up', async () => {
+    sandbox(true);
+    for (const query of [
+      'fake mychart', 'Fake MyChart', 'fakemychart', 'fake-mychart', 'fake', 'test mychart', 'demo',
+      'test', 'sandbox', 'springfield', 'fake-mychart.fanpierlabs.com',
+    ]) {
+      const [first] = (await searchMyChartDirectoryWithSandbox(query)).matches;
+      expect(first && isSandbox(first)).toBe(true);
+    }
+  });
+
+  it('leaves the sandbox out while it is down, and still fills the limit with real ones', async () => {
+    sandbox(false);
+    expect((await searchMyChartDirectoryWithSandbox('fake mychart')).matches).toEqual([]);
+    const real = await searchMyChartDirectory('mychart', { limit: 3 });
+    const withSandbox = await searchMyChartDirectoryWithSandbox('mychart', { limit: 3 });
+    expect(withSandbox.matches).toEqual(real.matches);
+    expect(withSandbox.count).toBe(3);
+  });
+
+  it('otherwise answers as the plain search does, and probes only when the query turns the sandbox up', async () => {
+    const probes = sandbox(true);
+    expect(await searchMyChartDirectoryWithSandbox('AACI')).toEqual(await searchMyChartDirectory('AACI'));
+    expect(probes.count).toBe(0);
+    await searchMyChartDirectoryWithSandbox('fake mychart');
+    expect(probes.count).toBe(1);
+  });
+
+  it('refuses a blank query', async () => {
+    await expect(searchMyChartDirectoryWithSandbox('  ')).rejects.toThrow(/Pass a query/);
   });
 });
 

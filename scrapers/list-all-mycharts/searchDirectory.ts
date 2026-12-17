@@ -30,15 +30,20 @@
  *
  * {@link SANDBOX_INSTANCE} is the deployed fake-mychart, so anyone can walk
  * the whole connect flow against Homer Simpson's fictional record without a
- * real Epic account. A search never returns it: whatever is typed, a search
- * lists only real health systems, so an app that shows its results to the
- * people it serves never offers them a fake. {@link getMyChartSite} finds it by
- * its exact host (`fake-mychart.fanpierlabs.com`), for a demo or a test that
- * names it.
+ * real Epic account. {@link searchMyChartDirectory}, the search the npm package
+ * offers, never returns it: whatever is typed, it lists only real health
+ * systems, so an app that shows its results to the people it serves never
+ * offers them a fake. {@link getMyChartSite} finds it by its exact host
+ * (`fake-mychart.fanpierlabs.com`), for a demo or a test that names it.
+ *
+ * openrecord's own apps search with {@link searchMyChartDirectoryWithSandbox}
+ * instead, which also lists the sandbox for a query that matches it
+ * ("fake mychart", "test", "springfield"), while it is up.
  *
  * The sandbox is a single small deployment that gets torn down whenever its
- * bill outweighs its use, so a lookup of its host probes it first and
- * carries {@link SANDBOX_UNAVAILABLE_NOTE} on the match when it is down. A
+ * bill outweighs its use, so both probe it first. A lookup of its host
+ * carries {@link SANDBOX_UNAVAILABLE_NOTE} on the match when it is down, and
+ * the search with it leaves it out. A
  * client offering a dead sandbox sends someone through the whole connect flow
  * to a login that can never succeed, which is exactly how it was reported.
  */
@@ -83,7 +88,7 @@ export const SANDBOX_INSTANCE: MyChartInstanceSeed = {
   url: 'https://fake-mychart.fanpierlabs.com/MyChart/',
   logoUrl: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(SANDBOX_LOGO_SVG)}`,
   slgId: 'fake-mychart',
-  aliases: ['test', 'demo', 'sandbox', 'fake-mychart'],
+  aliases: ['test', 'demo', 'sandbox', 'fake-mychart', 'fake mychart', 'fakemychart', 'test mychart', 'demo mychart'],
 };
 
 /** What a client shows in place of the sandbox entry when it isn't serving. */
@@ -291,6 +296,23 @@ export function rankDirectoryMatches(
   );
 }
 
+const NO_QUERY = 'Pass a query — a few letters of the health system name.';
+
+function clampLimit(limit: number | undefined): number {
+  return Math.min(MAX_DIRECTORY_SEARCH_LIMIT, Math.max(1, Math.floor(limit ?? DEFAULT_DIRECTORY_SEARCH_LIMIT)));
+}
+
+/** The list a search reads: the last refresh's, or the checked-in one until there is one. */
+function currentInstances(): MyChartInstanceSeed[] {
+  return refreshed?.entries ?? listMyCharts();
+}
+
+function searchResult(query: string, matches: MyChartDirectoryMatch[]): MyChartDirectorySearchResult {
+  return refreshed
+    ? { query, source: 'refreshed', refreshedAt: refreshed.at, count: matches.length, matches }
+    : { query, source: 'bundled', count: matches.length, matches };
+}
+
 /**
  * Find the MyChart instances whose name, alias or hostname matches `query`.
  *
@@ -308,23 +330,34 @@ export function searchMyChartDirectory(
   options: MyChartDirectorySearchOptions = {},
 ): Promise<MyChartDirectorySearchResult> {
   const text = query.trim();
-  if (!text) {
-    return Promise.reject(new Error('Pass a query — a few letters of the health system name.'));
-  }
-  const limit = Math.min(
-    MAX_DIRECTORY_SEARCH_LIMIT,
-    Math.max(1, Math.floor(options.limit ?? DEFAULT_DIRECTORY_SEARCH_LIMIT)),
-  );
+  if (!text) return Promise.reject(new Error(NO_QUERY));
+  return Promise.resolve(searchResult(text, rankDirectoryMatches(currentInstances(), text, clampLimit(options.limit))));
+}
 
-  const instances = refreshed?.entries ?? listMyCharts();
-
-  const matches = rankDirectoryMatches(instances, text, limit);
-
-  return Promise.resolve(
-    refreshed
-      ? { query: text, source: 'refreshed', refreshedAt: refreshed.at, count: matches.length, matches }
-      : { query: text, source: 'bundled', count: matches.length, matches },
-  );
+/**
+ * {@link searchMyChartDirectory}, plus the {@link SANDBOX_INSTANCE} when the
+ * query matches it ("fake mychart", "test", "springfield") and it is up. Down,
+ * it is left out rather than offered as a login that can never succeed.
+ *
+ * For openrecord's own apps only, where a person may want to try the connect
+ * flow on the fake: the npm package does not export it, so the apps customers
+ * build on it never list the sandbox. Probes the sandbox only when the query
+ * turns it up, which almost no real search does.
+ */
+export async function searchMyChartDirectoryWithSandbox(
+  query: string,
+  options: MyChartDirectorySearchOptions = {},
+): Promise<MyChartDirectorySearchResult> {
+  const text = query.trim();
+  if (!text) throw new Error(NO_QUERY);
+  const limit = clampLimit(options.limit);
+  // Listed first so a query naming it outranks a real "Springfield…" match, and
+  // one more than asked, so leaving out a sandbox that is down still fills the limit.
+  const ranked = rankDirectoryMatches([SANDBOX_INSTANCE, ...currentInstances()], text, limit + 1);
+  const isSandbox = (match: MyChartDirectoryMatch) => match.slgId === SANDBOX_INSTANCE.slgId;
+  const keepSandbox = ranked.some(isSandbox) && (await isSandboxAvailable());
+  const matches = ranked.filter((match) => keepSandbox || !isSandbox(match)).slice(0, limit);
+  return searchResult(text, matches);
 }
 
 // ── Exact lookup ───────────────────────────────────────────────────────────
