@@ -215,7 +215,9 @@ env var silently leaves you pointed at the developer's real credentials.
 ### Known coverage gaps
 
 Not blockers, but where to spend the next test-writing effort: `eunity/imagingDirectDownload.ts` and
-`eunity/imagingViewer.ts` (need a live eUnity server), `setupTotp.ts` / `setupPasskey.ts`
+`eunity/imagingViewer.ts` (need a live eUnity server), the PureWeb network path in `pureweb/`
+(`pureWebResolveStudy.ts`, `pureWebDownload.ts`, `downloadImagingStudyPureWeb.ts` — need a live PureWeb
+server; fake-mychart has none), `setupTotp.ts` / `setupPasskey.ts`
 (interactive flows), `login.ts`, and the scraper-tool handler bodies in
 `clients/shared/mcp-server/tools.ts` (each needs its scraper mocked; only the shared error path is
 covered today). All three files in `clo-image-parser/` now run.

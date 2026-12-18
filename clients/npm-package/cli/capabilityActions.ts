@@ -19,6 +19,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { MyChartRequest } from '../../../scrapers/myChart/core/myChartRequest';
+import type { DicomImageDetail } from '../../../scrapers/myChart/eunity/imagingDirectDownload';
 import type { ImagingResultsStandard } from '../../../scrapers/myChart/chart/labs/labResults';
 import {
   CAPABILITIES,
@@ -270,6 +271,12 @@ export interface WrittenStudyImage {
   width: number;
   height: number;
   jpegBytes: number;
+  /** A 16-bit PNG of every stored sample, losslessly — PureWeb studies only. */
+  png16Path?: string;
+  /** The study's own DICOM file, written once per file — PureWeb studies only. */
+  dicomPath?: string;
+  /** Slice order, Z position, bit depth and spacing — PureWeb studies only. */
+  detail?: DicomImageDetail;
 }
 
 /**
@@ -305,28 +312,54 @@ export async function writeStudyImages(
     const safeSeries = image.seriesDescription.replace(/[^a-zA-Z0-9_-]/g, '_');
     const baseName = `${safeStudy}_${String(image.index).padStart(3, '0')}_${safeSeries}`;
     const filePath = path.join(outputDir, `${baseName}.jpg`);
+    // Beside the 8-bit JPEG: the full-bit-depth copies, when the viewer gave them.
+    let png16Path: string | undefined;
+    let dicomPath: string | undefined;
+    if (image.png16Data) {
+      png16Path = path.join(outputDir, `${baseName}.png`);
+      await fs.promises.writeFile(png16Path, image.png16Data);
+    }
+    if (image.dicomData) {
+      dicomPath = path.join(outputDir, `${baseName}.dcm`);
+      await fs.promises.writeFile(dicomPath, image.dicomData);
+    }
     if (options.saveClo && image.pixelData) {
       await fs.promises.writeFile(path.join(outputDir, `${baseName}_pixel.clo`), image.pixelData);
       if (image.wrapperData) {
         await fs.promises.writeFile(path.join(outputDir, `${baseName}_wrapper.clo`), image.wrapperData);
       }
     }
-    const bitmap = studyImageToBitmap(image);
     let jpegBytes: number;
-    if (useSharp) {
-      jpegBytes = (await convertBitmapToJpg(bitmap, filePath)).length;
+    let width: number;
+    let height: number;
+    if (image.detail && image.jpegData) {
+      // Already the final windowed JPEG; decoding and re-encoding it would only add loss.
+      await fs.promises.writeFile(filePath, image.jpegData);
+      jpegBytes = image.jpegData.length;
+      width = image.detail.columns;
+      height = image.detail.rows;
     } else {
-      const encoded = convertBitmapToJpgPureJs(bitmap);
-      await fs.promises.writeFile(filePath, encoded.buffer);
-      jpegBytes = encoded.buffer.length;
+      const bitmap = studyImageToBitmap(image);
+      width = bitmap.width;
+      height = bitmap.height;
+      if (useSharp) {
+        jpegBytes = (await convertBitmapToJpg(bitmap, filePath)).length;
+      } else {
+        const encoded = convertBitmapToJpgPureJs(bitmap);
+        await fs.promises.writeFile(filePath, encoded.buffer);
+        jpegBytes = encoded.buffer.length;
+      }
     }
     written.push({
       filePath,
       seriesUID: image.seriesUID,
       seriesDescription: image.seriesDescription,
-      width: bitmap.width,
-      height: bitmap.height,
+      width,
+      height,
       jpegBytes,
+      ...(png16Path ? { png16Path } : {}),
+      ...(dicomPath ? { dicomPath } : {}),
+      ...(image.detail ? { detail: image.detail } : {}),
     });
   }
   return written;

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — `setTelemetry('enabled' | 'disabled')`
+
+Turns the library's usage events off (or back to the default) for the current process, without
+writing `~/.openrecord.json`. `'enabled'` doesn't override `MYCHART_CLI_TELEMETRY_DISABLED` or a
+saved opt-out.
+
 ## Unreleased — `ensureAccountOwnerIsSelected(request)`
 
 Makes the account holder's own record the active one, for a caller that must only ever read their
