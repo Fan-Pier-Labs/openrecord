@@ -483,7 +483,7 @@ out that one client.
 
 ## Telemetry
 
-The library sends the anonymous usage events described in the
+The library sends the usage events described in the
 [README](../README.md#telemetry). Turn them off for the process:
 
 ```ts
