@@ -431,6 +431,7 @@ export {
   type DocumentsStandard,
   type DocumentStandard,
 } from '../../../scrapers/myChart/chart/documents/documents';
+export { downloadDocument, type DocumentFile } from '../../../scrapers/myChart/chart/documents/documentDownload';
 export {
   getGoals,
   fetchGoalsRaw,
