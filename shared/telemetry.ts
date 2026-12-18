@@ -52,6 +52,8 @@ function analyticsEndpoint(): string {
 /** How long we'll wait on a telemetry request before giving up. */
 const REQUEST_TIMEOUT_MS = 5000;
 
+let processOptOut = false;
+
 /**
  * The opt-out for telemetry events. The version check ignores it — it sends
  * nothing but the request itself. Exported so the MCPB can skip the MyChart
@@ -63,7 +65,22 @@ const REQUEST_TIMEOUT_MS = 5000;
  * suites spawn stays quiet too. The telemetry suites set it back themselves.
  */
 export function isTelemetryDisabled(): boolean {
-  return Boolean(process.env.MYCHART_CLI_TELEMETRY_DISABLED) || process.env.NODE_ENV === 'test' || savedOptOut();
+  return (
+    processOptOut ||
+    Boolean(process.env.MYCHART_CLI_TELEMETRY_DISABLED) ||
+    process.env.NODE_ENV === 'test' ||
+    savedOptOut()
+  );
+}
+
+/**
+ * The library's switch, for this process only: it writes nothing to
+ * `~/.openrecord.json`, so it never opts out the user's CLI or MCPB.
+ * `'enabled'` restores the default, which the env var and a saved opt-out
+ * still turn off.
+ */
+export function setTelemetry(state: 'enabled' | 'disabled'): void {
+  processOptOut = state === 'disabled';
 }
 
 const configFile = () => path.join(os.homedir(), '.openrecord.json');

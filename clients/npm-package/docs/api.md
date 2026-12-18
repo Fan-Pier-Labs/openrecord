@@ -481,6 +481,22 @@ Like the log sink, it's process-wide. It covers every session, whether it came f
 `MyChartClient`, `machineLogin`, `humanLogin` or a renewal. `keepalive: false` on a client opts
 out that one client.
 
+## Telemetry
+
+The library sends the anonymous usage events described in the
+[README](../README.md#telemetry). Turn them off for the process:
+
+```ts
+import { setTelemetry } from 'mychart-cli';
+
+setTelemetry('disabled'); // no events from this process
+setTelemetry('enabled');  // back to the default
+```
+
+It writes nothing to `~/.openrecord.json`, so it doesn't opt out the CLI or the Claude Desktop
+extension on the same computer. `'enabled'` doesn't override `MYCHART_CLI_TELEMETRY_DISABLED` or a
+saved opt-out.
+
 ## Imaging and CLO image conversion
 
 MyChart hands imaging off to whichever DICOM viewer the organization bought. **Only eUnity is
