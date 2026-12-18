@@ -648,8 +648,16 @@ interface RawRequestRecord {
   purpose?: 'token';             // the page fetched only for its antiforgery token
   failure?: string;              // why the answer was not the data, when it was not
 }
-interface RawResponse { requests: RawRequestRecord[] }
+interface RawResponse {
+  version?: string;              // the mychart-cli release that captured it
+  mychartBuild?: string;         // the MyChart web build that answered (a hash; names no release)
+  requests: RawRequestRecord[];
+}
 ```
+
+`version` and `mychartBuild` are there for an envelope you process later: a processor reads an
+envelope from any release, and these say which requests it should hold. Both are absent on
+envelopes from 2.4.0 and earlier.
 
 **The record holds the request and the response payload, and nothing else: no transport
 credentials, and no request or response headers.** `Cookie`, `set-cookie` and the antiforgery

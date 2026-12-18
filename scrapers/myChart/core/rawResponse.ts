@@ -30,6 +30,7 @@ import { makeAuthenticatedRequest, type AuthenticatedRequestOptions } from './ma
 import { requireVerificationToken } from './util';
 import { DetailedError } from '../../../shared/detailedError';
 import type { MyChartErrorCode } from '../../../shared/errorCodes';
+import { version } from '../../../clients/npm-package/package.json';
 
 /**
  * One request a scraper made, as it was sent and as MyChart answered.
@@ -79,7 +80,25 @@ export interface RawRequestRecord {
   failure?: string;
 }
 
+/** The library's version is the scraper core's: every client bundles this code from one release. */
+export const LIBRARY_VERSION = version;
+
+/**
+ * Both metadata fields say what captured the envelope, so a consumer that runs
+ * a processor over a stored one later can tell which requests to expect. They
+ * are optional because an envelope from 2.4.0 or earlier has neither; every
+ * envelope since has `version`.
+ */
 export interface RawResponse {
+  /** The library release that captured it: `mychart-cli`'s version. */
+  version?: string;
+  /**
+   * The MyChart web build that answered: the `core-4-header` bundle hash on
+   * its login page. Two envelopes with the same value came from the same
+   * build; it names no release. Absent when the session read no login page
+   * that carried one (a custom portal's login, a session saved by 2.4.0).
+   */
+  mychartBuild?: string;
   requests: RawRequestRecord[];
 }
 
@@ -350,7 +369,8 @@ export class RawCollector {
 
   /** The envelope so far. */
   toRaw(): RawResponse {
-    return { requests: this.requests };
+    const build = this.request.mychartBuild;
+    return { version: LIBRARY_VERSION, ...(build ? { mychartBuild: build } : {}), requests: this.requests };
   }
 }
 

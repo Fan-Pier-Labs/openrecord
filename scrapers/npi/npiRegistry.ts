@@ -51,7 +51,7 @@
  */
 
 import { scraperFetch } from '../http';
-import type { RawRequestRecord, RawResponse } from '../myChart/core/rawResponse';
+import { LIBRARY_VERSION, type RawRequestRecord, type RawResponse } from '../myChart/core/rawResponse';
 import {
   npiLookupProcessor,
   npiSearchProcessor,
@@ -235,7 +235,7 @@ async function collect(url: string): Promise<RawResponse> {
     contentType: response.headers.get('content-type') ?? '',
     body,
   };
-  return { requests: [record] };
+  return { version: LIBRARY_VERSION, requests: [record] };
 }
 
 /** Search the registry by name, specialty and/or place. One page per call. */

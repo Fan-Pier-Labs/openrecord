@@ -1,6 +1,7 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
 import { generateCsrfToken } from '@/lib/csrf';
+import { getBuildHash } from '@/lib/epicVersion';
 
 import { inlineScript, inlineStyle } from './assets';
 import { MP, basePageShell } from './layout';
@@ -16,6 +17,7 @@ export function loginPage(): string {
   <meta charset="utf-8" />
   ${inlineStyle('portal.css', 'login.css')}
   <noscript><meta class="noscript-meta" http-equiv="refresh" content="0;url=${MP()}/nojs.asp" /></noscript>
+  <script src="${MP()}/bundles/core-4-header?v=${getBuildHash()}"></script>
 </head>
 <body class="loginPage isPrelogin">
   <div class='hidden' style='display:none' id='__CSRFContainer'><input name="__RequestVerificationToken" type="hidden" value="${token}" /></div>

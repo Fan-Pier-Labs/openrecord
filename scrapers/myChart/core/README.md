@@ -128,7 +128,9 @@ request and the whole envelope otherwise.
 
 Each record carries the path (minus the `noCache` buster), method, the request body when it
 matters for reading the response, status, content type, the parsed body, and optionally
-`purpose: 'token'` or `failure`.
+`purpose: 'token'` or `failure`. The envelope also says what captured it: `version` (the
+library's) and `mychartBuild` (the `core-4-header` bundle hash the login page carried, kept on
+`MyChartRequest` and serialized with it).
 
 ### A failed answer is thrown, in every mode
 

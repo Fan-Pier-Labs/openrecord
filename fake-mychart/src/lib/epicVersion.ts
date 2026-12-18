@@ -51,6 +51,20 @@ export function getEpicVersion(): EpicVersion {
   return versionState.epicVersion;
 }
 
+/**
+ * The `core-4-header` bundle hash each release's login page carries. Real
+ * instances on one web build share one hash (a content hash of the bundle);
+ * these values are made up, one per release, so a session can tell the two apart.
+ */
+const BUILD_HASHES: Record<EpicVersion, string> = {
+  'November 2025': 'fakeNov2025BuildHash',
+  'August 2025': 'fakeAug2025BuildHash',
+};
+
+export function getBuildHash(): string {
+  return BUILD_HASHES[versionState.epicVersion];
+}
+
 /** The August 2025 release, the older of the two captured generations. */
 export function isLegacyEpicVersion(): boolean {
   return versionState.epicVersion === 'August 2025';

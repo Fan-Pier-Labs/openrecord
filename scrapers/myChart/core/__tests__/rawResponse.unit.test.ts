@@ -12,8 +12,9 @@
 import { describe, it, expect, afterEach } from 'bun:test';
 import { Cookie } from 'tough-cookie';
 import { MyChartRequest } from '../myChartRequest';
-import { RawCollector, type RawRequestRecord, type RawResponse } from '../rawResponse';
+import { LIBRARY_VERSION, RawCollector, type RawRequestRecord, type RawResponse } from '../rawResponse';
 import { sessionStore } from '../sessionStore';
+import { version as packageVersion } from '../../../../clients/npm-package/package.json';
 
 /**
  * Every key a record may carry. `satisfies Record<keyof RawRequestRecord, …>`
@@ -92,6 +93,40 @@ describe('the RawRequestRecord key set', () => {
     expect(serialized).not.toContain('another-secret-value');
     expect(serialized.toLowerCase()).not.toContain('cookie');
     expect(serialized).not.toContain('fake-csrf');
+  });
+});
+
+/** The envelope's own keys, pinned the same way: metadata beside `requests`, never a credential. */
+const PINNED_ENVELOPE_KEYS = {
+  version: true,
+  mychartBuild: true,
+  requests: true,
+} satisfies Record<keyof RawResponse, true>;
+
+describe('the RawResponse envelope', () => {
+  it('says which library release and which MyChart build captured it', async () => {
+    const { request, collector } = scriptedCollector(() => json({}));
+    request.mychartBuild = 'abc123';
+    try {
+      await collector.send({ path: '/Medications' });
+      const raw = collector.toRaw();
+      expect(Object.keys(raw).sort()).toEqual(Object.keys(PINNED_ENVELOPE_KEYS).sort());
+      expect(raw.version).toBe(packageVersion);
+      expect(LIBRARY_VERSION).toBe(packageVersion);
+      expect(raw.mychartBuild).toBe('abc123');
+    } finally {
+      sessionStore.unregister(request);
+    }
+  });
+
+  it('leaves mychartBuild out when the session never read one', async () => {
+    const { request, collector } = scriptedCollector(() => json({}));
+    try {
+      await collector.send({ path: '/Medications' });
+      expect('mychartBuild' in collector.toRaw()).toBe(false);
+    } finally {
+      sessionStore.unregister(request);
+    }
   });
 });
 

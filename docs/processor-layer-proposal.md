@@ -164,6 +164,8 @@ past visits pages). "The raw HTTP response" is therefore a list, not a value.
 
 ```ts
 type RawResponse = {
+  version?: string;          // the mychart-cli release that captured it
+  mychartBuild?: string;     // the MyChart web build that answered (its login page's core-4-header hash)
   requests: Array<{
     path: string;            // as sent, minus the noCache nonce
     method: 'GET' | 'POST';
@@ -180,6 +182,23 @@ CLI user sees the endpoint's JSON, not a wrapper. For multi-request scrapers it
 returns the envelope. The `standard` object is built from the envelope, so
 merging (visits pages, lab detail + trend + report) is processor work, not
 scraper work.
+
+### An envelope from an older release
+
+Envelopes get stored and run through a processor later, by a newer library.
+**A processor reads any envelope, whatever release captured it**, including one
+from 2.4.0 or earlier that has no `version`. It never branches on `version` or
+`mychartBuild`; those are for the consumer, to know which requests an envelope
+should hold. An old envelope reads because a processor finds each request by
+its endpoint (`findRequest`), never by position or count, and reads fields with
+`read.ts`'s readers, which never throw.
+
+What it can't do yet is tell a missing request or field from an empty answer: a
+request an older scraper never made reads as `[]`, with no signal (#739). So a
+processor change that starts reading a new request keeps reading envelopes
+without it, and reports that part under a name the way a tolerated failure is
+reported (`okBodyOf`, then `unavailable: ['GetStatementList']`), never as empty
+data.
 
 ## 2. Reasons that recur in the tables
 
