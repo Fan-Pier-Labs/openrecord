@@ -679,3 +679,52 @@ describe('labResultsProcessor.concise', () => {
     expect(concise).not.toContain('abnormalFlagCategoryValue')
   })
 })
+
+describe('collection options', () => {
+  const listTwo = { body: JSON.stringify({ newResultGroups: [{ key: 'order-1' }, { key: 'order-2' }] }) }
+  const detailWithReport = (iso: string) => ({
+    body: JSON.stringify({
+      orderName: 'Lab',
+      results: [{
+        orderMetadata: { prioritizedInstantISO: iso },
+        reportDetails: { reportID: 'r1', reportVars: {} },
+      }],
+    }),
+  })
+  const routes = () => routedRequest({
+    '/app/test-results': [{ body: TOKEN_PAGE }],
+    'GetList': [listTwo, emptyList],
+    'GetDetails': [detailWithReport('2026-01-01T00:00:00Z')],
+    'GetMultipleHistoricalResultComponents': [emptyHistory],
+    'LoadReportContent': [{ body: JSON.stringify({}) }],
+  })
+
+  it('orderKeys collects only the named orders', async () => {
+    const raw = await fetchLabResultsRaw(routes(), { orderKeys: ['order-2'] })
+    const detailed = raw.requests
+      .filter((r) => r.path === '/api/test-results/GetDetails')
+      .map((r) => (r.requestBody as { orderKey: string }).orderKey)
+    expect(detailed).toEqual(['order-2'])
+  })
+
+  it('includeReports and includeHistory false skip those calls', async () => {
+    const raw = await fetchLabResultsRaw(routes(), { includeReports: false, includeHistory: false })
+    expect(raw.requests.some((r) => r.path.includes('LoadReportContent'))).toBe(false)
+    expect(raw.requests.some((r) => r.path.includes('GetMultipleHistoricalResultComponents'))).toBe(false)
+    expect(raw.requests.some((r) => r.path.includes('GetDetails'))).toBe(true)
+  })
+
+  it('since skips report and history for older orders but still details them', async () => {
+    const req = routedRequest({
+      '/app/test-results': [{ body: TOKEN_PAGE }],
+      'GetList': [{ body: JSON.stringify({ newResultGroups: [{ key: 'order-1' }] }) }, emptyList],
+      'GetDetails': [detailWithReport('2020-01-01T00:00:00Z')],
+      'GetMultipleHistoricalResultComponents': [emptyHistory],
+      'LoadReportContent': [{ body: JSON.stringify({}) }],
+    })
+    const raw = await fetchLabResultsRaw(req, { since: '2024-01-01T00:00:00Z' })
+    expect(raw.requests.some((r) => r.path.includes('GetDetails'))).toBe(true)
+    expect(raw.requests.some((r) => r.path.includes('LoadReportContent'))).toBe(false)
+    expect(raw.requests.some((r) => r.path.includes('GetMultipleHistoricalResultComponents'))).toBe(false)
+  })
+})
