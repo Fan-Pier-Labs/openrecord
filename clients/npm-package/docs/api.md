@@ -605,7 +605,7 @@ const meds = await getMedications(req);
 | Profile and proxy | `getMyChartProfile`, `getProfile`, `getEmail`, `discoverProxyTargets`, `ProxyDiscoveryFailedError`, `switchProxyTarget`, `verifyActiveProxyTarget`, `checkProxyContext`, `isOnAccountHolder`, `ensureAccountOwnerIsSelected`, `compareProfileNames` |
 | Chart reads | `getHealthSummary`, `getVitals`, `getMedications`, `getAllergies`, `getHealthIssues`, `getMedicalHistory`, `getImmunizations`, `listLabResults`, `getImagingResults`, `upcomingVisits`, `pastVisits`, `getVisitNotes`, `getNoteContent`, `getVisitAVS`, `getBillingHistory`, `getCareTeam`, `getReferrals`, `getInsurance`, `getInsuranceBenefits`, `getInsurancePayers`, `getDocuments`, `getGoals`, `getCareJourneys`, `getUpcomingOrders`, `getPreventiveCare`, `getEducationMaterials`, `getQuestionnaires`, `getActivityFeed`, `getLetters`, `getLetterDetails`, `getEmergencyContacts`, `getNotificationPreferences`, `getAccountSettings`, `getLinkedMyChartAccounts`, `getEhiExportTemplates` |
 | Messages | `listConversations`, `getConversationMessages`, `downloadMessageAttachment`, `getVerificationToken`, `getMessageRecipients`, `getMessageTopics`, `listMessageRecipients`, `listMessageTopics`, `sendNewMessage`, `sendReply`, `deleteMessage` |
-| Files | `downloadBillingStatement`, `downloadImagingStudyDirect` |
+| Files | `downloadDocument`, `downloadBillingStatement`, `downloadImagingStudyDirect` |
 | Writes | `addEmergencyContact`, `updateEmergencyContact`, `removeEmergencyContact` |
 
 Two rules carry over from the client:

@@ -9,6 +9,13 @@ no record changed. Both are optional on the type, because an envelope stored by 
 has neither. A processor reads an envelope from any release; what it does when one lacks a request
 is in `docs/processor-layer-proposal.md`.
 
+## Unreleased — `downloadDocument(request, documentId)`
+
+Downloads a Document Center document from a signed-in `MyChartRequest`, like
+`downloadMessageAttachment`, so a caller that signed in with `machineLogin` or `humanLogin` no
+longer has to serialize the session into a `MyChartClient` just to call `client.downloadDocument`.
+`DocumentFile`, its return type, is exported too.
+
 ## Unreleased — `setTelemetry('enabled' | 'disabled')`
 
 Turns the library's usage events off (or back to the default) for the current process, without
