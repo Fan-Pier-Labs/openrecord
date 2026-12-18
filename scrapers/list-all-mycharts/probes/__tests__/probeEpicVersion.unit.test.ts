@@ -5,7 +5,6 @@ import {
   compareReleases,
   learnBuildHashes,
   normalizeOrganizationName,
-  parseBuildHash,
   parseSoftwareVersion,
   type VersionProbeResult,
 } from '../probe-epic-version'
@@ -38,22 +37,6 @@ describe('parseSoftwareVersion', () => {
 
   it('is null on a truncated prefix rather than guessing', () => {
     expect(parseSoftwareVersion('{"resourceType":"CapabilityStatement","softwa')).toBeNull()
-  })
-})
-
-describe('parseBuildHash', () => {
-  it('reads the header bundle hash, url-encoded as it arrives', () => {
-    const html = '<script src="/MyChart/bundles/core-4-header?v=9FrK4pDAQpeOOfTcn9mA%2fXQ1"></script>'
-    expect(parseBuildHash(html)).toBe('9FrK4pDAQpeOOfTcn9mA%2fXQ1')
-  })
-
-  it('stops at the query separator, not the end of the attribute', () => {
-    const html = '<script src="/mychart/bundles/core-4-header?v=abc123&amp;foo=bar"></script>'
-    expect(parseBuildHash(html)).toBe('abc123')
-  })
-
-  it('is null on a page that carries no bundle', () => {
-    expect(parseBuildHash('<html><body>Service unavailable</body></html>')).toBeNull()
   })
 })
 

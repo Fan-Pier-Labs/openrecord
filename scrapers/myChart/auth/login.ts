@@ -4,7 +4,7 @@ import { MyChartRequest } from "../core/myChartRequest";
 import { directoryPrefixesFor } from '../../list-all-mycharts/directory';
 import * as cheerio from 'cheerio';
 
-import { getRequestVerificationTokenFromBody } from "../core/util";
+import { getRequestVerificationTokenFromBody, parseBuildHash } from "../core/util";
 import { sendTelemetryEvent } from "../../../shared/telemetry";
 import { acceptTermsAndConditions, landedOnTermsAndConditions } from "./termsAndConditions";
 import { isBlockedInstance } from "./blockedInstances";
@@ -804,6 +804,7 @@ export async function myChartUserPassLogin ({hostname, user, pass, skipSendCode,
   const firstRequst = await mychartRequest.makeRequest({path: '/Authentication/Login'})
 
   const loginPageHtml = await firstRequst.text()
+  mychartRequest.mychartBuild = parseBuildHash(loginPageHtml)
 
   let requestVerificationToken = getRequestVerificationTokenFromBody(loginPageHtml)
 
@@ -1175,6 +1176,7 @@ export async function myChartPasskeyLogin({hostname, credential, protocol}: {
   // Get login page + CSRF token
   const loginPageResp = await mychartRequest.makeRequest({ path: '/Authentication/Login' });
   const loginPageHtml = await loginPageResp.text();
+  mychartRequest.mychartBuild = parseBuildHash(loginPageHtml);
   const requestVerificationToken = getRequestVerificationTokenFromBody(loginPageHtml);
 
   if (!requestVerificationToken) {

@@ -60,6 +60,14 @@ export class MyChartRequest {
   trustedDeviceId: string | null = null;
 
   /**
+   * The MyChart web build this session signed in to: the `core-4-header`
+   * bundle hash on its login page. Names no release, only which build; the
+   * web build, not Epic's release name, is what MyChart's answers follow
+   * (`scrapers/list-all-mycharts/README.md`). null until a login reads it.
+   */
+  mychartBuild: string | null = null;
+
+  /**
    * Restore this session to a logged-in state, wired by each client after
    * login (the CLI, the desktop extension and the mobile app each know where
    * their own credentials live — this class deliberately doesn't).
@@ -173,6 +181,7 @@ export class MyChartRequest {
       firstPathPart: this.firstPathPart,
       hostname: this.hostname,
       protocol: this.protocol,
+      mychartBuild: this.mychartBuild,
       cookies: this.cookieJar.serializeSync()
     }))
   }
@@ -185,6 +194,7 @@ export class MyChartRequest {
       if (data?.hostname && data.firstPathPart !== undefined && data.cookies) {
         const request = new MyChartRequest(data.hostname, { ...options, protocol: data.protocol });
         request.firstPathPart = data.firstPathPart;
+        request.mychartBuild = typeof data.mychartBuild === 'string' ? data.mychartBuild : null;
         if (Object.keys(data.cookies).length > 0) {
           request.cookieJar = CookieJar.deserializeSync(data.cookies);
         }
@@ -238,6 +248,7 @@ export class MyChartRequest {
     this.hostname = other.hostname;
     this.protocol = other.protocol;
     this.firstPathPart = other.firstPathPart;
+    this.mychartBuild = other.mychartBuild;
   }
 
 

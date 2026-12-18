@@ -435,6 +435,18 @@ describe('MyChartRequest', () => {
       expect(restored!.firstPathPart).toBe('MyChart-PRD')
       expect(restored!.transport).toBeNull()
     })
+
+    it('keeps the MyChart build across a save, and restores an older save without one as null', async () => {
+      const req = new MyChartRequest('test.example.com')
+      req.setFirstPathPart('MyChart')
+      req.mychartBuild = 'abc123'
+      const restored = await MyChartRequest.unserialize(await req.serialize())
+      expect(restored!.mychartBuild).toBe('abc123')
+
+      const older = JSON.parse(await req.serialize()) as Record<string, unknown>
+      delete older.mychartBuild
+      expect((await MyChartRequest.unserialize(JSON.stringify(older)))!.mychartBuild).toBeNull()
+    })
   })
 })
 

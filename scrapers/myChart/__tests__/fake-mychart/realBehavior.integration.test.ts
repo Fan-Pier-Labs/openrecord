@@ -58,6 +58,8 @@ import {
 } from '../../chart/messages/sendMessage'
 import { listConversations } from '../../chart/messages/conversations'
 import { resetFakeMyChart } from './mountMode'
+import { fetchAllergiesRaw } from '../../chart/allergies/allergies'
+import { LIBRARY_VERSION } from '../../core/rawResponse'
 
 const HOST = process.env.FAKE_MYCHART_HOST ?? 'localhost:4000'
 
@@ -402,6 +404,20 @@ describe('epicVersion knob', () => {
     await setEpicVersion('November 2025')
     const modernTeam = await getCareTeam(session)
     expect(legacyTeam).toEqual(modernTeam)
+  })
+
+  it('a login records the release\'s web build, and a raw envelope carries it with the library version', async () => {
+    expect(session.mychartBuild).toBe('fakeNov2025BuildHash')
+    const raw = await fetchAllergiesRaw(session)
+    expect(raw.version).toBe(LIBRARY_VERSION)
+    expect(raw.mychartBuild).toBe('fakeNov2025BuildHash')
+
+    await setEpicVersion('August 2025')
+    const legacy = await myChartUserPassLogin({ hostname: HOST, user: 'homer', pass: 'donuts123', protocol: 'http' })
+    await setEpicVersion('November 2025')
+    if (legacy.state !== 'logged_in') throw new Error(`login failed: ${legacy.state}`)
+    legacy.mychartRequest.disableAutoKeepalive = true
+    expect(legacy.mychartRequest.mychartBuild).toBe('fakeAug2025BuildHash')
   })
 
   it('August 2025 drops the November-2025-only result fields', async () => {
