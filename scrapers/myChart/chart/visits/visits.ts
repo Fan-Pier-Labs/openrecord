@@ -12,6 +12,7 @@ import {
   type PastVisitsStandard,
   type UpcomingVisitsStandard,
 } from './visits.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type {
   VisitStandard,
@@ -56,9 +57,12 @@ export async function fetchUpcomingVisitsRaw(myChartRequest: MyChartRequest): Pr
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function upcomingVisits(myChartRequest: MyChartRequest): Promise<UpcomingVisitsStandard | null> {
-  return upcomingVisitsProcessor.standard(await fetchUpcomingVisitsRaw(myChartRequest));
+/** What `fetchUpcomingVisitsRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processUpcomingVisits = processorFor(upcomingVisitsProcessor, 'fetchUpcomingVisitsRaw');
+
+/** `fetchUpcomingVisitsRaw`, then `processUpcomingVisits` in `mode` (default `json`). */
+export async function upcomingVisits<M extends OutputMode = 'json'>(myChartRequest: MyChartRequest, { mode }: ModeOption<M> = {}): Promise<ModeOutput<UpcomingVisitsStandard | null, M>> {
+  return processUpcomingVisits(await fetchUpcomingVisitsRaw(myChartRequest), mode);
 }
 
 // Hard cap on how many LoadPast pages one call will request. MyChart returns
@@ -147,7 +151,10 @@ export async function fetchPastVisitsRaw(myChartRequest: MyChartRequest, options
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function pastVisits(myChartRequest: MyChartRequest, options?: PastVisitsOptions): Promise<PastVisitsStandard | null> {
-  return pastVisitsProcessor.standard(await fetchPastVisitsRaw(myChartRequest, options));
+/** What `fetchPastVisitsRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processPastVisits = processorFor(pastVisitsProcessor, 'fetchPastVisitsRaw');
+
+/** `fetchPastVisitsRaw`, then `processPastVisits` in `mode` (default `json`). */
+export async function pastVisits<M extends OutputMode = 'json'>(myChartRequest: MyChartRequest, options: PastVisitsOptions & ModeOption<M> = {}): Promise<ModeOutput<PastVisitsStandard | null, M>> {
+  return processPastVisits(await fetchPastVisitsRaw(myChartRequest, options), options.mode);
 }

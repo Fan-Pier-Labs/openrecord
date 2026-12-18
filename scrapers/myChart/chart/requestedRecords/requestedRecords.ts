@@ -19,6 +19,7 @@
 import type { MyChartRequest } from '../../core/myChartRequest';
 import { RawCollector, type RawResponse } from '../../core/rawResponse';
 import { requestedRecordsProcessor, type RequestedRecordsStandard } from './requestedRecords.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type { ReleaseStandard, RequestedRecordsStandard } from './requestedRecords.processor';
 export { requestedRecordsProcessor, RELEASE_STATUS, isAvailable } from './requestedRecords.processor';
@@ -34,7 +35,10 @@ export async function fetchRequestedRecordsRaw(mychartRequest: MyChartRequest): 
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function getRequestedRecords(mychartRequest: MyChartRequest): Promise<RequestedRecordsStandard> {
-  return requestedRecordsProcessor.standard(await fetchRequestedRecordsRaw(mychartRequest));
+/** What `fetchRequestedRecordsRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processRequestedRecords = processorFor(requestedRecordsProcessor, 'fetchRequestedRecordsRaw');
+
+/** `fetchRequestedRecordsRaw`, then `processRequestedRecords` in `mode` (default `json`). */
+export async function getRequestedRecords<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, { mode }: ModeOption<M> = {}): Promise<ModeOutput<RequestedRecordsStandard, M>> {
+  return processRequestedRecords(await fetchRequestedRecordsRaw(mychartRequest), mode);
 }

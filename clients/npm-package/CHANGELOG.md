@@ -9,6 +9,15 @@ no record changed. Both are optional on the type, because an envelope stored by 
 has neither. A processor reads an envelope from any release; what it does when one lacks a request
 is in `docs/processor-layer-proposal.md`.
 
+## Unreleased — every read is `fetchXRaw`, `processX` and `getX({ mode })`
+
+Each read now has a pure `processX(raw, mode = 'json')`, such as `processMedications`. It turns an
+envelope from `fetchXRaw` into `json`, `standard` or `concise` with no session, so an envelope
+stored earlier can be processed later. Each getter (`getMedications`, `pastVisits`, …) takes a
+`mode` and is `fetchXRaw` then `processX`. `mode: 'raw'` is deprecated: it returns the envelope and
+logs a warning; call `fetchXRaw` instead. With no `mode`, getters return the standard object as
+before. `ModeOption`, `ModeOutput`, `OUTPUT_MODES` and `OutputMode` are exported.
+
 ## Unreleased — `downloadDocument(request, documentId)`
 
 Downloads a Document Center document from a signed-in `MyChartRequest`, like

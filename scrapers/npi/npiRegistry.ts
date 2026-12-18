@@ -59,6 +59,7 @@ import {
   type NpiRegistryErrors,
   type NpiSearchStandard,
 } from './npiRegistry.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../myChart/processors/processor';
 
 export type {
   NpiAddressStandard,
@@ -267,6 +268,9 @@ export async function fetchNpiLookupRaw(npi: string, options: NpiRegistryOptions
 
 // ── The standard object — what `mode: 'json'` returns ───────────────────────
 
+/** What `fetchNpiSearchRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processNpiSearch = processorFor(npiSearchProcessor, 'fetchNpiSearchRaw');
+
 /**
  * Find providers by name, specialty and/or place.
  *
@@ -277,17 +281,20 @@ export async function fetchNpiLookupRaw(npi: string, options: NpiRegistryOptions
  * nothing. A refused query comes back as {@link NpiRegistryErrors}; narrow
  * with `isNpiRegistryErrors`.
  */
-export async function searchNpiRegistry(
+export async function searchNpiRegistry<M extends OutputMode = 'json'>(
   query: NpiSearchQuery,
-  options: NpiRegistryOptions = {},
-): Promise<NpiSearchStandard | NpiRegistryErrors> {
-  return npiSearchProcessor.standard(await fetchNpiSearchRaw(query, options));
+  options: NpiRegistryOptions & ModeOption<M> = {},
+): Promise<ModeOutput<NpiSearchStandard | NpiRegistryErrors, M>> {
+  return processNpiSearch(await fetchNpiSearchRaw(query, options), options.mode);
 }
 
-/** Look up one NPI. `null` when the registry has nobody by that number. */
-export async function lookupNpi(
+/** What `fetchNpiLookupRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processNpiLookup = processorFor(npiLookupProcessor, 'fetchNpiLookupRaw');
+
+/** Look up one NPI: `fetchNpiLookupRaw`, then `processNpiLookup` in `mode` (default `json`). `null` when the registry has nobody by that number. */
+export async function lookupNpi<M extends OutputMode = 'json'>(
   npi: string,
-  options: NpiRegistryOptions = {},
-): Promise<NpiProviderStandard | NpiRegistryErrors | null> {
-  return npiLookupProcessor.standard(await fetchNpiLookupRaw(npi, options));
+  options: NpiRegistryOptions & ModeOption<M> = {},
+): Promise<ModeOutput<NpiProviderStandard | NpiRegistryErrors | null, M>> {
+  return processNpiLookup(await fetchNpiLookupRaw(npi, options), options.mode);
 }

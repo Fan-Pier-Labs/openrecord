@@ -11,6 +11,7 @@ import {
   type NoteContentStandard,
   type VisitNotesStandard,
 } from './notes.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type { VisitNotesStandard, VisitNoteStandard, NoteContentStandard } from './notes.processor';
 export { visitNotesProcessor, noteContentProcessor } from './notes.processor';
@@ -66,9 +67,12 @@ export async function fetchVisitNotesRaw(mychartRequest: MyChartRequest, csn: st
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. `null` for an unknown CSN. */
-export async function getVisitNotes(mychartRequest: MyChartRequest, csn: string): Promise<VisitNotesStandard | null> {
-  return visitNotesProcessor.standard(await fetchVisitNotesRaw(mychartRequest, csn));
+/** What `fetchVisitNotesRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processVisitNotes = processorFor(visitNotesProcessor, 'fetchVisitNotesRaw');
+
+/** `fetchVisitNotesRaw`, then `processVisitNotes` in `mode` (default `json`). `null` for an unknown CSN. */
+export async function getVisitNotes<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, csn: string, { mode }: ModeOption<M> = {}): Promise<ModeOutput<VisitNotesStandard | null, M>> {
+  return processVisitNotes(await fetchVisitNotesRaw(mychartRequest, csn), mode);
 }
 
 /**
@@ -115,12 +119,16 @@ export async function fetchNoteContentRaw(
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function getNoteContent(
+/** What `fetchNoteContentRaw / fetchVisitAvsRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processNoteContent = processorFor(noteContentProcessor, 'fetchNoteContentRaw / fetchVisitAvsRaw');
+
+/** `fetchNoteContentRaw`, then `processNoteContent` in `mode` (default `json`). */
+export async function getNoteContent<M extends OutputMode = 'json'>(
   mychartRequest: MyChartRequest,
   params: { csn: string; lrpId: string; hnoId: string; hnoDat: string },
-): Promise<NoteContentStandard | null> {
-  return noteContentProcessor.standard(await fetchNoteContentRaw(mychartRequest, params));
+  { mode }: ModeOption<M> = {},
+): Promise<ModeOutput<NoteContentStandard | null, M>> {
+  return processNoteContent(await fetchNoteContentRaw(mychartRequest, params), mode);
 }
 
 /** Same endpoint with `AMB_AVS` — the After Visit Summary for a past visit. */
@@ -138,7 +146,7 @@ export async function fetchVisitAvsRaw(mychartRequest: MyChartRequest, csn: stri
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function getVisitAVS(mychartRequest: MyChartRequest, csn: string): Promise<NoteContentStandard | null> {
-  return noteContentProcessor.standard(await fetchVisitAvsRaw(mychartRequest, csn));
+/** `fetchVisitAvsRaw`, then `processNoteContent` in `mode` (default `json`). */
+export async function getVisitAVS<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, csn: string, { mode }: ModeOption<M> = {}): Promise<ModeOutput<NoteContentStandard | null, M>> {
+  return processNoteContent(await fetchVisitAvsRaw(mychartRequest, csn), mode);
 }
