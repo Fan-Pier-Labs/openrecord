@@ -50,15 +50,25 @@ export function readAccountArg(args: CapabilityArgs): string | undefined {
 
 
 /**
+ * The whole `RawResponse`, every record, unrendered — what a caller that stores
+ * MyChart's answers keeps, to render later with `processEnvelope`. Not one of
+ * the {@link OUTPUT_MODES}: those render an envelope, and this one doesn't.
+ * `raw` differs: it unwraps a single-request envelope to its bare body.
+ */
+export const ENVELOPE_MODE = 'envelope';
+
+/**
  * The output mode a caller asked for, defaulting to {@link DEFAULT_OUTPUT_MODE}.
  * An unknown value is an error rather than a silent fallback: a caller that
  * typed `mode: 'summary'` and got JSON back would not know it was ignored.
  */
-export function readOutputMode(args: CapabilityArgs): OutputMode {
+export function readOutputMode(args: CapabilityArgs): OutputMode | typeof ENVELOPE_MODE {
   const value = args[MODE_PARAM.name];
   if (value === undefined || value === null || value === '') return DEFAULT_OUTPUT_MODE;
-  if (isOutputMode(value)) return value;
-  throw new Error(`Unknown mode ${JSON.stringify(value)}. Expected one of: ${OUTPUT_MODES.join(', ')}.`);
+  if (isOutputMode(value) || value === ENVELOPE_MODE) return value;
+  throw new Error(
+    `Unknown mode ${JSON.stringify(value)}. Expected one of: ${[...OUTPUT_MODES, ENVELOPE_MODE].join(', ')}.`,
+  );
 }
 
 /**

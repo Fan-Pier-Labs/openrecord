@@ -666,6 +666,35 @@ and HTML only appears in `raw`. No field is dropped for being empty. The reasoni
 capability's field contract are in
 [`docs/processor-layer-proposal.md`](../../../docs/processor-layer-proposal.md).
 
+### Storing envelopes and processing them later
+
+Processors are pure: no session, no network. To keep what MyChart sent and read it later (or again
+after an upgrade), fetch with `mode: 'envelope'` and render with `processEnvelope`, both by
+capability id, so you keep no list of fetchers or processors yourself:
+
+```ts
+import { CAPABILITIES, acceptsModeParam, executeCapability, processEnvelope, type RawResponse } from 'mychart-cli';
+
+// Every read with a processor and no required argument.
+const reads = CAPABILITIES.filter((c) => c.kind === 'read' && acceptsModeParam(c) && !c.params.some((p) => p.required));
+
+for (const c of reads) {
+  const envelope = (await executeCapability(client.request, c.id, { mode: 'envelope' })) as RawResponse;
+  await store(c.id, envelope);
+}
+
+// Later, anywhere — no MyChart session needed:
+const medications = processEnvelope('get_medications', await load('get_medications'));          // json
+const summary = processEnvelope('get_medications', await load('get_medications'), 'concise');   // markdown
+```
+
+`mode: 'envelope'` returns the whole `RawResponse`, every record, still behind the active-patient
+check. `mode: 'raw'` differs: it unwraps a single-request envelope to its bare body. An envelope from
+a `fetch…Raw` call is the same object, so `processEnvelope('get_medications', await
+fetchMedicationsRaw(request))` works too. `processEnvelope(id, raw, mode?)` takes `'json'` (the
+default), `'standard'`, `'concise'` or `'raw'` (`OUTPUT_MODES`), and throws for an unknown id or one
+with no processor.
+
 ## The capability registry
 
 The registry is exported so you can build a tool layer that covers exactly what OpenRecord
@@ -693,6 +722,7 @@ const output = await executeCapability(client.request, call.name, { ...call.args
 | `WRITE_CAPABILITY_IDS` | Capabilities that change the record. Confirm these with a human |
 | `getCapability(idOrAlias)`, `capabilitiesByGroup(list?)`, `describeCapability(c)` | Lookups and help text |
 | `executeCapability(request \| null, id, args, ctx?)` | The single dispatch path, including the active-patient check. `null` request is for public ones |
+| `processEnvelope(id, raw, mode?)`, `acceptsModeParam(c)` | Render a stored envelope by id, with no session; which capabilities have a processor |
 | `acceptsPatientParam(c)`, `isPublicCapability(c)`, `PATIENT_PARAM` | Which extra parameters apply |
 | `encodeImageId`, `decodeImageId` | `image_id` ⇄ eUnity context |
 | `resolveRecipient`, `resolveTopic`, `resolveUnique` | Name matching that refuses to guess |

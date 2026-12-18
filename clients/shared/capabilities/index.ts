@@ -43,11 +43,17 @@
 
 import type { MyChartRequest } from '../../../scrapers/myChart/core/myChartRequest';
 import type { RawResponse } from '../../../scrapers/myChart/core/rawResponse';
-import { renderOutput } from '../../../scrapers/myChart/processors/processor';
+import {
+  DEFAULT_OUTPUT_MODE,
+  OUTPUT_MODES,
+  isOutputMode,
+  renderOutput,
+  type OutputMode,
+} from '../../../scrapers/myChart/processors/processor';
 import { assertProxyReadContext } from '../../../scrapers/myChart/proxy/proxyTools';
 
 import { optStr } from './args';
-import { readOutputMode } from './params';
+import { ENVELOPE_MODE, readOutputMode } from './params';
 import { isPublicCapability } from './public';
 import type { Capability, CapabilityArgs, CapabilityContext, CapabilityImpl } from './types';
 
@@ -81,6 +87,7 @@ export { resolveRecipient, resolveTopic } from './resolve';
 export {
   ACCOUNT_PARAM,
   ACCOUNT_PARAM_NAMES,
+  ENVELOPE_MODE,
   MODE_PARAM,
   MODEL_FACING_OUTPUT_MODE,
   PATIENT_PARAM,
@@ -169,8 +176,7 @@ export function getCapability(idOrAlias: string): Capability | undefined {
 
 /**
  * The same lookup, but keeping the implementation handle. Module-private:
- * {@link executeCapability} is the only caller, because it is the only place
- * allowed to reach `run`.
+ * {@link executeCapability} is the only place allowed to reach `run`.
  */
 function getCapabilityImpl(idOrAlias: string): CapabilityImpl | undefined {
   return BY_NAME.get(idOrAlias);
@@ -263,7 +269,29 @@ export async function executeCapability(
     result = await capability.run(request, args, ctx);
   }
   if (!capability.processor) return result;
-  return renderOutput(capability.processor, result as RawResponse, readOutputMode(args));
+  const mode = readOutputMode(args);
+  return mode === ENVELOPE_MODE ? result : renderOutput(capability.processor, result as RawResponse, mode);
+}
+
+/**
+ * Render a stored envelope — what a `fetch…Raw` or `mode: 'envelope'` returned —
+ * by capability id, exactly as {@link executeCapability} would have. Pure: no
+ * session and no network, so a caller that stores MyChart's answers can read
+ * them later, and again after an upgrade, without keeping its own list of
+ * processors.
+ */
+export function processEnvelope(idOrAlias: string, raw: RawResponse, mode: OutputMode = DEFAULT_OUTPUT_MODE): unknown {
+  const capability = getCapabilityImpl(idOrAlias);
+  if (!capability) {
+    throw new Error(`Unknown capability "${idOrAlias}". Known capabilities: ${CAPABILITY_IDS.join(', ')}`);
+  }
+  if (!capability.processor) {
+    throw new Error(`"${capability.id}" has no processor: it returns a finished result, not an envelope.`);
+  }
+  if (!isOutputMode(mode)) {
+    throw new Error(`Unknown mode ${JSON.stringify(mode)}. Expected one of: ${OUTPUT_MODES.join(', ')}.`);
+  }
+  return renderOutput(capability.processor, raw, mode);
 }
 
 /** Whether this capability accepts {@link MODE_PARAM} — i.e. it has a processor. */

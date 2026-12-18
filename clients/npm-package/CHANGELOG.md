@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — `processEnvelope(id, raw, mode?)` and `mode: 'envelope'`
+
+For a caller that stores what MyChart sent and parses it later. `executeCapability(request, id,
+{ mode: 'envelope' })` returns the whole `RawResponse`, every record, behind the same active-patient
+check. `processEnvelope(id, raw, mode = 'json')` renders a stored envelope by capability id, as
+`executeCapability` would have, with no session and no network. With `acceptsModeParam(c)` (also
+newly exported), the list of reads to store is `CAPABILITIES.filter(...)`, so new reads and
+processor fixes arrive with no code on the caller's side. `OUTPUT_MODES` and `OutputMode` are
+exported too.
+
 ## Unreleased — `downloadDocument(request, documentId)`
 
 Downloads a Document Center document from a signed-in `MyChartRequest`, like

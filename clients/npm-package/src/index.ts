@@ -652,6 +652,9 @@ export {
   getCapability,
   capabilitiesByGroup,
   executeCapability,
+  processEnvelope,
+  acceptsModeParam,
+  ENVELOPE_MODE,
   describeCapability,
   encodeImageId,
   decodeImageId,
@@ -666,6 +669,7 @@ export {
   type FilePayload,
   type MessageAttachmentFile,
 } from '../../shared/capabilities';
+export { OUTPUT_MODES, type OutputMode } from '../../../scrapers/myChart/processors/processor';
 
 // ─── Public directories — no MyChart account required ────────────────────
 //
