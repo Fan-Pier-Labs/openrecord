@@ -371,4 +371,14 @@ describe('listConversations', () => {
     const result = await listConversations(req, { since: '2026-01-01T00:00:00Z' })
     expect(result.conversations.map((c) => c.subject)).toEqual(['Lab Results Question'])
   })
+
+  it('since filters a rendered mode too, and raw keeps every page fetched', async () => {
+    const since = '2026-01-01T00:00:00Z'
+    const concise = await listConversations(mockRequest([{ body: TOKEN_PAGE }, json(LISTING), json(PAGE_2)]).req, { since, mode: 'concise' })
+    expect(concise).toContain('Lab Results Question')
+    expect(concise).not.toContain('Flu shot')
+
+    const raw = await listConversations(mockRequest([{ body: TOKEN_PAGE }, json(LISTING), json(PAGE_2)]).req, { since, mode: 'raw' })
+    expect(raw.requests).toHaveLength(3)
+  })
 })
