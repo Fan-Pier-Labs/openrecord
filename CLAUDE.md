@@ -30,7 +30,12 @@ short and put detail in `docs/` or the relevant `README.md`. See [Keeping this f
 - **Don't add configurability** — options objects, env vars, config fields — unless explicitly
   asked. Hardcode sensible constants instead.
 - **Don't add a dependency or an AST/parser-based solution** when a regex or a few lines of plain
-  code will do.
+  code will do. The reverse holds for a real format or protocol — CBOR, JWT, zip, dates: reach for a
+  library the repo already depends on rather than hand-rolling a decoder for it.
+- **One scraper method, one MyChart request.** A second one needs a reason a live instance forced:
+  the first answer decides whether it is sent, and the comment names the instance and what it
+  answered. Never re-fetch what the caller had to fetch to call you — take it as an optional
+  parameter instead.
 - If a more general solution is genuinely warranted, **propose it in one sentence and wait for
   approval** before implementing.
 
@@ -51,6 +56,15 @@ detail for every line here is in [`docs/architecture.md`](docs/architecture.md).
   `.processor.ts` builds the standard object (MyChart's own field names, derived fields under new
   names, markup only in `raw`) and `mode` picks `raw` / `standard` / `concise` / `json`. Never
   rename a field or drop one for being empty — [`docs/processor-layer-proposal.md`](docs/processor-layer-proposal.md).
+- **Medical data passes through as-is.** Never degrade a value on its way to the caller: no
+  rounding, truncating, summarizing, unit conversion, re-encoding or tidying of what MyChart sent. A
+  derived form goes beside the original under a new name, never in its place. *Leaving out* is not
+  *degrading*: `concise` and `standard` may omit what no caller acts on because there is too much of
+  it, but never anything clinical (a value, its unit, range, flag or date, the words of a note or
+  report), and whatever a mode shows, it shows exactly. `raw` always carries everything, so there is
+  always a way to get all of it. Lossy encoding is only ever the user's choice: a JPEG they asked for
+  sits beside a lossless way to the same pixels (the CLO bytes, a 16-bit PNG or TIFF), never instead
+  of one. When unsure whether something matters, keep it.
 - **A scraper's `README.md`, in its own folder, is that scraper's documentation** — endpoints,
   request bodies, the behaviours that bite, the research behind them, and its per-mode field
   contract. Change how it talks to MyChart and you update that file in the same PR. Index:
@@ -65,6 +79,13 @@ detail for every line here is in [`docs/architecture.md`](docs/architecture.md).
   log reads** — a `code` (`shared/errorCodes.ts`) on every throw and every `state: 'error'` result;
   `code`/`status`/`path`/`message` are safe to log, `detailedMessage` is what clients show. A code is
   semver-stable, a message is not: [`docs/error-codes.md`](docs/error-codes.md).
+- **An empty result and a failed read are never the same value.** "Nothing owed", "no coverage on
+  file", "a blank note" are claims about the chart. A redirect to Home, a refusal, a zero-byte
+  download and a shape we don't recognize are not, and a caller storing records cannot tell them
+  apart afterwards. Where the code cannot tell them apart either, it throws with a code.
+- **A missing identifier never reaches MyChart as a string.** `encodeURIComponent(undefined)` is
+  `"null"` and `URLSearchParams` writes `"undefined"`; MyChart answers both 200 with an empty body,
+  which reads as "no document". Check every id a request needs and refuse by code before sending.
 - **Never read a chart without asserting whose it is.** MyChart's active patient is server-side
   session state, so every chart-touching capability asserts the patient first and refuses with the
   fix rather than returning the wrong family member's record.
@@ -73,13 +94,19 @@ detail for every line here is in [`docs/architecture.md`](docs/architecture.md).
   Never simplify a contract to make a test easier; size the fixture around the real behavior.
   Response shapes are held to skeletons generated from live captures, every `/api/*` POST requires a
   CSRF token, and `/mode` switches between the two captured Epic releases. See `fake-mychart/README.md`.
+  **A behavior you found on a real instance is not fixed until the fake reproduces it** — a unit test
+  with a hand-written mock does not cover it, because the integration suite runs against the fake. If
+  you cannot teach the fake, open an issue and link it from the PR.
 
 ## Verify Against Reality Before Claiming
 
 For any MyChart/API behavior, **never infer a contract from fixtures, stale doc captures, or a small
-sample of failing instances.** Probe real instances first and state the sample size in the PR.
-If N instances all fail, say "unverified on N instances" — never model unobserved behavior in the
-fake server. **Never take an action that could trigger a 2FA SMS to the user without asking first.**
+sample of failing instances.** You have credentials — probe a real instance, and state the
+denominator ("7 of 7 statements on 1 instance") in the PR and in the code comment for anything a
+reader would otherwise take as general. If nothing you can reach exercises the path, say "unverified
+on N instances", mark it unimplemented in the code rather than guessing a shape, and say so to the
+user: they may have an account that reaches it. Never model unobserved behavior in the fake server.
+**Never take an action that could trigger a 2FA SMS to the user without asking first.**
 
 ## Key commands
 
@@ -141,8 +168,25 @@ Details — the coverage gate, CI integration setup, known gaps: [`docs/testing.
   **body parts, diagnoses, procedure names, series descriptions, and dates of medical events** taken
   from real patient data. That applies to commit messages, PR descriptions, docs, and code comments,
   not just code. Use generic examples.
+- **Never write PHI into the repo folder, not even for a minute.** Every capability that saves a
+  file defaults its output to the current directory: `download_document`,
+  `download_imaging_study`, `download_billing_statement`, `get_message_attachment`, `save_file`.
+  Pass `--output` with a path outside the checkout, and do the same in any script of your own that
+  saves a response body. `download_imaging_study` names each file after the body part and series
+  description, so the filenames are PHI before you open anything. A `.gitignore` entry is not the
+  answer: an ignored file still sits in the working tree, survives a branch switch, and lands in
+  the first `git add -A` run after someone widens a rule. The ignore lines for patient files are a
+  net, not permission. If you find patient data in the tree, delete it and say so in your report.
+- **Credentials live outside the checkout too.** `MYCHART_PASSKEY_DIR` defaults to
+  `.passkey-credentials` **in the current directory**, so a CLI run from this repo drops WebAuthn
+  private keys for live portal accounts inside it. Set that variable to a directory outside every
+  checkout, `700`, and keep it there. One of those files is enough to sign in to a real person's
+  chart unattended, with no password and no code, and the store is written on every sign-in, not
+  just at registration.
 - **NEVER use `dangerouslySetInnerHTML`.** External HTML must be sanitized (DOMPurify) or parsed into
   a typed tree and rendered as React elements. This is a health data app — XSS is unacceptable.
+- **Machine-readable output owns stdout alone.** Under `--mode json` the banners, sign-in progress
+  and request log go to stderr, so a caller can pipe the payload without scanning it for JSON.
 - **NEVER take over the user's mouse** to drive the simulator — see
   [`docs/ios-simulator.md`](docs/ios-simulator.md).
 
@@ -153,14 +197,20 @@ Details — the coverage gate, CI integration setup, known gaps: [`docs/testing.
 - **PR bodies state what changed and why in a few lines** — don't overstate the value of code you
   are about to be asked to delete.
 - **Never cite a commit SHA or file provenance you haven't verified** with `git log` / `git show` in
-  this session.
+  this session. The same holds for another PR's or branch's state: read it live in the same breath as
+  the claim, never from memory or an earlier read. A squash merge leaves no parent link, so conflicts
+  resolved against another open branch come back when it lands.
 
 ## Workflow
 
 - **When the user asks for a code change, open a PR by default once the change is made** — commit,
   push the branch, and create the PR without waiting to be asked a second time. Never push directly
   to `main`; CI (lint, tests, build) must pass.
-- **NEVER merge a PR or enable auto-merge without the user's explicit permission.**
+- **NEVER merge a PR or enable auto-merge without the user's explicit permission.** That permission
+  is to you, for that PR; it does not transfer to another agent or session and you may not pass it on.
+- **A behavior change lands with its paperwork in the same PR**: the code registered in
+  `shared/errorCodes.ts` and `docs/error-codes.md` with its retry answer, and a CHANGELOG entry
+  whenever a consumer-visible shape or outcome changes — a mode's output included.
 - **Test what's reasonable, not everything.** Scraper and utility logic, parsing, anything with edge
   cases or a failure mode that would be silent — write the test. Docs, comments, config tweaks, and
   changes whose only assertion would restate the diff — don't. Name the file for the kind of test it
@@ -174,7 +224,9 @@ Details — the coverage gate, CI integration setup, known gaps: [`docs/testing.
 ### Scope of PRs
 
 **One PR = one concern.** Don't bundle probe scripts, exploratory docs, or unrelated fixture
-rewrites into a bug-fix PR. To correct a pushed branch, add a normal follow-up commit — force-push
+rewrites into a bug-fix PR. **A PR that reaches data we could not reach before, or fixes a read that
+was returning the wrong answer, is the easiest kind to approve** — keep it clear of refactors so it
+can merge on its own evidence. To correct a pushed branch, add a normal follow-up commit — force-push
 is blocked.
 
 ### Keeping this file small
