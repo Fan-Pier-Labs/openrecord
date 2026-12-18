@@ -10,7 +10,7 @@
  * exactly like it would in production.
  */
 
-import { describe, expect, test, beforeEach, afterEach } from 'bun:test';
+import { describe, expect, test, beforeEach, afterEach, setSystemTime } from 'bun:test';
 import { generateKeyPairSync, createSign } from 'node:crypto';
 import { verifyGoogleIdToken, _setCertsForTest } from '../google-auth.mjs';
 import { handler, _spendStore } from '../handler.mjs';
@@ -130,6 +130,70 @@ describe('verifyGoogleIdToken', () => {
 
   test('rejects garbage', async () => {
     expect(verifyGoogleIdToken('not-a-jwt', clientIds)).rejects.toThrow('Malformed token');
+  });
+});
+
+describe("Google's signing keys", () => {
+  const clientIds = new Set([WEB_CLIENT_ID]);
+  const CERTS_URL = 'https://www.googleapis.com/oauth2/v3/certs';
+
+  /** Serve `jwks` as Google's JWKS endpoint, recording every fetch. */
+  function serveCerts(jwks: () => Any[], { status = 200, cacheControl = 'public, max-age=600' } = {}) {
+    const fetched: string[] = [];
+    globalThis.fetch = (async (url: string) => {
+      fetched.push(String(url));
+      return new Response(JSON.stringify({ keys: jwks() }), { status, headers: { 'cache-control': cacheControl } });
+    }) as Any;
+    return fetched;
+  }
+
+  beforeEach(() => {
+    _setCertsForTest(null, 0);
+  });
+
+  afterEach(() => {
+    setSystemTime();
+  });
+
+  test('fetches the JWKS on first use and serves later tokens from the cache', async () => {
+    const fetched = serveCerts(() => [jwk]);
+
+    expect((await verifyGoogleIdToken(forgeToken(), clientIds)).sub).toBe('user-123');
+    expect((await verifyGoogleIdToken(forgeToken(), clientIds)).sub).toBe('user-123');
+    expect(fetched).toEqual([CERTS_URL]);
+  });
+
+  test("re-fetches once the response's max-age has lapsed", async () => {
+    const fetched = serveCerts(() => [jwk], { cacheControl: 'public, max-age=60' });
+    await verifyGoogleIdToken(forgeToken(), clientIds);
+
+    setSystemTime(new Date(Date.now() + 61_000));
+    await verifyGoogleIdToken(forgeToken(), clientIds);
+    expect(fetched).toHaveLength(2);
+  });
+
+  test('re-fetches on an unknown kid, so a key rotation ahead of cache expiry still verifies', async () => {
+    let published = [jwk];
+    const fetched = serveCerts(() => published);
+    await verifyGoogleIdToken(forgeToken(), clientIds);
+
+    const rotated = { ...jwk, kid: 'rotated-kid' };
+    published = [jwk, rotated];
+    expect((await verifyGoogleIdToken(forgeToken({}, { kid: 'rotated-kid' }), clientIds)).sub).toBe('user-123');
+    expect(fetched).toHaveLength(2);
+  });
+
+  test('rejects a kid Google does not publish even after re-fetching', async () => {
+    const fetched = serveCerts(() => [jwk]);
+    await expect(verifyGoogleIdToken(forgeToken({}, { kid: 'unknown-kid' }), clientIds)).rejects.toThrow(
+      'No matching Google signing key',
+    );
+    expect(fetched).toHaveLength(2);
+  });
+
+  test('rejects when the JWKS cannot be fetched, rather than skipping the signature check', async () => {
+    serveCerts(() => [jwk], { status: 503 });
+    await expect(verifyGoogleIdToken(forgeToken(), clientIds)).rejects.toThrow('Google JWKS fetch failed (503)');
   });
 });
 
