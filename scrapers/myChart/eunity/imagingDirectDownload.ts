@@ -20,7 +20,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { MyChartRequest } from '../core/myChartRequest';
 import { type FdiContext, followSamlChain, getImageViewerSamlUrl, parseWadoUrls } from './imagingViewer';
-import type { UnsupportedImagingViewer } from './imagingViewerVendor';
+import { unsupportedImagingViewer, type UnsupportedImagingViewer } from './imagingViewerVendor';
 import { scraperFetch } from '../../http';
 import { sortImagesByPatientPosition } from '../clo-image-parser/sortByPatientPosition';
 import { logger } from '../../../shared/logger';
@@ -974,6 +974,43 @@ export interface DirectDownloadedImage {
   wrapperData?: Buffer;
   /** A JPEG the viewer page rendered, when the CLO path failed. */
   jpegData?: Buffer;
+  /** The study's own DICOM file, byte for byte — every sample and tag, at the original bit depth. PureWeb only. */
+  dicomData?: Buffer;
+  /** A 16-bit grayscale PNG holding every stored sample without loss. PureWeb only. */
+  png16Data?: Buffer;
+  /** Where this image sits in its series and what its pixels are. PureWeb only. */
+  detail?: DicomImageDetail;
+}
+
+/** What a client needs to order a stack of slices and to know what its pixels are. */
+export interface DicomImageDetail {
+  modality?: string | undefined;
+  seriesNumber?: number | undefined;
+  /** Slice order within the series. */
+  instanceNumber?: number | undefined;
+  /** 0-based frame within a multi-frame file. */
+  frameIndex: number;
+  frameCount: number;
+  rows: number;
+  columns: number;
+  bitsAllocated: number;
+  bitsStored: number;
+  signed: boolean;
+  transferSyntaxUID: string;
+  /** `ImagePositionPatient` (x, y, z in mm). */
+  imagePositionPatient?: number[] | undefined;
+  imageOrientationPatient?: number[] | undefined;
+  /** The slice's position along its stack's Z axis, in mm. */
+  sliceLocation?: number | undefined;
+  sliceThickness?: number | undefined;
+  /** (row, column) spacing in mm. */
+  pixelSpacing?: number[] | undefined;
+  /** `real value = stored * slope + intercept` (e.g. Hounsfield units for CT). */
+  rescaleSlope: number;
+  rescaleIntercept: number;
+  /** The rendered JPEG's own window, if the file asked for one. */
+  windowCenter?: number | undefined;
+  windowWidth?: number | undefined;
 }
 
 export interface DirectDownloadOptions {
@@ -1236,6 +1273,17 @@ export async function downloadImagingStudyDirect(
     if (handoff.kind === 'unsupported') {
       result.unsupportedViewer = handoff.viewer;
       result.errors.push(handoff.viewer.message);
+      return result;
+    }
+    if (handoff.kind === 'pureweb') {
+      // This pipeline speaks eUnity only. PureWeb is a second vendor the
+      // library can drive, but via `../pureweb/`'s own pipeline, not this
+      // one — reported the same way an unsupported vendor is, so the caller
+      // (`download_imaging_study`) can retry with that pipeline using the
+      // same signal it already checks for an unrecognized viewer.
+      const viewer = unsupportedImagingViewer('pureweb', handoff.viewerOrigin);
+      result.unsupportedViewer = viewer;
+      result.errors.push(viewer.message);
       return result;
     }
     const session = handoff;

@@ -9,6 +9,7 @@ import { bool, list, rec, text } from '../processors/read';
 import type { ProxySwitch } from './mychart.types';
 import { parseHomeProxyEntries } from './homeProxyHtml';
 import { CodedError, DetailedError } from '../../../shared/detailedError';
+import { myChartErrorCode } from '../../../shared/errorCodes';
 
 export type ProxyTarget = {
   /**
@@ -652,6 +653,41 @@ export async function isOnAccountHolder(
   const check = await checkProxyContext(mychartRequest, undefined, options);
   if (check.targets.length === 0) return true;
   return check.determinedBy === 'unknown' ? null : check.active;
+}
+
+/**
+ * Make sure the session is on the account holder's own chart. Returns when it
+ * is, also on an account that reaches no other record; switches back to it
+ * when another record is active; throws when it can't make sure.
+ *
+ * For a caller that must only ever read the account holder's own chart. Throws
+ * `MYCHART_ACCOUNT_OWNER_NOT_SELECTED` when the switch back didn't land on it
+ * or the portal still can't tell which record is active, and passes through an
+ * error that already carries a code (`MYCHART_PROXY_DISCOVERY_FAILED` when no
+ * surface answered, `MYCHART_SESSION_EXPIRED`).
+ */
+export async function ensureAccountOwnerIsSelected(
+  mychartRequest: MyChartRequest,
+  options?: AuthenticatedRequestOptions,
+): Promise<void> {
+  const check = await checkProxyContext(mychartRequest, undefined, options);
+  if (check.targets.length === 0) return;
+  if (check.determinedBy !== 'unknown' && check.active) return;
+  if (check.wanted) {
+    try {
+      await switchProxyTarget(mychartRequest, { self: true }, { discoveredTargets: check.targets, autoRenew: options?.autoRenew });
+    } catch (error) {
+      if (myChartErrorCode(error)) throw error;
+      throw accountOwnerNotSelected('switching back to it did not land on it.');
+    }
+    if ((await isOnAccountHolder(mychartRequest, options)) === true) return;
+    throw accountOwnerNotSelected('after switching back to it, the portal still does not say it is the active record.');
+  }
+  throw accountOwnerNotSelected('the portal lists no record as the account holder\'s own.');
+}
+
+function accountOwnerNotSelected(why: string): CodedError {
+  return new CodedError('MYCHART_ACCOUNT_OWNER_NOT_SELECTED', `Could not make the account holder's own record the active one: ${why}`);
 }
 
 /**

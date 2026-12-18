@@ -371,6 +371,7 @@ server**, and every read returns that record.
 | `discoverProxyTargets()` | `ProxyTarget[]`, the lower-level list: `{ id, displayName, isSelf, isSelected, selectionKnown, … }`. `[]` means no other record is reachable; a discovery that could not tell throws `ProxyDiscoveryFailedError` (`MYCHART_PROXY_DISCOVERY_FAILED`) |
 | `checkProxyContext(patient?)` | `{ targets, wanted, current, active, determinedBy }` — which record the portal is on, reported rather than thrown. `determinedBy: 'unknown'` means `active` is not evidence |
 | `isOnAccountHolder()` | `boolean \| null` — whether the session is on the account holder's own chart (true also when the account reaches no other record). `null`: the portal can't tell, so treat it like `false` |
+| `ensureAccountOwnerIsSelected()` | `void` — makes the account holder's own record the active one: returns when it is, switches back when another record is, throws `MYCHART_ACCOUNT_OWNER_NOT_SELECTED` when it can't make sure |
 | `switchProxyTarget({ id } \| { displayName })` | Lower-level switch, verified against the profile page |
 | `verifyActiveProxyTarget()` | What the profile page says is active |
 
@@ -480,6 +481,22 @@ Like the log sink, it's process-wide. It covers every session, whether it came f
 `MyChartClient`, `machineLogin`, `humanLogin` or a renewal. `keepalive: false` on a client opts
 out that one client.
 
+## Telemetry
+
+The library sends the usage events described in the
+[README](../README.md#telemetry). Turn them off for the process:
+
+```ts
+import { setTelemetry } from 'mychart-cli';
+
+setTelemetry('disabled'); // no events from this process
+setTelemetry('enabled');  // back to the default
+```
+
+It writes nothing to `~/.openrecord.json`, so it doesn't opt out the CLI or the Claude Desktop
+extension on the same computer. `'enabled'` doesn't override `MYCHART_CLI_TELEMETRY_DISABLED` or a
+saved opt-out.
+
 ## Imaging and CLO image conversion
 
 MyChart hands imaging off to whichever DICOM viewer the organization bought. **Only eUnity is
@@ -585,7 +602,7 @@ const meds = await getMedications(req);
 | Sessions | `MyChartRequest` (`serialize()`, `MyChartRequest.unserialize(json)`), `makeAuthenticatedRequest`, `machineLogin`, `humanLogin`, `wireSilentReauthentication`, `renewMyChartSession` |
 | Passkeys | `setupPasskey`, `listPasskeys`, `deletePasskey`, `renamePasskey`, `passkeyRawId`, `PASSKEY_NAME_MAX_LENGTH`, `serializeCredential`, `deserializeCredential` |
 | TOTP | `setupTotp`, `disableTotp`, `generateTotpCode(secret, timestamp?)`, `parseTotpUri(uri)` |
-| Profile and proxy | `getMyChartProfile`, `getProfile`, `getEmail`, `discoverProxyTargets`, `ProxyDiscoveryFailedError`, `switchProxyTarget`, `verifyActiveProxyTarget`, `checkProxyContext`, `isOnAccountHolder`, `compareProfileNames` |
+| Profile and proxy | `getMyChartProfile`, `getProfile`, `getEmail`, `discoverProxyTargets`, `ProxyDiscoveryFailedError`, `switchProxyTarget`, `verifyActiveProxyTarget`, `checkProxyContext`, `isOnAccountHolder`, `ensureAccountOwnerIsSelected`, `compareProfileNames` |
 | Chart reads | `getHealthSummary`, `getVitals`, `getMedications`, `getAllergies`, `getHealthIssues`, `getMedicalHistory`, `getImmunizations`, `listLabResults`, `getImagingResults`, `upcomingVisits`, `pastVisits`, `getVisitNotes`, `getNoteContent`, `getVisitAVS`, `getBillingHistory`, `getCareTeam`, `getReferrals`, `getInsurance`, `getInsuranceBenefits`, `getInsurancePayers`, `getDocuments`, `getGoals`, `getCareJourneys`, `getUpcomingOrders`, `getPreventiveCare`, `getEducationMaterials`, `getQuestionnaires`, `getActivityFeed`, `getLetters`, `getLetterDetails`, `getEmergencyContacts`, `getNotificationPreferences`, `getAccountSettings`, `getLinkedMyChartAccounts`, `getEhiExportTemplates` |
 | Messages | `listConversations`, `getConversationMessages`, `downloadMessageAttachment`, `getVerificationToken`, `getMessageRecipients`, `getMessageTopics`, `listMessageRecipients`, `listMessageTopics`, `sendNewMessage`, `sendReply`, `deleteMessage` |
 | Files | `downloadBillingStatement`, `downloadImagingStudyDirect` |

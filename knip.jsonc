@@ -105,7 +105,6 @@
         "fzstd",
         "html-to-text",
         "@types/html-to-text",
-        "jpeg-js",
         "js-base64",
         "markdown-table",
         "totp-generator",

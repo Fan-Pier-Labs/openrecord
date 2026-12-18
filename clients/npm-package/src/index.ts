@@ -55,6 +55,7 @@ export {
 } from '../../../shared/errorCodes';
 export { setLogSink, resetLogSink, silenceLogger, type LogSink } from '../../../shared/logger';
 export { setKeepAlive } from '../../../scrapers/myChart/core/sessionStore';
+export { setTelemetry } from '../../../shared/telemetry';
 export { MissingVerificationTokenError } from '../../../scrapers/myChart/core/util';
 export {
   machineLogin,
@@ -105,6 +106,7 @@ export {
   verifyActiveProxyTarget,
   checkProxyContext,
   isOnAccountHolder,
+  ensureAccountOwnerIsSelected,
   compareProfileNames,
   type ProxyTarget,
   type ProxyContextCheck,
