@@ -83,17 +83,23 @@ describe('downloadDocument', () => {
 
   it('refuses an id the record does not hold, which answers 200 with a literal null', async () => {
     const { req } = mockRequest([{ body: TOKEN }, { body: 'null', headers: { 'content-type': 'application/json' } }])
-    await expect(downloadDocument(req, 'DCS-NOPE')).rejects.toThrow(/no document DCS-NOPE on the active patient record/)
+    const err = (await downloadDocument(req, 'DCS-NOPE').then(() => null, (e: unknown) => e)) as Error & { code?: string }
+    expect(err.message).toMatch(/no document DCS-NOPE on the active patient record/)
+    expect(err.code).toBe('MYCHART_NO_SUCH_DOCUMENT')
   })
 
   it('refuses a preview-only document, whose downloadUrl and token are both empty', async () => {
     const { req } = mockRequest([{ body: TOKEN }, DETAILS({ downloadUrl: '', token: '', previewUrl: '/Documents/ViewDocument/DownloadOrStream?dcsid=DCS-1&method=preview' })])
-    await expect(downloadDocument(req, 'DCS-1')).rejects.toThrow(/serves no file for it/)
+    const err = (await downloadDocument(req, 'DCS-1').then(() => null, (e: unknown) => e)) as Error & { code?: string }
+    expect(err.message).toMatch(/serves no file for it/)
+    expect(err.code).toBe('MYCHART_DOCUMENT_NOT_RELEASED')
   })
 
   it('refuses the empty body a bogus download link answers with', async () => {
     const { req } = mockRequest([{ body: TOKEN }, DETAILS(), { body: new Uint8Array(), headers: {} }])
-    await expect(downloadDocument(req, 'DCS-1')).rejects.toThrow(/an empty body; nothing was downloaded/)
+    const err = (await downloadDocument(req, 'DCS-1').then(() => null, (e: unknown) => e)) as Error & { code?: string }
+    expect(err.message).toMatch(/an empty body; nothing was downloaded/)
+    expect(err.code).toBe('MYCHART_DOWNLOAD_FAILED')
   })
 
   it('refuses a web page where a PDF should be', async () => {
@@ -112,7 +118,7 @@ describe('downloadDocument', () => {
     const file = await downloadDocument(req, 'DCS-1')
     expect(file.fileName).toBe('Consent.html')
     expect(file.mimeType).toBe('text/html')
-    expect(new TextDecoder().decode(file.bytes)).toBe(html)
+    expect(new TextDecoder().decode(file.bytes)).toContain(`<body>\n${html}\n</body>`)
   })
 
   it('names the file from the download link when MyChart sends no Content-Disposition', async () => {

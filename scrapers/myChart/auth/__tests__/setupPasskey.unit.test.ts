@@ -241,6 +241,50 @@ describe('setupPasskey — successful registration', () => {
 // setupPasskey — naming the credential
 // ---------------------------------------------------------------------------
 
+describe('setupPasskey — an answer with no sign it worked', () => {
+  const noSign = { '/api/passkey-management/CreatePasskey': () => jsonResponse({}) }
+
+  it('reads the passkeys back and returns the credential when MyChart lists it', async () => {
+    let created = ''
+    const { req, calls } = createMockRequest(happyRoutes({
+      '/api/passkey-management/CreatePasskey': (call) => {
+        created = call.json<{ rawId: string }>().rawId
+        return jsonResponse({})
+      },
+      // MyChart may list it URL-safe where we sent standard base64.
+      '/api/passkey-management/LoadPasskeyInfo': () =>
+        jsonResponse({ passkeys: [{ rawId: created.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), name: 'Passkey 1' }] }),
+    }), { hostname: HOSTNAME })
+
+    const credential = await setupPasskey(req)
+    expect(credential.credentialId).toBe(created)
+    expect(calls.some(c => c.path.includes('LoadPasskeyInfo'))).toBe(true)
+  })
+
+  it('throws MYCHART_WRITE_NOT_CONFIRMED when MyChart does not list it', async () => {
+    const { req } = createMockRequest(happyRoutes({
+      ...noSign,
+      '/api/passkey-management/LoadPasskeyInfo': () => jsonResponse({ passkeys: [{ rawId: 'someone-elses', name: 'Passkey 1' }] }),
+    }), { hostname: HOSTNAME })
+    const err = (await setupPasskey(req).then(() => null, (e: unknown) => e)) as { code?: string } | null
+    expect(err?.code).toBe('MYCHART_WRITE_NOT_CONFIRMED')
+  })
+
+  it('returns the credential when the list cannot be read, rather than discard a passkey that may be live', async () => {
+    const { req } = createMockRequest(happyRoutes({
+      ...noSign,
+      '/api/passkey-management/LoadPasskeyInfo': () => jsonResponse({}, 500),
+    }), { hostname: HOSTNAME })
+    expect(await setupPasskey(req)).not.toBeNull()
+  })
+
+  it('does not read the list back when MyChart said it worked', async () => {
+    const { req, calls } = createMockRequest(happyRoutes(), { hostname: HOSTNAME })
+    await setupPasskey(req)
+    expect(calls.some(c => c.path.includes('LoadPasskeyInfo'))).toBe(false)
+  })
+})
+
 describe('setupPasskey — naming the credential', () => {
   it('names it with a second request, because registration takes no name', async () => {
     const { req, calls, callTo } = createMockRequest(happyRoutes(), { hostname: HOSTNAME })

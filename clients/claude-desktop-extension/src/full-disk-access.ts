@@ -9,9 +9,3 @@ export const FULL_DISK_ACCESS_STEPS = [
   'Quit Claude completely and reopen it, then import again.',
 ];
 
-/** The same, when the server runs under whatever app launched `mychart-cli mcp`. */
-export const FULL_DISK_ACCESS_STEPS_OTHER_HOST = [
-  'Open System Settings → Privacy & Security → Full Disk Access.',
-  'Turn on the app that runs OpenRecord — your terminal, or the editor or AI app whose MCP settings start `mychart-cli mcp`.',
-  'Quit that app completely and reopen it, then import again.',
-];

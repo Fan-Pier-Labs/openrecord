@@ -49,10 +49,14 @@ export {
 export { DetailedError, CodedError, detailedMessage } from '../../../shared/detailedError';
 export {
   MYCHART_ERROR_CODES,
+  MyChartErrors,
   myChartErrorCode,
   type MyChartErrorCode,
 } from '../../../shared/errorCodes';
 export { setLogSink, resetLogSink, silenceLogger, type LogSink } from '../../../shared/logger';
+export { setKeepAlive } from '../../../scrapers/myChart/core/sessionStore';
+export { setTelemetry } from '../../../shared/telemetry';
+export { MissingVerificationTokenError } from '../../../scrapers/myChart/core/util';
 export {
   machineLogin,
   humanLogin,
@@ -101,6 +105,8 @@ export {
   switchProxyTarget,
   verifyActiveProxyTarget,
   checkProxyContext,
+  isOnAccountHolder,
+  ensureAccountOwnerIsSelected,
   compareProfileNames,
   type ProxyTarget,
   type ProxyContextCheck,
@@ -194,6 +200,20 @@ export {
   type HistoricalPointStandard,
   type HistoricalComponentStandard,
 } from '../../../scrapers/myChart/chart/labs/labResults';
+// The raw (pre-processor) shapes behind those calls, for callers driving the
+// raw scrapers or matching on portal fields the standard object renames.
+export type {
+  TestResultList,
+  TestResultDetails,
+  GetMultipleHistoricalResultComponents,
+  ReferenceRange,
+} from '../../../scrapers/myChart/chart/labs/mychart.types';
+export type { VisitsLoadPast } from '../../../scrapers/myChart/chart/visits/mychart.types';
+export type {
+  GetConversationList,
+  GetConversationDetails,
+  GetConversationMessages,
+} from '../../../scrapers/myChart/chart/messages/mychart.types';
 export {
   downloadImagingStudyDirect,
   type DirectDownloadResult,
@@ -270,6 +290,8 @@ export {
   visitInstantMs,
   type UpcomingVisitsStandard,
   type PastVisitsStandard,
+  type PastVisitsOptions,
+  type PastVisitRaw,
   type VisitStandard,
   type VisitStatus,
   type VisitConcise,
@@ -288,6 +310,7 @@ export {
   fetchConversationsRaw,
   conversationsProcessor,
   type ConversationsStandard,
+  type ConversationsOptions,
   type ConversationStandard,
   type MessageStandard,
   type MessageConcise,

@@ -42,6 +42,12 @@ import type { CoverageBucket, InsuranceCoverageStandard, InsuranceStandard } fro
 export type { CoverageBucket, InsuranceCoverageStandard, InsuranceStandard } from './standardized.types';
 
 export const GET_COVERAGES_PATH = '/Insurance/Coverages/GetCoverages';
+/**
+ * What the Insurance page's own controller posts on instances where
+ * `GetCoverages` answers every list `null` (2 live instances): same envelope,
+ * same coverage element. The scraper asks it only then.
+ */
+export const GET_STANDALONE_COVERAGES_PATH = '/Insurance/Coverages/GetStandaloneCoverages';
 
 /** The five buckets `GetCoverages` splits its coverages into, in MyChart's own order. */
 export const COVERAGE_BUCKETS: readonly CoverageBucket[] = [
@@ -91,9 +97,10 @@ function coverage(value: unknown, bucket: CoverageBucket): InsuranceCoverageStan
 
 export const insuranceProcessor: Processor<InsuranceStandard> = {
   standard(raw: RawResponse): InsuranceStandard {
-    const record = findRequest(raw, GET_COVERAGES_PATH);
+    const record = findRequest(raw, GET_STANDALONE_COVERAGES_PATH) ?? findRequest(raw, GET_COVERAGES_PATH);
+    const path = record?.path.split('?')[0] ?? GET_COVERAGES_PATH;
     if (!record || record.status < 200 || record.status >= 300) {
-      throw new Error(`${GET_COVERAGES_PATH} returned HTTP ${record?.status ?? 'nothing'}`);
+      throw new Error(`${path} returned HTTP ${record?.status ?? 'nothing'}`);
     }
 
     // The same 200-with-an-empty-body an unrecognized encounter context gets
@@ -102,7 +109,7 @@ export const insuranceProcessor: Processor<InsuranceStandard> = {
     // the whole failure this capability exists to avoid.
     if (record.body === '') {
       throw new Error(
-        `${GET_COVERAGES_PATH} returned an empty body, which is how MyChart answers an ` +
+        `${path} returned an empty body, which is how MyChart answers an ` +
           'unrecognized encounter context. Refusing to report "no insurance on file" from it.',
       );
     }
@@ -114,7 +121,7 @@ export const insuranceProcessor: Processor<InsuranceStandard> = {
     // Insurance activity — neither of which is an answer about insurance.
     if (!COVERAGE_BUCKETS.some((bucket) => Array.isArray(envelope[bucket]))) {
       throw new Error(
-        `${GET_COVERAGES_PATH} returned none of the coverage lists (${COVERAGE_BUCKETS.join(', ')}). ` +
+        `${path} returned none of the coverage lists (${COVERAGE_BUCKETS.join(', ')}). ` +
           'Refusing to report "no insurance on file" from a response shape we don\'t recognize.',
       );
     }

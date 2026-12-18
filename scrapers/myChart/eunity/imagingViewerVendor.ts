@@ -25,10 +25,13 @@
  *   material only. Treat a `nilread` answer as a best-effort label on an
  *   unsupported viewer, never as a claim about its protocol. See the
  *   "Other viewers" section of this folder's README.
+ * - The PureWeb marker is from a live instance: the handoff went through
+ *   `fujimobility.<org>.org/pureweb/launch` and ended on that host's
+ *   `/viewer/`. Only the URL is observed; the body marker is a best guess.
  */
 
 /** A viewer vendor we can put a name to. `unknown` is still unsupported. */
-export type ImagingViewerVendor = 'eunity' | 'nilread' | 'unknown';
+export type ImagingViewerVendor = 'eunity' | 'nilread' | 'pureweb' | 'unknown';
 
 /** The one vendor the direct-download pipeline speaks. */
 export const SUPPORTED_IMAGING_VIEWER_VENDOR: ImagingViewerVendor = 'eunity';
@@ -55,6 +58,9 @@ export function detectImagingViewerVendor(viewerUrl: string, viewerBody?: string
   // Both the host (nilread.<org>.org) and the page title carry the product
   // name; nothing else we fingerprint uses the word.
   if (haystack.includes('nilread')) return 'nilread';
+  // The chain ends on `<host>/viewer/`, past the `/pureweb/launch` hop, so the
+  // final URL only carries the Fujifilm host name.
+  if (haystack.includes('pureweb') || haystack.includes('fujimobility')) return 'pureweb';
   // eUnity reached by a path we don't know about yet — the viewer page itself
   // is unmistakable, and calling it unknown would be worse than useless.
   if (haystack.includes('clientoutlook') || haystack.includes('eunity')) return 'eunity';
@@ -67,6 +73,7 @@ export function describeImagingViewerVendor(vendor: ImagingViewerVendor): string
   switch (vendor) {
     case 'eunity': return 'eUnity';
     case 'nilread': return 'NilRead';
+    case 'pureweb': return 'Fujifilm PureWeb';
     case 'unknown': return 'an unrecognized image viewer';
   }
 }
