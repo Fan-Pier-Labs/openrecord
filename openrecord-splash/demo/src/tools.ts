@@ -29,6 +29,7 @@ import type {
   ToolError,
   ToolResult,
   ToolSpec,
+  Visit,
 } from './types';
 
 /** Deep clone so tool results can never be mutated back into the seed data. */
@@ -48,7 +49,7 @@ function seedPatient(seed: PatientSeed): PatientState {
     medications: clone(seed.record.medications),
     messages: clone(seed.record.messages),
     emergencyContacts: clone(seed.record.emergencyContacts),
-    upcomingVisits: clone(seed.record.upcomingVisits),
+    upcomingVisits: clone(seed.record.upcomingVisits).map((visit, i) => ({ ...visit, csn: `${seed.id}-CSN-${i + 1}` })),
     availableAppointments: clone(seed.record.availableAppointments),
     requestedRecords: [],
   };
@@ -414,17 +415,50 @@ export const TOOL_SPECS: ToolSpec[] = [
     description: 'Request a medication refill. Confirm with the user before submitting.',
     args: { medication_name: 'medication name (fuzzy match)', instance: 'optional' },
   },
-  { name: 'get_available_appointments', group: 'Actions', description: 'Open appointment slots by provider and visit type', args: { provider_name: 'optional filter', visit_type: 'optional filter', instance: 'optional' } },
+  { name: 'get_scheduling_options', group: 'Actions', description: 'Providers the patient can book online, with their locations and the reasons for visit each one books', args: { instance: 'optional' } },
   {
-    name: 'book_appointment',
+    name: 'get_appointment_slots',
+    group: 'Actions',
+    description: 'Open appointment times by provider and reason for visit, or with reschedule_csn the times an upcoming visit can move to',
+    args: {
+      provider_id: 'optional: a provider ID from get_scheduling_options',
+      reason_for_visit_id: 'optional: a reason Id from get_scheduling_options',
+      reschedule_csn: 'optional: the csn of an upcoming visit to move',
+      instance: 'optional',
+    },
+  },
+  {
+    name: 'schedule_appointment',
     group: 'Actions',
     write: {
       title: 'Book Appointment',
       description: 'Books this appointment slot.',
       verb: 'Book',
     },
-    description: 'Book an open appointment slot. Confirm with the user before booking.',
-    args: { slot_id: 'slot id from get_available_appointments', reason: 'reason for visit', instance: 'optional' },
+    description: 'Book an open appointment time. Confirm with the user before booking.',
+    args: {
+      provider_id: 'the provider ID the slot was searched for',
+      slot_start_utc: "the slot's DisplayDateTimeUtc from get_appointment_slots",
+      comments: 'what the visit is for',
+      instance: 'optional',
+    },
+  },
+  {
+    name: 'reschedule_appointment',
+    group: 'Actions',
+    write: {
+      title: 'Reschedule Appointment',
+      description: 'Moves this appointment to the new time.',
+      verb: 'Reschedule',
+    },
+    description:
+      'Move an upcoming visit whose canReschedule is true to an open time from get_appointment_slots with reschedule_csn. Confirm with the user first.',
+    args: {
+      csn: "the visit's csn from get_upcoming_visits",
+      slot_start_utc: "the new slot's DisplayDateTimeUtc",
+      comments: 'optional',
+      instance: 'optional',
+    },
   },
   {
     name: 'add_emergency_contact',
@@ -506,6 +540,8 @@ const TOOL_ALIASES: Record<string, string> = {
   list_patients: 'list_proxy_targets',
   get_active_patient: 'list_proxy_targets',
   switch_patient: 'switch_proxy_target',
+  get_available_appointments: 'get_appointment_slots',
+  book_appointment: 'schedule_appointment',
 };
 
 /** Canonical name for a tool, resolving any alias. */
@@ -544,6 +580,64 @@ export function isWriteTool(name: string): boolean {
 
 export function getToolSpec(name: string): ToolSpec | undefined {
   return SPEC_BY_NAME.get(resolveToolName(name));
+}
+
+/* ── Scheduling helpers ─────────────────────────────────────────────── */
+
+/**
+ * A slot's start as the real `DisplayDateTimeUtc` spells it. The demo never names
+ * a time zone, so its listed clock time is taken as UTC: the handle only has to
+ * be stable and look like the one the real tool hands the model.
+ */
+function slotStartUtc(slot: { date: string; time: string }): string {
+  const match = /^(\d{1,2}):(\d{2}) (AM|PM)$/.exec(slot.time);
+  if (!match) return '';
+  const hour = (Number(match[1]) % 12) + (match[3] === 'PM' ? 12 : 0);
+  return `${slot.date}T${String(hour).padStart(2, '0')}:${match[2]}:00Z`;
+}
+
+/** The open slot a booking names, by `slot_start_utc` (or the older `slot_id`), with that provider when one is given. */
+export function findSlot(s: Session, handle: string, provider: string): { offer: AppointmentOffer; index: number } | null {
+  if (!handle) return null;
+  for (const offer of s.availableAppointments) {
+    if (provider && !matchesName(offer.provider, provider)) continue;
+    const index = offer.slots.findIndex((slot) => slotStartUtc(slot) === handle || slot.slotId === handle);
+    if (index !== -1) return { offer, index };
+  }
+  return null;
+}
+
+/** A visit moves online only with a provider who has open times, as only some real visits carry CanReschedule. */
+function canReschedule(s: Session, visit: Visit): boolean {
+  return visit.status === 'Scheduled' && s.availableAppointments.some((offer) => offer.provider === visit.provider);
+}
+
+function bookSlot(s: Session, offer: AppointmentOffer, index: number, visitType: string) {
+  // index came from findSlot, so splice removes exactly one slot.
+  const slot = offer.slots.splice(index, 1)[0]!;
+  const confirmation = `SPRFLD-${slot.slotId.toUpperCase().replace(/[^A-Z0-9]/g, '')}`;
+  s.upcomingVisits.push({
+    type: visitType,
+    provider: offer.provider,
+    department: offer.department,
+    location: offer.location,
+    date: slot.date,
+    time: slot.time,
+    status: 'Scheduled',
+    bookedThisSession: true,
+    csn: confirmation,
+  });
+  s.upcomingVisits.sort((a, b) => a.date.localeCompare(b.date));
+  return {
+    csn: confirmation,
+    confirmationNumber: confirmation,
+    provider: offer.provider,
+    department: offer.department,
+    location: offer.location,
+    visitType,
+    date: slot.date,
+    time: slot.time,
+  };
 }
 
 /* ── Argument helpers ───────────────────────────────────────────────── */
@@ -1007,7 +1101,7 @@ const HANDLERS: Record<string, Handler> = {
   get_upcoming_orders: (s) => clone(record(s).upcomingOrders),
 
   // ── Visits ──
-  get_upcoming_visits: (s) => clone(s.upcomingVisits),
+  get_upcoming_visits: (s) => clone(s.upcomingVisits).map((visit) => ({ ...visit, canReschedule: canReschedule(s, visit) })),
   get_past_visits: (s, args) => {
     const visits = record(s).pastVisits;
     const yearsBack = num(args, 'years_back', 0);
@@ -1278,12 +1372,32 @@ const HANDLERS: Record<string, Handler> = {
     };
   },
 
-  get_available_appointments: (s, args) => {
+  get_scheduling_options: (s) => {
+    const providers = new Map<string, { ID: string; Name: string; departments: { Name: string; Address: string }[]; reasonsForVisit: { Id: string; Title: string }[] }>();
+    for (const offer of s.availableAppointments) {
+      const entry = providers.get(offer.provider) ?? { ID: offer.provider, Name: offer.provider, departments: [], reasonsForVisit: [] };
+      if (!entry.departments.some((d) => d.Address === offer.location)) entry.departments.push({ Name: offer.department, Address: offer.location });
+      if (!entry.reasonsForVisit.some((r) => r.Id === offer.visitType)) entry.reasonsForVisit.push({ Id: offer.visitType, Title: offer.visitType });
+      providers.set(offer.provider, entry);
+    }
+    return { providers: [...providers.values()] };
+  },
+
+  get_appointment_slots: (s, args) => {
     let results: AppointmentOffer[] = s.availableAppointments.filter((r) => r.slots.length > 0);
     const open = results;
-    const provider = str(args, 'provider_name');
+    const csn = str(args, 'reschedule_csn');
+    if (csn) {
+      const visit = s.upcomingVisits.find((v) => v.csn === csn);
+      if (!visit || !canReschedule(s, visit)) {
+        return fail(`"${csn}" is not an upcoming visit that can be rescheduled online. Call get_upcoming_visits: only visits with canReschedule true can move.`);
+      }
+      results = results.filter((r) => r.provider === visit.provider);
+    }
+    // provider_name and visit_type are the arguments get_available_appointments took.
+    const provider = str(args, 'provider_id') || str(args, 'provider_name');
     if (provider) results = results.filter((r) => matchesName(r.provider, provider));
-    const visitType = str(args, 'visit_type');
+    const visitType = str(args, 'reason_for_visit_id') || str(args, 'visit_type');
     if (visitType) results = results.filter((r) => matchesName(r.visitType, visitType));
     if (results.length === 0) {
       // Say what IS bookable, the way the recipient and medication lookups do.
@@ -1295,43 +1409,50 @@ const HANDLERS: Record<string, Handler> = {
         `No available appointments matching your criteria. Open slots are with: ${providers}. Visit types: ${types}. Retry with one of these, or omit the filters.`,
       );
     }
-    return clone(results);
+    return results.map((offer) => ({
+      provider: offer.provider,
+      department: offer.department,
+      location: offer.location,
+      visitType: offer.visitType,
+      slots: offer.slots.map((slot) => ({ date: slot.date, time: slot.time, DisplayDateTimeUtc: slotStartUtc(slot) })),
+    }));
   },
 
-  book_appointment: (s, args) => {
-    const slotId = str(args, 'slot_id');
-    for (const provider of s.availableAppointments) {
-      const idx = provider.slots.findIndex((slot) => slot.slotId === slotId);
-      if (idx === -1) continue;
-      // idx !== -1, so splice removes exactly one slot.
-      const slot = provider.slots.splice(idx, 1)[0]!;
-      s.upcomingVisits.push({
-        type: provider.visitType,
-        provider: provider.provider,
-        department: provider.department,
-        location: provider.location,
-        date: slot.date,
-        time: slot.time,
-        status: 'Scheduled',
-        bookedThisSession: true,
-      });
-      s.upcomingVisits.sort((a, b) => a.date.localeCompare(b.date));
-      const confirmation = `SPRFLD-${slot.slotId.toUpperCase().replace(/[^A-Z0-9]/g, '')}`;
-      logActivity(s, 'appointment', `Booked ${provider.visitType} with ${provider.provider} on ${slot.date} at ${slot.time}`);
-      return {
-        success: true,
-        confirmationNumber: confirmation,
-        provider: provider.provider,
-        department: provider.department,
-        location: provider.location,
-        visitType: provider.visitType,
-        date: slot.date,
-        time: slot.time,
-        reason: str(args, 'reason') || 'Not specified',
-        message: `Appointment booked with ${provider.provider} on ${slot.date} at ${slot.time}.`,
-      };
+  schedule_appointment: (s, args) => {
+    const handle = str(args, 'slot_start_utc') || str(args, 'slot_id');
+    const found = findSlot(s, handle, str(args, 'provider_id'));
+    if (!found) return fail(`Slot "${handle}" is not available. Call get_appointment_slots for open slots.`);
+    const booked = bookSlot(s, found.offer, found.index, found.offer.visitType);
+    logActivity(s, 'appointment', `Booked ${booked.visitType} with ${booked.provider} on ${booked.date} at ${booked.time}`);
+    return {
+      success: true,
+      ...booked,
+      comments: str(args, 'comments') || str(args, 'reason') || 'Not specified',
+      message: `Appointment booked with ${booked.provider} on ${booked.date} at ${booked.time}.`,
+    };
+  },
+
+  reschedule_appointment: (s, args) => {
+    const csn = str(args, 'csn');
+    const index = s.upcomingVisits.findIndex((v) => v.csn === csn);
+    if (index === -1) return fail(`No upcoming visit has csn "${csn}". Call get_upcoming_visits for it.`);
+    const original = s.upcomingVisits[index]!;
+    if (!canReschedule(s, original)) {
+      return fail(`${original.type} on ${original.date} cannot be rescheduled online. The patient can call ${original.department}. Nothing was changed.`);
     }
-    return fail(`Slot "${slotId}" is not available. Call get_available_appointments for open slots.`);
+    const handle = str(args, 'slot_start_utc');
+    const found = findSlot(s, handle, original.provider);
+    if (!found) return fail(`Slot "${handle}" is not open with ${original.provider}. Call get_appointment_slots with reschedule_csn for open times.`);
+    s.upcomingVisits.splice(index, 1);
+    const booked = bookSlot(s, found.offer, found.index, original.type);
+    logActivity(s, 'appointment', `Moved ${original.type} with ${original.provider} from ${original.date} to ${booked.date} at ${booked.time}`);
+    return {
+      success: true,
+      rescheduled: true,
+      ...booked,
+      previous: { csn: original.csn, date: original.date, time: original.time },
+      message: `Moved to ${booked.date} at ${booked.time} with ${booked.provider}.`,
+    };
   },
 
   add_emergency_contact: (s, args) => {

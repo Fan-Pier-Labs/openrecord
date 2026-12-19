@@ -195,6 +195,13 @@ function seedUsers(): Record<string, FakeUser> {
   };
 }
 
+export type SchedulingChanges = {
+  booked: Array<Record<string, unknown>>;
+  movedAwayCsns: string[];
+  /** ReservationKey → the held slot's provider, department and instant. */
+  holds: Record<string, { providerId: string; departmentId: string; instantMs: number }>;
+};
+
 type State = {
   users: Record<string, FakeUser>;
   /**
@@ -231,17 +238,14 @@ type State = {
   uploadedFiles: Record<string, { recordId: string; name: string; fileExtension: string; mimeType: string; base64: string }>;
   uploadIdCounter: number;
   passkeyIdCounter: number;
-  bookedAppointments: Array<{
-    confirmationNumber: string;
-    slotId: string;
-    provider: string;
-    department: string;
-    location: string;
-    visitType: string;
-    date: string;
-    time: string;
-    reason: string;
-  }>;
+  /**
+   * What `Scheduling/*` has changed on each record's calendar, keyed by record
+   * id: appointments booked (as upcoming-visit rows), CSNs a reschedule moved
+   * away, and slot holds `ReserveAppointment` handed out. LoadUpcoming lays
+   * the first two over the record's seeded visits.
+   */
+  schedulingByRecord: Record<string, SchedulingChanges>;
+  schedulingCounter: number;
 };
 
 function freshState(): State {
@@ -267,7 +271,8 @@ function freshState(): State {
     uploadedFiles: {},
     uploadIdCounter: 0,
     passkeyIdCounter: 0,
-    bookedAppointments: [],
+    schedulingByRecord: {},
+    schedulingCounter: 0,
   };
 }
 
@@ -285,7 +290,8 @@ export function resetState(): void {
   state.uploadedFiles = next.uploadedFiles;
   state.uploadIdCounter = next.uploadIdCounter;
   state.passkeyIdCounter = next.passkeyIdCounter;
-  state.bookedAppointments.length = 0;
+  state.schedulingByRecord = next.schedulingByRecord;
+  state.schedulingCounter = next.schedulingCounter;
   resetSessions();
   resetMountMode();
   resetProxyDiscoveryMode();

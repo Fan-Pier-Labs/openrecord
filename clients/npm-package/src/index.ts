@@ -600,6 +600,26 @@ export {
   type EhiExportRequestResult,
 } from '../../../scrapers/myChart/chart/ehiExport/ehiExportRequest';
 export {
+  getSchedulingOptions,
+  fetchSchedulingOptionsRaw,
+  schedulingOptionsProcessor,
+  processSchedulingOptions,
+  getAppointmentSlots,
+  fetchAppointmentSlotsRaw,
+  appointmentSlotsProcessor,
+  processAppointmentSlots,
+  scheduleAppointment,
+  type SchedulingSelection,
+  type AppointmentSlotsOptions,
+  type ScheduleAppointmentParams,
+  type ScheduledAppointment,
+  type SchedulingOptionsStandard,
+  type SchedulingProviderStandard,
+  type SchedulingDepartmentStandard,
+  type AppointmentSlotsStandard,
+  type AppointmentSlotStandard,
+} from '../../../scrapers/myChart/chart/scheduling/scheduling';
+export {
   getRequestedRecords,
   fetchRequestedRecordsRaw,
   requestedRecordsProcessor,

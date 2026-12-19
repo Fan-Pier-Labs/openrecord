@@ -74,6 +74,9 @@ are opaque and specific to the instance.
 | `download_billing_statement` | `record_id` | `get_billing` → a statement's `RecordID` |
 | `download_document` | `document_id` | `get_documents` → a document's `dcsID` |
 | `get_letter_details` | `hno_id`, `csn` | `get_letters` |
+| `get_appointment_slots` | `provider_id`, `reason_for_visit_id` | `get_scheduling_options` → `providers[].ID` and `reasonsForVisit[].Id` |
+| `schedule_appointment` | `slot_start_utc` (plus the ids it was searched with) | `get_appointment_slots` → `slots[].DisplayDateTimeUtc` |
+| `get_appointment_slots` with `reschedule_csn`, `reschedule_appointment` | `csn` | `get_upcoming_visits` → `visits[].Csn` (only where `CanReschedule`) |
 | `update_emergency_contact`, `remove_emergency_contact` | `id` | `get_emergency_contacts` |
 | `switch_proxy_target` | `patient` | `list_proxy_targets` → a patient name, or `me` |
 | `lookup_npi` | `npi` | `get_care_team` → each provider's `npi`, or `search_npi_registry` |
@@ -144,6 +147,10 @@ description.
 | `get_visit_notes` | List the clinical notes (operative, progress, anesthesia, …) attached to a past visit. | `csn` | `getVisitNotes(csn)` |
 | `get_note_content` | Fetch the rendered content of a single clinical note listed by get_visit_notes. | `csn`<br>`lrp_id`<br>`hno_id`<br>`hno_dat` | `getNoteContent({ csn, lrpId, hnoId, hnoDat })` |
 | `get_visit_avs` | The After Visit Summary for a past visit. | `csn` | `getVisitAVS(csn)` |
+| `get_scheduling_options` | The providers this patient has seen before that MyChart lets them book online, with each one’s locations and the reasons for visit it can be booked for. | — | `getSchedulingOptions()` |
+| `get_appointment_slots` | Open appointment times with one provider for one reason for visit, earliest first, searched the way MyChart’s Schedule an Appointment page does. | `provider_id` _(optional)_<br>`reason_for_visit_id` _(optional)_<br>`start_date` _(optional)_<br>`reschedule_csn` _(optional)_<br>`max_pages` _(optional)_ | `getAppointmentSlots({ providerId, … })` |
+| `schedule_appointment`<br>**writes** | Book one open time from get_appointment_slots with a provider the patient has seen before. | `provider_id`<br>`slot_start_utc`<br>`reason_for_visit_id` _(optional)_<br>`department_id` _(optional)_<br>`comments` _(optional)_ | `scheduleAppointment({ providerId, slotStartUtc, comments })` |
+| `reschedule_appointment`<br>**writes** | Move an upcoming appointment MyChart lets the patient reschedule online (CanReschedule true in get_upcoming_visits) to an open time from get_appointment_slots with reschedule_csn. | `csn`<br>`slot_start_utc`<br>`provider_id` _(optional)_<br>`reason_for_visit_id` _(optional)_<br>`comments` _(optional)_<br>`reschedule_reason` _(optional)_ | `rescheduleAppointment({ rescheduleCsn, slotStartUtc, comments })` |
 
 ### Results
 
