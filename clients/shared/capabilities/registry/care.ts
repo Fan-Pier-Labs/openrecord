@@ -125,12 +125,12 @@ export const CARE_CAPABILITIES: readonly CapabilityImpl[] = [
     title: 'Download document',
     description:
       'Download one Document Center document as the file MyChart serves for it — a PDF, an image (TIF/JPG/PNG) or an e-signed HTML document. ' +
-      'Identify it with the `dcsID` of a document from get_documents. The file is saved on the user’s own device and the path returned.',
+      'Identify it with the `dcsID` of a document from get_documents, or the `scans[].dcsId` of a lab or imaging result, whose scanned report it fetches the same way. The file is saved on the user’s own device and the path returned.',
     kind: 'read',
     group: 'Care',
     returnsFile: true,
     params: [
-      { name: 'document_id', type: 'string', required: true, description: 'The `dcsID` of the chosen document from get_documents. Copy it verbatim.' },
+      { name: 'document_id', type: 'string', required: true, description: 'The `dcsID` of the chosen document from get_documents, or a result’s `scans[].dcsId` from get_lab_results. Copy it verbatim.' },
     ],
     run: (request, args) => downloadDocument(request, requireStr(args, 'document_id')),
   },
