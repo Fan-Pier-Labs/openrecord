@@ -91,7 +91,7 @@ function workflowData(raw: RawResponse): GetSchedulingWorkflowData {
   return rec<GetSchedulingWorkflowData>(bodyOf(raw, 'GetSchedulingWorkflowData'));
 }
 
-export function schedulingProviders(data: GetSchedulingWorkflowData): SchedulingProviderStandard[] {
+function schedulingProviders(data: GetSchedulingWorkflowData): SchedulingProviderStandard[] {
   const departments = departmentsById(data);
   const visitTypes = new Map(list(data.VisitTypes).map((v) => [text(rec(v).ID), rec<SchedulingVisitType>(v)] as const));
   return list(data.Providers).flatMap((value) => {
