@@ -124,8 +124,18 @@ export const MYCHART_ERROR_CODES = [
   // --- Before login --------------------------------------------------------
   /** A pre-login endpoint (discovery, open scheduling) did not answer with its data. */
   'MYCHART_PRELOGIN_ENDPOINT_FAILED',
-  /** The instance does not offer the specialty or reason-for-visit that was asked for. */
+  /** The instance does not offer the specialty, provider, reason for visit or reschedule that was asked for. */
   'MYCHART_NO_SCHEDULING_SELECTION',
+
+  // --- Scheduling ----------------------------------------------------------
+  /** The appointment time is no longer open, or MyChart would not hold it. Pick another. */
+  'MYCHART_SLOT_UNAVAILABLE',
+  /** MyChart refused the booking itself (its own message is in the detail). Nothing was booked. */
+  'MYCHART_SCHEDULING_REFUSED',
+  /** The visit type asks screening questions first, and this library does not answer clinical questions. */
+  'MYCHART_SCHEDULING_QUESTIONS_REQUIRED',
+  /** MyChart requires something the call did not pass — comments, a reschedule reason. Fixable by the caller. */
+  'MYCHART_SCHEDULING_DETAILS_REQUIRED',
   /** A shape this library cannot handle yet. Not the instance's fault. */
   'MYCHART_NOT_IMPLEMENTED',
 ] as const;

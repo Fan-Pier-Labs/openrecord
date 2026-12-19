@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — booking and rescheduling appointments
+
+Four capabilities, everywhere: `get_scheduling_options` (who the patient can book online, and for
+what), `get_appointment_slots` (open times, or with `reschedule_csn` the times an appointment can
+move to), and the writes `schedule_appointment` and `reschedule_appointment`. Both writes re-find
+the slot, hold it, have MyChart review it, book it, and read Upcoming Visits back as the receipt.
+In the library: `getSchedulingOptions`, `getAppointmentSlots` (each with `fetch…Raw` and
+`process…`) and `scheduleAppointment`. New codes: `MYCHART_SLOT_UNAVAILABLE`,
+`MYCHART_SCHEDULING_REFUSED`, `MYCHART_SCHEDULING_QUESTIONS_REQUIRED`,
+`MYCHART_SCHEDULING_DETAILS_REQUIRED`. `get_upcoming_visits` now carries each visit's
+`CanReschedule`.
+
 ## Unreleased — every read is `fetchXRaw`, `processX` and `getX({ mode })`
 
 Each read now has a pure `processX(raw, mode = 'json')`, such as `processMedications`. It turns an

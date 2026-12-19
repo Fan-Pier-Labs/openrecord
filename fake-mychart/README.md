@@ -573,7 +573,8 @@ All fake data is shaped to exactly match the JSON/HTML structures that the scrap
 | **Account Settings** | `accountSettings.ts` | Paperless billing signed up, results-release never chosen, no text consent, Care Everywhere opted in. `twoFactorTOTPOn` reads the session user's live TOTP state |
 | **Medical History** | `medicalHistory.ts` | Diagnoses, surgeries (triple bypass, crayon removal), family history |
 | **Lab Results** | `labResults.ts` | CMP, Lipid Panel, CBC — cholesterol and triglycerides high |
-| **Visits** | `visits.ts` | Upcoming: annual physical. Past: ER donut incident, radiation screening |
+| **Visits** | `visits.ts` | Upcoming: annual physical (`CanReschedule`). Past: ER donut incident, radiation screening. Anything booked or moved through `Scheduling/*` shows up here |
+| **Scheduling** | `scheduling.ts` | Dr. Hibbert at Springfield General, bookable online for a follow-up (behind a decision tree that completes without a question), a video visit and an annual physical. See [Self-Scheduling](#self-scheduling-mutable-state) |
 | **Messages** | `conversations.ts` | Threads with Dr. Hibbert (weight mgmt), Dr. Nick (discount surgery, with a PDF and a PNG attached to one message), an 8-message back-pain thread that spans pages, and 48 appointment reminders so the inbox itself spans pages |
 | **Billing** | `bills.ts` | Multiple billing accounts with charges |
 | **Letters** | `letters.ts` | After-visit summaries from Dr. Hibbert |
@@ -588,6 +589,34 @@ All fake data is shaped to exactly match the JSON/HTML structures that the scrap
 | **EHI Export** | `ehiExport.ts` | Full Health Record template |
 | **Upcoming Orders** | `upcomingOrders.ts` | Lipid Panel, HbA1c |
 | **Linked Accounts** | `linkedAccounts.ts` | Shelbyville Medical Center |
+
+## Self-Scheduling (Mutable State)
+
+The signed-in "Schedule an Appointment" exchange, as captured on one instance (December 2026),
+for `scrapers/myChart/chart/scheduling`: `GET /Scheduling` for the token, then
+`Scheduling/GetSchedulingWorkflowData` → `DecisionTrees/DecisionTree/NextStep` →
+`Scheduling/EvaluateQuestionnaireAnswers` → `Scheduling/GetSlots` → `ReserveAppointment` →
+`ReviewAppointment` → `ScheduleAppointment`. Responses are conformed to skeletons from that capture
+(`schedulingWorkflowData`, `schedulingGetSlots`, …, in `realShapes.ts`).
+
+- **Openings** are generated, not stored: Tuesdays and Thursdays at six clinic times, none in the
+  next three weeks, up to `WorkflowSettings.ToDaysOffset` (180 days), less anything on the record's
+  calendar. The clinic's zone is the fixture's `America/New_York`.
+- **`GetSlots` pages by weekly window**, as captured: the first 7-day window with openings on or
+  after where the call starts, one slot per `Solution`, `ContinueInfo` naming that window.
+- **Every reserve, review and schedule answer carries the generic "Oops" error block**, on success
+  too, as the capture did. `ReviewAppointment` asks for comments (`AreCommentsRequired: true`).
+- **A booking lands in Upcoming Visits**, and the slot stops being offered. **A reschedule**
+  (`?workflow=reschedule&csn=…`, then workflow type 6 with the original's `Dat` as `RescheduleDat`)
+  books the new time under a new CSN and takes the original off the list. Only a visit with
+  `CanReschedule` opens the workflow.
+- Bookings are per record, kept in `state.schedulingByRecord`, and `/reset` clears them.
+
+Not captured, so modelled as the nearest thing that was: a slot that is no longer open answers
+`IsSuccess: false`, an unknown hold `Success: false`, a CSN the workflow won't open for the error
+surface, and running past the booking horizon the anonymous search's `IsStopSearch`.
+`ScheduleAppointment` does not enforce the comments review asked for — the page never lets you
+try, so what a real instance does is unknown.
 
 ## Messaging (Mutable State)
 
