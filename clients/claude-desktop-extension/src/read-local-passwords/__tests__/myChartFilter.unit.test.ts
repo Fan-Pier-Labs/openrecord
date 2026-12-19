@@ -1,8 +1,8 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
-import { setTestTransport } from '../../../../scrapers/http';
-import { resetHostLimiters } from '../../../../shared/hostConcurrency';
+import { setTestTransport } from '../../../../../scrapers/http';
+import { resetHostLimiters } from '../../../../../shared/hostConcurrency';
 import { classifyMyChartEntries } from '../myChartFilter';
 import type { PasswordStoreEntry } from '../types';
 

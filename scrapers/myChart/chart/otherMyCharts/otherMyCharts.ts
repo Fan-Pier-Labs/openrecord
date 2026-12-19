@@ -3,6 +3,7 @@
 import type { MyChartRequest } from '../../core/myChartRequest';
 import { RawCollector, type RawResponse } from '../../core/rawResponse';
 import { linkedAccountsProcessor, type LinkedAccountsStandard } from './otherMyCharts.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type {
   LinkedAccountsStandard,
@@ -32,7 +33,10 @@ export async function fetchLinkedAccountsRaw(mychartRequest: MyChartRequest): Pr
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function getLinkedMyChartAccounts(mychartRequest: MyChartRequest): Promise<LinkedAccountsStandard> {
-  return linkedAccountsProcessor.standard(await fetchLinkedAccountsRaw(mychartRequest));
+/** What `fetchLinkedAccountsRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processLinkedAccounts = processorFor(linkedAccountsProcessor, 'fetchLinkedAccountsRaw');
+
+/** `fetchLinkedAccountsRaw`, then `processLinkedAccounts` in `mode` (default `json`). */
+export async function getLinkedMyChartAccounts<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, { mode }: ModeOption<M> = {}): Promise<ModeOutput<LinkedAccountsStandard, M>> {
+  return processLinkedAccounts(await fetchLinkedAccountsRaw(mychartRequest), mode);
 }

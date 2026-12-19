@@ -15,8 +15,10 @@ import { resetSessions } from './session';
 import { resetMountMode } from './mount';
 import { resetProxyDiscoveryMode } from './proxy';
 import { resetRequireTerms } from './terms';
+import { resetCreatePasskeyAnswer } from './passkeyRegistration';
 import { resetEpicVersion } from './epicVersion';
 import { resetFailingEndpoints } from './outage';
+import { resetPasskeyChallenges } from './passkeyChallenge';
 
 /**
  * Homer's own patient record id. Real instances give the account holder a real
@@ -32,6 +34,14 @@ const MARGE_SELF_PROXY_ID =
 type Passkey = {
   rawId: string;
   name: string;
+  /**
+   * The credential's COSE public key (base64), lifted out of the attestation
+   * `CreatePasskey` was given. Every assertion's signature is checked against
+   * it at login. **Never serialized into an endpoint's response** — no real
+   * instance hands the public key back, and the passkey endpoints project it
+   * out (`publicPasskey` in `src/handlers/passkeys.ts`).
+   */
+  publicKey: string | null;
   createdOnDevice: string;
   creationInstant: string;
   lastUsedInstant: string | null;
@@ -185,6 +195,13 @@ function seedUsers(): Record<string, FakeUser> {
   };
 }
 
+export type SchedulingChanges = {
+  booked: Array<Record<string, unknown>>;
+  movedAwayCsns: string[];
+  /** ReservationKey → the held slot's provider, department and instant. */
+  holds: Record<string, { providerId: string; departmentId: string; instantMs: number }>;
+};
+
 type State = {
   users: Record<string, FakeUser>;
   /**
@@ -221,17 +238,14 @@ type State = {
   uploadedFiles: Record<string, { recordId: string; name: string; fileExtension: string; mimeType: string; base64: string }>;
   uploadIdCounter: number;
   passkeyIdCounter: number;
-  bookedAppointments: Array<{
-    confirmationNumber: string;
-    slotId: string;
-    provider: string;
-    department: string;
-    location: string;
-    visitType: string;
-    date: string;
-    time: string;
-    reason: string;
-  }>;
+  /**
+   * What `Scheduling/*` has changed on each record's calendar, keyed by record
+   * id: appointments booked (as upcoming-visit rows), CSNs a reschedule moved
+   * away, and slot holds `ReserveAppointment` handed out. LoadUpcoming lays
+   * the first two over the record's seeded visits.
+   */
+  schedulingByRecord: Record<string, SchedulingChanges>;
+  schedulingCounter: number;
 };
 
 function freshState(): State {
@@ -257,7 +271,8 @@ function freshState(): State {
     uploadedFiles: {},
     uploadIdCounter: 0,
     passkeyIdCounter: 0,
-    bookedAppointments: [],
+    schedulingByRecord: {},
+    schedulingCounter: 0,
   };
 }
 
@@ -275,15 +290,18 @@ export function resetState(): void {
   state.uploadedFiles = next.uploadedFiles;
   state.uploadIdCounter = next.uploadIdCounter;
   state.passkeyIdCounter = next.passkeyIdCounter;
-  state.bookedAppointments.length = 0;
+  state.schedulingByRecord = next.schedulingByRecord;
+  state.schedulingCounter = next.schedulingCounter;
   resetSessions();
   resetMountMode();
   resetProxyDiscoveryMode();
   resetRequireTerms();
+  resetCreatePasskeyAnswer();
   resetEpicVersion();
   resetFailingEndpoints();
   resetDatasetCache();
   resetOutbox();
+  resetPasskeyChallenges();
 }
 
 export type ActiveRecord = {

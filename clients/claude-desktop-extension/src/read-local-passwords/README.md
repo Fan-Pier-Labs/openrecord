@@ -1,4 +1,4 @@
-# clients/shared/read-local-passwords
+# clients/claude-desktop-extension/src/read-local-passwords
 
 Reads the MyChart logins a user already has saved in their browser, so setup can offer to reuse one
 instead of asking them to type a password — the way a browser offers to import from another browser.

@@ -163,7 +163,7 @@ mobile app all have exactly the same set. The full list is in **[docs/capabiliti
 
 ## Telemetry
 
-The CLI and library send anonymous usage events, which tell us which scrapers are used in the
+The CLI and library send usage events, which tell us which scrapers are used in the
 wild and which ones break. Each event carries:
 
 - the event name (e.g. `scraper_login_started`) and the MyChart **portal** hostname it targeted
@@ -183,6 +183,7 @@ export MYCHART_CLI_TELEMETRY_DISABLED=1
 
 turns off the events, and so does `"telemetryDisabled": true` in `~/.openrecord.json` — what the
 Claude Desktop extension's `set_telemetry` tool writes, so one opt-out covers both on a computer.
+A program using the library can call `setTelemetry('disabled')` to turn them off for its own process.
 The update check always runs.
 
 ## Privacy and safety

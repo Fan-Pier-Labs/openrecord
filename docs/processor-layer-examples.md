@@ -25,22 +25,24 @@ so this script has nothing to run them against — see [`scrapers/npi/README.md`
 | `get_preventive_care` | 5097 | 5146 | 6303 | 354 |
 | `get_medical_history` | 1596 | 1178 | 1266 | 501 |
 | `get_goals` | 2849 | 942 | 1100 | 1100 |
-| `get_upcoming_visits` | 6373 | 1983 | 2492 | 619 |
+| `get_upcoming_visits` | 6371 | 2004 | 2518 | 645 |
 | `get_past_visits` | 145519 | 42623 | 53629 | 12551 |
 | `get_visit_notes` | 353 | 352 | 424 | 247 |
-| `get_note_content` | 687 | 482 | 497 | 497 |
+| `get_note_content` | 2714 | 482 | 497 | 497 |
 | `get_visit_avs` | 712 | 497 | 526 | 526 |
+| `get_scheduling_options` | 14306 | 526 | 540 | 293 |
 | `get_lab_results` | 42001 | 17190 | 21363 | 5338 |
 | `get_imaging_results` | 42725 | 5210 | 6090 | 2781 |
 | `get_messages` | 67450 | 45421 | 55469 | 6390 |
 | `get_message_thread` | 3828 | 1489 | 1807 | 1140 |
 | `get_message_recipients` | 983 | 862 | 597 | 277 |
 | `get_message_topics` | 259 | 239 | 188 | 188 |
-| `get_billing` | 59551 | 8086 | 9350 | 2649 |
+| `get_billing` | 59601 | 8086 | 9350 | 2649 |
 | `get_insurance` | 2002 | 2056 | 2667 | 433 |
-| `get_insurance_benefits` | 35302 | 2862 | 3564 | 1562 |
+| `get_insurance_benefits` | 35337 | 2862 | 3564 | 1562 |
 | `get_insurance_payers` | 1613 | 1936 | 2213 | 502 |
 | `get_care_team` | 25061 | 1144 | 855 | 599 |
+| `get_provider_details` | 1511 | 487 | 561 | 291 |
 | `get_referrals` | 414 | 360 | 413 | 264 |
 | `get_letters` | 637 | 577 | 503 | 424 |
 | `get_letter_details` | 483 | 460 | 475 | 475 |
@@ -3971,7 +3973,7 @@ Care team goals and patient-set goals.
 Upcoming appointments.
 
 <details>
-<summary><code>mode: raw</code> (6373 chars)</summary>
+<summary><code>mode: raw</code> (6371 chars)</summary>
 
 ```json
 {
@@ -4175,7 +4177,7 @@ Upcoming appointments.
       },
       "CanRequestCancel": false,
       "IsCanceled": false,
-      "CanReschedule": false,
+      "CanReschedule": true,
       "RescheduledDat": "",
       "IsDetailsEnabled": false,
       "IsInHomeVisit": false,
@@ -4224,7 +4226,7 @@ Upcoming appointments.
       "ConfirmationStatus": 0,
       "IsConfirmed": false,
       "IsCancelRequestSent": false,
-      "CanDirectlyCancel": false,
+      "CanDirectlyCancel": true,
       "IsUsingFallbackVisitTypeName": false,
       "ChiefComplaint": "",
       "Diagnoses": null,
@@ -4279,7 +4281,7 @@ Upcoming appointments.
 </details>
 
 <details>
-<summary><code>mode: standard</code> (2492 chars)</summary>
+<summary><code>mode: standard</code> (2518 chars)</summary>
 
 - **count**: 1
 
@@ -4383,12 +4385,13 @@ Upcoming appointments.
 - **HasDownloadSummaryLink**: false
 - **IsNotViewed**: (none)
 - **IsVisitAmbulatory**: (none)
+- **CanReschedule**: true
 - **bucket**: later
 
 </details>
 
 <details>
-<summary><code>mode: concise</code> (619 chars)</summary>
+<summary><code>mode: concise</code> (645 chars)</summary>
 
 - **count**: 1
 
@@ -4415,12 +4418,13 @@ Upcoming appointments.
 - **status**: scheduled
 - **IsClinicalNoteAvailable**: false
 - **IsVisitSummaryEnabled**: true
+- **CanReschedule**: true
 - **bucket**: later
 
 </details>
 
 <details>
-<summary><code>mode: json</code> (1983 chars)</summary>
+<summary><code>mode: json</code> (2004 chars)</summary>
 
 ```json
 {
@@ -4519,6 +4523,7 @@ Upcoming appointments.
       "HasDownloadSummaryLink": false,
       "IsNotViewed": null,
       "IsVisitAmbulatory": null,
+      "CanReschedule": true,
       "bucket": "later"
     }
   ]
@@ -8053,14 +8058,74 @@ Arguments: ```json
 ```
 
 <details>
-<summary><code>mode: raw</code> (687 chars)</summary>
+<summary><code>mode: raw</code> (2714 chars)</summary>
 
 ```json
 {
-  "reportContent": "<div class=\"note-body\"><h3>Progress Note - Annual Physical</h3><p><strong>Patient:</strong> Homer J. Simpson, age 69</p><p><strong>Provider:</strong> Julius Hibbert, MD</p><p><strong>Subjective:</strong> Patient reports overall feeling well. No acute complaints. Continues to work at Springfield Nuclear Power Plant.</p><p><strong>Objective:</strong> BP 145/95, HR 88, BMI 35.3 (obese).</p><p><strong>Assessment:</strong> Obesity. Hypertension, not at goal. Hypercholesterolemia.</p><p><strong>Plan:</strong> Reinforce dietary counseling. Continue current medications. Return in 3 months for re-evaluation.</p></div>",
-  "reportCss": "",
-  "baseFontSize": 0,
-  "stylesheets": []
+  "requests": [
+    {
+      "path": "/api/report-content/LoadReportContent",
+      "method": "POST",
+      "requestBody": {
+        "reportMnemonic": "OPEN_NOTES",
+        "reportID": "LRP-HOMER-002",
+        "contextID": "HNO-HOMER-002-A",
+        "contextDAT": "67800",
+        "contextINI": "HNO",
+        "csn": "CSN-HOMER-002",
+        "isFullReportPage": false,
+        "uniqueClass": "EID-1",
+        "nonce": ""
+      },
+      "status": 200,
+      "contentType": "application/json;charset=utf-8",
+      "body": {
+        "reportContent": "<div class=\"note-body\"><h3>Progress Note - Annual Physical</h3><p><strong>Patient:</strong> Homer J. Simpson, age 69</p><p><strong>Provider:</strong> Julius Hibbert, MD</p><p><strong>Subjective:</strong> Patient reports overall feeling well. No acute complaints. Continues to work at Springfield Nuclear Power Plant.</p><p><strong>Objective:</strong> BP 145/95, HR 88, BMI 35.3 (obese).</p><p><strong>Assessment:</strong> Obesity. Hypertension, not at goal. Hypercholesterolemia.</p><p><strong>Plan:</strong> Reinforce dietary counseling. Continue current medications. Return in 3 months for re-evaluation.</p></div>",
+        "reportCss": "",
+        "baseFontSize": 0,
+        "stylesheets": []
+      }
+    },
+    {
+      "path": "/api/visit-notes/GetVisitNotes",
+      "method": "POST",
+      "requestBody": {
+        "CSN": "CSN-HOMER-002",
+        "FromPvdPage": true
+      },
+      "status": 200,
+      "contentType": "application/json;charset=utf-8",
+      "body": {
+        "lrpID": "LRP-HOMER-002",
+        "depPhoneNumber": "555-0100",
+        "isAtLeastOneNoteSensitive": false,
+        "noteList": [
+          {
+            "hnoID": "HNO-HOMER-002-A",
+            "hnoDAT": "67800",
+            "displayName": "Progress Note",
+            "iso": "2026-01-10T09:30:00Z",
+            "isAddendum": false,
+            "provider": {
+              "name": "Julius Hibbert, MD",
+              "hasPhotoOnBlob": false,
+              "magicID": "PROV-HIBBERT"
+            },
+            "isNoteSensitive": false,
+            "attachments": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "/Visits/VisitsList",
+      "method": "GET",
+      "status": 200,
+      "contentType": "text/html; charset=utf-8",
+      "body": "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" dir=\"ltr\">\n<head>\n  <title>MyChart</title>\n  <meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\" />\n</head>\n<body>\n  <div class='hidden' id='__CSRFContainer'><input name=\"__RequestVerificationToken\" type=\"hidden\" value=\"fake-csrf-token-00000000000000000000000000000000\" /></div>\n  <script>\n(function () {\n  var originalFetch = window.fetch;\n  window.fetch = function (url, opts) {\n    opts = opts || {};\n    if ((opts.method || 'GET').toUpperCase() === 'POST') {\n      var el = document.querySelector('#__CSRFContainer input[name=__RequestVerificationToken]');\n      if (el) {\n        opts.headers = opts.headers || {};\n        if (!opts.headers['__RequestVerificationToken']) {\n          opts.headers['__RequestVerificationToken'] = el.value;\n        }\n      }\n    }\n    return originalFetch.call(this, url, opts);\n  };\n})();\n</script>\n  <div></div>\n</body>\n</html>",
+      "purpose": "token"
+    }
+  ]
 }
 ```
 
@@ -8219,6 +8284,515 @@ Follow up in 3 months. Schedule lipid panel before next visit.
 ```json
 {
   "reportContentText": "After Visit Summary\n\nPatient: Homer J. Simpson\n\nVisit Date: January 10, 2026\n\nProvider: Julius Hibbert, MD\n\nReason for Visit: Annual Physical\n\n\nWhat we discussed today\n\n- Weight management - referred to dietitian\n- Blood pressure not at goal - continue current medications\n- Lipid panel results - reviewed\n\n\nMedications\n\n- Lisinopril 10mg daily\n- Atorvastatin 20mg daily\n\n\nNext Steps\n\nFollow up in 3 months. Schedule lipid panel before next visit."
+}
+```
+
+</details>
+
+---
+
+### `get_scheduling_options`
+
+The providers this patient has seen before that MyChart lets them book online, with each one’s locations and the reasons for visit it can be booked for. Start here: pass a provider ID and reason Id to get_appointment_slots.
+
+<details>
+<summary><code>mode: raw</code> (14306 chars)</summary>
+
+```json
+{
+  "WorkflowSettings": {
+    "WorkflowType": 0,
+    "FromMinutesOffset": null,
+    "FromDaysOffset": 0,
+    "ToDaysOffset": 180,
+    "NewProvFromDaysOffset": 0,
+    "NewProvToDaysOffset": 0,
+    "TicketId": null,
+    "Csn": null,
+    "RootDecisionTreeId": "",
+    "DecisionTreeNodeId": "",
+    "DecisionTreeAnswerId": null,
+    "DecisionTreeNodeCsn": "",
+    "AllowedProviderIds": null,
+    "PreselectedProviderIds": null,
+    "AllowedDepartmentIds": null,
+    "PreselectedDepartmentIds": null,
+    "PreselectedPatientType": 0,
+    "AllowedReasonForVisitIds": null,
+    "AllowedVisitTypeIds": null,
+    "PreselectedReasonForVisitIds": null,
+    "AllowedSpecialtyIds": [],
+    "PreselectedSpecialtyId": null,
+    "PreselectedSlotUID": null,
+    "PromotedSpecialtyIds": [],
+    "StartDate": null,
+    "EndDate": null,
+    "CampaignId": "",
+    "LinkSource": null,
+    "ReferringPage": null,
+    "TermIds": null,
+    "InsuranceId": null,
+    "ProviderStepSettings": {
+      "ReadOnly": false,
+      "Hide": false,
+      "HideIfOne": false,
+      "Collapse": false,
+      "CollapseIfOne": false
+    },
+    "DepartmentStepSettings": {
+      "ReadOnly": false,
+      "Hide": false,
+      "HideIfOne": false,
+      "Collapse": false,
+      "CollapseIfOne": false
+    },
+    "ReasonForVisitStepSettings": {
+      "ReadOnly": false,
+      "Hide": false,
+      "HideIfOne": false,
+      "Collapse": false,
+      "CollapseIfOne": false
+    },
+    "QuickScheduleStepSettings": null,
+    "SpecialtyStepSettings": {
+      "ReadOnly": false,
+      "Hide": false,
+      "HideIfOne": false,
+      "Collapse": false,
+      "CollapseIfOne": false
+    },
+    "DateRangeSettings": null,
+    "TimePreferences": null,
+    "UseOnFileTimePreferences": false,
+    "SchedulePreferences": {
+      "Days": [],
+      "Times": [],
+      "TimeStrings": []
+    },
+    "DaysOfWeekList": [],
+    "PreselectedFilters": [],
+    "AvailableFilters": [],
+    "AllowTeamScheduling": 0,
+    "ShowTeamBeforeSearch": 0,
+    "SchedulingVerificationSteps": null,
+    "AllowODVVComments": false,
+    "RequireODVVComments": false,
+    "RequireRequestComments": false,
+    "ShowOtherProviderOption": false,
+    "ShowOtherRfvOption": false,
+    "MaxCommentsLength": 0,
+    "RequireECheckInForTelemedicine": false,
+    "MultiPhaseECheckInOn": false,
+    "AllowOpenSchedulingWizard": false,
+    "CanShowProviderFinderDefaultLink": false,
+    "CanShowLocationFinderDefaultLink": false,
+    "AllowOnMyWay": false,
+    "DisableFavoriteAppointments": false,
+    "RequestReasons": [],
+    "RequireRescheduleReason": false,
+    "RescheduleReasons": [],
+    "LocationGroupMethod": 0,
+    "LocationGroupingBehavior": 0,
+    "ProviderNameDisplayFormat": 0,
+    "Viewers": [],
+    "AllowSelectViewers": false,
+    "ShowViewers": false,
+    "ShowInsuranceVerificationStep": true,
+    "ShowDemographicVerificationStep": false,
+    "HasOnDemandVideoVisitSecurity": false,
+    "ShowVideoVisitSidebar": false,
+    "HasQuickScheduleSecurity": false,
+    "ShowEVisitSidebar": false,
+    "HasAppointmentDetailsSecurity": false,
+    "HasProviderDetailsSecurity": false,
+    "IsAlwaysSelfPay": false,
+    "ShowSidebarLinks": false,
+    "GeolocationNumLocationsToSelect": 0,
+    "GeolocationInnerRadius": 0,
+    "GeolocationOuterRadius": 0,
+    "MaxOpenSchedulingApptCount": 0,
+    "CurrentDTE": 0,
+    "IsReservationAllowed": false,
+    "GeolocationDistanceUnits": 0,
+    "GeolocationStreetAddress": [],
+    "Banners": [],
+    "AllowSelfSignup": false,
+    "IsLoginEnabled": false,
+    "TopicIds": [],
+    "TopicNames": [],
+    "IsWorkflowTurnedOn": false,
+    "IsSortingByAvailability": false,
+    "ServiceAreas": null,
+    "StringKey": null,
+    "DisableScheduleAsGuest": false,
+    "DefaultProviderLanguages": [],
+    "IsStandaloneWidget": false,
+    "IsFromPrelogin": false,
+    "IsFromShopperState": false,
+    "HasSeparateLocationSelectionInTicketBundles": false,
+    "IsPatientLocationStepRequired": false,
+    "IsProxy": false,
+    "ProxyContextName": "",
+    "IsAdminLoginFromHyperspace": false,
+    "SkipMobileLogout": false,
+    "AllowMobileSchedulingInlineRedirects": false,
+    "HasPatientLocationRule": false,
+    "EmbeddedConsecutiveSlotLoadLimit": 0,
+    "CanUseCadenceAppointmentRequests": false,
+    "IsInSchedulingDebugMode": false,
+    "DebugModeBanner": null,
+    "SourceWorkflow": 0,
+    "HideBackNavigation": false,
+    "IsDemoMode": false,
+    "FinderType": null,
+    "FromVisits": null,
+    "CanAccessMOVisits": false,
+    "DxoId": null,
+    "UseLegacyQuestionnaires": false
+  },
+  "Providers": [
+    {
+      "Name": "Julius Hibbert, MD",
+      "NameLastFirst": "Hibbert, Julius, MD",
+      "BioSlug": "",
+      "BioId": "",
+      "PcpType": null,
+      "SpecialtyIds": [],
+      "Specialties": [
+        {
+          "Value": "",
+          "Number": "",
+          "Title": "Internal Medicine",
+          "Abbreviation": "IM",
+          "Abbr": null,
+          "Comment": null,
+          "IsInactive": false,
+          "TitleUtf8": "",
+          "AbbreviationUtf8": "",
+          "IsFallbackUsed": false
+        }
+      ],
+      "PhotoUrl": "",
+      "WebPageUrl": "",
+      "AllowedTelemedicineLocations": "",
+      "PhotoClass": "",
+      "IsStandardProvider": true,
+      "IsPCP": true,
+      "TeamProviders": [],
+      "Languages": [],
+      "Gender": "",
+      "Credentials": "MD",
+      "ClinicalInterests": [],
+      "Affiliations": null,
+      "SpecialtySearchTerms": [],
+      "ID": "PROV-HIBBERT",
+      "NameUTF8": null
+    }
+  ],
+  "Departments": [
+    {
+      "Name": "Springfield General Hospital",
+      "Address": [
+        "123 Main Street",
+        "Springfield, NT 49007"
+      ],
+      "Coordinates": {
+        "Latitude": 0,
+        "Longitude": 0
+      },
+      "PhoneNumber": "555-0100",
+      "OverridePhoneNumber": "",
+      "IsUsingOverridePhoneNumber": false,
+      "TimeZone": {
+        "CacheTimeZone": {
+          "Value": null,
+          "Number": "",
+          "Title": "",
+          "Abbreviation": null,
+          "Abbr": "",
+          "Comment": "",
+          "IsInactive": false,
+          "TitleUtf8": null,
+          "AbbreviationUtf8": null,
+          "IsFallbackUsed": false
+        },
+        "DisplayName": "Eastern Time"
+      },
+      "FromMinutesOffset": null,
+      "FromDaysOffset": 0,
+      "ToDaysOffset": 180,
+      "LookbackDays": 0,
+      "AllowTeamScheduling": null,
+      "AllowAppointmentRequest": false,
+      "DistanceFromHome": 0,
+      "SpecialtyGroupId": "",
+      "IsEnabledForNewProviderWorkflow": false,
+      "HoursOfOperation": [],
+      "PhotoUrl": "",
+      "CanLoginToSchedule": false,
+      "ID": "DEP-SGH-PRIMARY",
+      "NameUTF8": null
+    }
+  ],
+  "Locations": [],
+  "TelehealthLocations": null,
+  "HomeOrganizationName": "",
+  "ProviderDepartmentPairs": [
+    {
+      "ProviderId": "PROV-HIBBERT",
+      "DepartmentId": "DEP-SGH-PRIMARY",
+      "ChildProviderIds": [],
+      "IsTeamMember": false,
+      "CanRequest": false,
+      "CanScheduleTelemedicine": false,
+      "CanLoginToSchedule": false,
+      "VisitTypeInformation": [],
+      "IsInNetwork": false,
+      "PoolLine": null,
+      "PoolTier": null
+    }
+  ],
+  "ReasonsForVisit": [
+    {
+      "Id": "RFV-FOLLOW-UP",
+      "CategoryValue": "10",
+      "Title": "Follow-up visit",
+      "DisplayName": "Follow-up visit",
+      "CanDirectSchedule": true,
+      "CanRequest": false,
+      "CanRequestWithoutOverrides": false,
+      "DefaultVisitTypeId": "VT-FOLLOW-UP",
+      "AllowProviderSelect": true,
+      "ReasonForVisitFirst": true,
+      "ProviderFirst": false,
+      "ProviderDisplayString": null,
+      "LocationDisplayString": null,
+      "NumberOfAvailableProviders": 0,
+      "NumberOfAvailableLocations": 0,
+      "ProviderIds": null,
+      "DepartmentIds": null,
+      "DirectProviderDepartmentPairIDs": [
+        "PROV-HIBBERT^DEP-SGH-PRIMARY"
+      ],
+      "RequestProviderDepartmentPairIDs": [],
+      "QuickScheduleProviderDepartmentPairIDs": [],
+      "RawApptComponents": null,
+      "ApptComponentItems": {
+        "FromDte": 0,
+        "ExpirationDte": 0
+      },
+      "PhotoUrl": null,
+      "PhotoFileName": "",
+      "SortOrder": 0,
+      "AppointmentRequestIds": [],
+      "SpecialtyGroupId": "",
+      "EnabledForOnDemandVideoVisits": false,
+      "TelemedicineVendorId": null,
+      "TelemedicineVisitTypeId": null,
+      "ScheduledTelemedicineVendorId": null,
+      "OnDemandTelemedicineVendorId": null,
+      "TelemedicineHardwareTestFdiId": null,
+      "UseDeepLinkForHardwareTest": false,
+      "TelemedicineMobileHardwareTestFdiId": null,
+      "EnabledForQuickSchedule": false,
+      "AllowedTelemedicineLocations": null,
+      "AvailablePlatformsForLocalQuickSchedule": null,
+      "AvailablePlatformsForLocalOnDemand": null,
+      "InternallyAvailableForTelehealth": false,
+      "ExternallyAvailableForTelehealth": false,
+      "OnDemandRFV": null,
+      "OnDemandOrganization": null,
+      "OnDemandSlot": null,
+      "LineInWDF40040": null,
+      "LineInWDF15000": null,
+      "InitiallyHidden": false,
+      "Description": "",
+      "IconCategoryId": 0,
+      "CustomImage": "",
+      "HasIncompleteSchedulingData": false,
+      "ExpectedPatientType": 0,
+      "HasPool": false,
+      "Pool": null,
+      "IconImageUrl": null,
+      "IsPlaceholder": false
+    },
+    {
+      "Id": "RFV-VIDEO",
+      "CategoryValue": "50",
+      "Title": "Video visit",
+      "DisplayName": "Video visit",
+      "CanDirectSchedule": true,
+      "CanRequest": false,
+      "CanRequestWithoutOverrides": false,
+      "DefaultVisitTypeId": "VT-VIDEO",
+      "AllowProviderSelect": true,
+      "ReasonForVisitFirst": true,
+      "ProviderFirst": false,
+      "ProviderDisplayString": null,
+      "LocationDisplayString": null,
+      "NumberOfAvailableProviders": 0,
+      "NumberOfAvailableLocations": 0,
+      "ProviderIds": null,
+      "DepartmentIds": null,
+      "DirectProviderDepartmentPairIDs": [
+        "PROV-HIBBERT^DEP-SGH-PRIMARY"
+      ],
+      "RequestProviderDepartmentPairIDs": [],
+      "QuickScheduleProviderDepartmentPairIDs": [],
+      "RawApptComponents": null,
+      "ApptComponentItems": {
+        "FromDte": 0,
+        "ExpirationDte": 0
+      },
+      "PhotoUrl": null,
+      "PhotoFileName": "",
+      "SortOrder": 0,
+      "AppointmentRequestIds": [],
+      "SpecialtyGroupId": "",
+      "EnabledForOnDemandVideoVisits": false,
+      "TelemedicineVendorId": null,
+      "TelemedicineVisitTypeId": null,
+      "ScheduledTelemedicineVendorId": null,
+      "OnDemandTelemedicineVendorId": null,
+      "TelemedicineHardwareTestFdiId": null,
+      "UseDeepLinkForHardwareTest": false,
+      "TelemedicineMobileHardwareTestFdiId": null,
+      "EnabledForQuickSchedule": false,
+      "AllowedTelemedicineLocations": null,
+      "AvailablePlatformsForLocalQuickSchedule": null,
+      "AvailablePlatformsForLocalOnDemand": null,
+      "InternallyAvailableForTelehealth": false,
+      "ExternallyAvailableForTelehealth": false,
+      "OnDemandRFV": null,
+      "OnDemandOrganization": null,
+      "OnDemandSlot": null,
+      "LineInWDF40040": null,
+      "LineInWDF15000": null,
+      "InitiallyHidden": false,
+      "Description": "",
+      "IconCategoryId": 0,
+      "CustomImage": "",
+      "HasIncompleteSchedulingData": false,
+      "ExpectedPatientType": 0,
+      "HasPool": false,
+      "Pool": null,
+      "IconImageUrl": null,
+      "IsPlaceholder": false
+    },
+    {
+      "Id": "RFV-PHYSICAL",
+      "CategoryValue": "2",
+      "Title": "Annual physical exam",
+      "DisplayName": "Annual physical exam",
+      "CanDirectSchedule": true,
+      "CanRequest": false,
+      "CanRequestWithoutOverrides": false,
+      "DefaultVisitTypeId": "VT-PHYSICAL",
+      "AllowProviderSelect": true,
+      "ReasonForVisitFirst": true,
+      "ProviderFirst": false,
+      "ProviderDisplayString": null,
+      "LocationDisplayString": null,
+      "NumberOfAvailableProviders": 0,
+      "NumberOfAvailableLocations": 0,
+      "ProviderIds": null,
+      "DepartmentIds": null,
+    
+… (truncated; 6857 more characters)
+```
+
+</details>
+
+<details>
+<summary><code>mode: standard</code> (540 chars)</summary>
+
+## providers (1)
+
+### providers 1
+
+- **ID**: PROV-HIBBERT
+- **Name**: Julius Hibbert, MD
+- **Specialties**: Internal Medicine
+
+#### departments (1)
+
+| ID | Name | Address | PhoneNumber |
+| - | - | - | - |
+| DEP-SGH-PRIMARY | Springfield General Hospital | 123 Main Street, Springfield, NT 49007 | 555-0100 |
+
+#### reasonsForVisit (3)
+
+| Id | Title | visitTypeName |
+| - | - | - |
+| RFV-FOLLOW-UP | Follow-up visit | Follow Up Appointment |
+| RFV-VIDEO | Video visit | Video Visit |
+| RFV-PHYSICAL | Annual physical exam | Annual Physical |
+
+</details>
+
+<details>
+<summary><code>mode: concise</code> (293 chars)</summary>
+
+## providers (1)
+
+### providers 1
+
+- **ID**: PROV-HIBBERT
+- **Name**: Julius Hibbert, MD
+- **departments**: Springfield General Hospital
+
+#### reasonsForVisit (3)
+
+| Id | Title |
+| - | - |
+| RFV-FOLLOW-UP | Follow-up visit |
+| RFV-VIDEO | Video visit |
+| RFV-PHYSICAL | Annual physical exam |
+
+</details>
+
+<details>
+<summary><code>mode: json</code> (526 chars)</summary>
+
+```json
+{
+  "providers": [
+    {
+      "ID": "PROV-HIBBERT",
+      "Name": "Julius Hibbert, MD",
+      "Specialties": [
+        "Internal Medicine"
+      ],
+      "departments": [
+        {
+          "ID": "DEP-SGH-PRIMARY",
+          "Name": "Springfield General Hospital",
+          "Address": [
+            "123 Main Street",
+            "Springfield, NT 49007"
+          ],
+          "PhoneNumber": "555-0100"
+        }
+      ],
+      "reasonsForVisit": [
+        {
+          "Id": "RFV-FOLLOW-UP",
+          "Title": "Follow-up visit",
+          "visitTypeName": "Follow Up Appointment"
+        },
+        {
+          "Id": "RFV-VIDEO",
+          "Title": "Video visit",
+          "visitTypeName": "Video Visit"
+        },
+        {
+          "Id": "RFV-PHYSICAL",
+          "Title": "Annual physical exam",
+          "visitTypeName": "Annual Physical"
+        }
+      ]
+    }
+  ]
 }
 ```
 
@@ -14836,7 +15410,7 @@ Topics/categories a new message can be filed under.
 Billing history and account balances.
 
 <details>
-<summary><code>mode: raw</code> (59551 chars)</summary>
+<summary><code>mode: raw</code> (59601 chars)</summary>
 
 ```json
 {
@@ -14847,7 +15421,7 @@ Billing history and account balances.
       "status": 200,
       "contentType": "text/html; charset=utf-8",
       "body": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\" />\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n  <title>MyChart - Billing Details</title>\n  <style>\n* { margin: 0; padding: 0; box-sizing: border-box; }\nbody { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, sans-serif; background: #f0f2f5; color: #1a1a2e; }\na { color: #1a6fa5; text-decoration: none; }\na:hover { text-decoration: underline; }\n\n/* Header */\n.mc-header { background: #1a5276; color: #fff; height: 56px; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; position: fixed; top: 0; left: 0; right: 0; z-index: 100; }\n.mc-header .logo { font-size: 22px; font-weight: 700; letter-spacing: -0.5px; }\n.mc-header .logo span { color: #5dade2; }\n.mc-header .user-info { display: flex; align-items: center; gap: 16px; font-size: 14px; }\n.mc-header .user-info a { color: #aed6f1; }\n.mc-header .user-info a:hover { color: #fff; }\n\n/* Layout */\n.mc-layout { display: flex; margin-top: 56px; min-height: calc(100vh - 56px); }\n\n/* Sidebar */\n.mc-sidebar { width: 240px; background: #fff; border-right: 1px solid #dde; padding: 16px 0; position: fixed; top: 56px; bottom: 0; overflow-y: auto; }\n.mc-sidebar .nav-group { margin-bottom: 8px; }\n.mc-sidebar .nav-group-title { font-size: 11px; font-weight: 600; text-transform: uppercase; color: #888; padding: 8px 20px 4px; letter-spacing: 0.5px; }\n.mc-sidebar a { display: flex; align-items: center; gap: 10px; padding: 8px 20px; font-size: 14px; color: #333; transition: background 0.15s; }\n.mc-sidebar a:hover { background: #e8f4fd; text-decoration: none; }\n.mc-sidebar a.active { background: #d4eaf7; color: #1a5276; font-weight: 600; border-right: 3px solid #1a5276; }\n.mc-sidebar .nav-icon { width: 18px; text-align: center; font-size: 15px; }\n\n/* Main content */\n.mc-main { margin-left: 240px; flex: 1; padding: 24px 32px; min-width: 0; }\n.mc-main h1 { font-size: 24px; font-weight: 600; margin-bottom: 20px; color: #1a1a2e; }\n.mc-main h2 { font-size: 18px; font-weight: 600; margin: 20px 0 12px; color: #333; }\n\n/* Cards */\n.card { background: #fff; border-radius: 8px; border: 1px solid #e0e0e0; padding: 16px 20px; margin-bottom: 12px; }\n.card:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.06); }\n.card h3 { font-size: 16px; font-weight: 600; margin-bottom: 6px; }\n.card .meta { font-size: 13px; color: #666; margin-top: 4px; }\n.card .detail { font-size: 14px; color: #444; margin-top: 4px; }\n\n/* Grid cards */\n.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; margin-bottom: 20px; }\n.card-grid .card { margin-bottom: 0; }\n\n/* Dashboard cards */\n.dash-card { background: #fff; border-radius: 8px; border: 1px solid #e0e0e0; padding: 20px; text-align: center; }\n.dash-card .dash-icon { font-size: 32px; margin-bottom: 8px; }\n.dash-card .dash-value { font-size: 24px; font-weight: 700; color: #1a5276; }\n.dash-card .dash-label { font-size: 13px; color: #666; margin-top: 4px; }\n\n/* Badges */\n.badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 12px; font-weight: 600; }\n.badge-red { background: #fde8e8; color: #c0392b; }\n.badge-yellow { background: #fef9e7; color: #b7950b; }\n.badge-green { background: #e8f8f5; color: #1e8449; }\n.badge-blue { background: #d4eaf7; color: #1a5276; }\n.badge-gray { background: #eee; color: #666; }\n\n/* Tables */\ntable { width: 100%; border-collapse: collapse; background: #fff; border-radius: 8px; overflow: hidden; border: 1px solid #e0e0e0; margin-bottom: 16px; }\nth { background: #f7f8fa; text-align: left; padding: 10px 16px; font-size: 13px; font-weight: 600; color: #555; border-bottom: 2px solid #e0e0e0; }\ntd { padding: 10px 16px; font-size: 14px; border-bottom: 1px solid #f0f0f0; }\ntr:last-child td { border-bottom: none; }\ntr:hover td { background: #fafbfc; }\n.abnormal { color: #c0392b; font-weight: 600; }\n\n/* Messages */\n.msg-list { display: flex; flex-direction: column; gap: 2px; }\n.msg-item { background: #fff; border: 1px solid #e0e0e0; border-radius: 8px; padding: 14px 20px; cursor: pointer; transition: background 0.15s; }\n.msg-item:hover { background: #f0f7fd; }\n.msg-item.unread { border-left: 4px solid #1a5276; }\n.msg-subject { font-weight: 600; font-size: 15px; }\n.msg-preview { font-size: 13px; color: #666; margin-top: 2px; }\n.msg-meta { font-size: 12px; color: #999; margin-top: 4px; }\n.msg-thread { background: #fff; border: 1px solid #e0e0e0; border-radius: 8px; padding: 20px; margin-top: 16px; display: none; }\n.msg-thread.visible { display: block; }\n.msg-bubble { padding: 12px 16px; border-radius: 12px; margin-bottom: 8px; max-width: 80%; }\n.msg-bubble.provider { background: #f0f2f5; align-self: flex-start; }\n.msg-bubble.patient { background: #d4eaf7; align-self: flex-end; margin-left: auto; }\n.msg-bubble .author { font-weight: 600; font-size: 13px; margin-bottom: 4px; }\n.msg-bubble .time { font-size: 11px; color: #888; margin-top: 4px; }\n.msg-bubble .body { font-size: 14px; line-height: 1.5; }\n\n/* Tabs */\n.tabs { display: flex; gap: 0; border-bottom: 2px solid #e0e0e0; margin-bottom: 20px; }\n.tab { padding: 10px 20px; font-size: 14px; font-weight: 500; color: #666; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px; transition: all 0.15s; }\n.tab:hover { color: #1a5276; }\n.tab.active { color: #1a5276; font-weight: 600; border-bottom-color: #1a5276; }\n\n/* Loading */\n.loading { text-align: center; padding: 40px; color: #888; }\n\n/* Print header (scraper compat) */\n.proxy-switcher { position: relative; }\n.proxy-switcher > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; background: #12405e; border: 1px solid #2e6f9c; color: #fff; padding: 6px 12px; border-radius: 999px; font-size: 14px; }\n.proxy-switcher > summary::-webkit-details-marker { display: none; }\n.proxy-switcher > summary:hover { background: #17527a; }\n.proxy-switcher > summary .proxy-switcher-label { color: #aed6f1; font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px; }\n.proxy-switcher > summary .proxy-switcher-caret { color: #aed6f1; font-size: 11px; }\n.proxy-switcher .proxySelectorDropDown { position: absolute; right: 0; top: calc(100% + 8px); background: #fff; border: 1px solid #dde; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.18); min-width: 260px; padding: 6px; z-index: 200; }\n.proxy-switcher .proxySubjectLink { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 6px; color: #1a1a2e; text-decoration: none; }\n.proxy-switcher .proxySubjectLink:hover { background: #eef4f9; text-decoration: none; }\n.proxy-switcher .proxySubjectLink.currentContext { background: #e8f4fb; font-weight: 600; }\n.proxy-switcher .proxySubjectLink.currentContext::after { content: 'Viewing'; font-size: 11px; color: #1a6fa5; font-weight: 600; }\n.proxy-switcher .proxy-switcher-heading { padding: 8px 12px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; color: #888; }\n.printheader { font-size: 13px; color: #666; padding: 8px 0; margin-bottom: 16px; border-bottom: 1px solid #e0e0e0; }\n\n/* Letter detail */\n.letter-body { background: #fff; border: 1px solid #e0e0e0; border-radius: 8px; padding: 24px; line-height: 1.6; }\n.letter-body h2 { margin: 0 0 12px; }\n.letter-body p { margin: 8px 0; }\n\n/* Vitals chart placeholder */\n.vital-chart { display: flex; align-items: flex-end; gap: 4px; height: 60px; margin-top: 8px; }\n.vital-bar { background: #5dade2; border-radius: 3px 3px 0 0; min-width: 24px; }\n</style>\n</head>\n<body>\n  <div class='hidden' style='display:none' id='__CSRFContainer'><input name=\"__RequestVerificationToken\" type=\"hidden\" value=\"fake-csrf-token-00000000000000000000000000000000\" /></div>\n  <script>\n(function () {\n  var originalFetch = window.fetch;\n  window.fetch = function (url, opts) {\n    opts = opts || {};\n    if ((opts.method || 'GET').toUpperCase() === 'POST') {\n      var el = document.querySelector('#__CSRFContainer input[name=__RequestVerificationToken]');\n      if (el) {\n        opts.headers = opts.headers || {};\n        if (!opts.headers['__RequestVerificationToken']) {\n          opts.headers['__RequestVerificationToken'] = el.value;\n        }\n      }\n    }\n    return originalFetch.call(this, url, opts);\n  };\n})();\n</script>\n  <header class=\"mc-header\">\n    <div class=\"logo\">My<span>Chart</span></div>\n    <div class=\"user-info\">\n      <details class=\"proxy-switcher\">\n      <summary><span class=\"proxy-switcher-label\">Viewing</span><strong>Homer Jay Simpson</strong><span class=\"proxy-switcher-caret\">▾</span></summary>\n      <div class=\"proxySelectorDropDown\">\n        <div class=\"proxy-switcher-heading\">Switch patient record</div>\n        <a class=\"proxySubjectLink currentContext\" data-id=\"WP-2KQZ8XVC5MJH4RTLN9PWY7BDF3SGA6EU1KXNQZ2RVJM8HTCBW5YLDP4FGS7AKEN3QRXZ6UVJ9MTHW1C\" href=\"/MyChart/inside.asp\" aria-label=\"Access your record\"><span class=\"proxySelectorDropDownNameEllipsis\">Homer Jay Simpson</span></a>\n        <a class=\"proxySubjectLink\" data-id=\"WP-7NQK4XZC2VJH8RTLM3PWY6BDF9SGA5EU1KXNQZ7RVJM2HTCBW4YLDP8FGS3AKEN6QRXZ9UVJ5MTHW2C\" href=\"/MyChart/inside.asp?mode=proxyswitch&amp;action=switchcontext&amp;src=0&amp;eid=WP-7NQK4XZC2VJH8RTLM3PWY6BDF9SGA5EU1KXNQZ7RVJM2HTCBW4YLDP8FGS3AKEN6QRXZ9UVJ5MTHW2C\" aria-label=\"Access Bart Simpson's record\"><span class=\"proxySelectorDropDownNameEllipsis\">Bart Simpson</span></a>\n        <a class=\"proxySubjectLink\" data-id=\"WP-3MFTJ9WQ2XKVN7RBZ5HLC8PYDA4GSEU6KMWJ1QRXTV9NZBHFC2LPD7YSGA5EK3UNQXWRJ8MVTZ6HC4\" href=\"/MyChart/inside.asp?mode=proxyswitch&amp;action=switchcontext&amp;src=0&amp;eid=WP-3MFTJ9WQ2XKVN7RBZ5HLC8PYDA4GSEU6KMWJ1QRXTV9NZBHFC2LPD7YSGA5EK3UNQXWRJ8MVTZ6HC4\" aria-label=\"Access Lisa Simpson's record\"><span class=\"proxySelectorDropDownNameEllipsis\">Lisa Simpson</span></a>\n        <a class=\"proxySubjectLink\" data-id=\"WP-9XVKZ2QM7WTNJ5RBH3LFC8PYDA6GSEU4KMWJ1QRXTV2NZBHFC9LPD5YSGA7EK3UNQXWRJ4MVTZ8HC6\" href=\"/MyChart/inside.asp?mode=proxyswitch&amp;action=switchcontext&amp;src=0&amp;eid=WP-9XVKZ2QM7WTNJ5RBH3LFC8PYDA6GSEU4KMWJ1QRXTV2NZBHFC9LPD5YSGA7EK3UNQXWRJ4MVTZ8HC6\" aria-label=\"Access Maggie Simpson's record\"><span class=\"proxySelectorDropDownNameEllipsis\">Maggie Simpson</span></a>\n        <a class=\"proxySubjectLink\" data-id=\"WP-5HCQ8NWZ3KTVJ2RBM7LFX9PYDA1GSEU4KMWJ6QRXTV8NZBHFC3LPD2YSGA9EK7UNQXWRJ5MVTZ1HC8\" href=\"/MyChart/inside.asp?mode=proxyswitch&amp;action=switchcontext&amp;src=0&amp;eid=WP-5HCQ8NWZ3KTVJ2RBM7LFX9PYDA1GSEU4KMWJ6QRXTV8NZBHFC3LPD2YSGA9EK7UNQXWRJ5MVTZ1HC8\" aria-label=\"Access Lisa (Shelbyville Clinic)'s record\"><span class=\"proxySelectorDropDownNameEllipsis\">Lisa (Shelbyville Clinic)</span></a>\n      </div>\n    </details>\n      <a href=\"/MyChart/Authentication/Login\">Sign out</a>\n    </div>\n  </header>\n  <div class=\"mc-layout\">\n    <nav class=\"mc-sidebar\">\n    <div class=\"nav-group\">\n      <div class=\"nav-group-title\">Overview</div>\n      \n        <a href=\"/MyChart/Home\" class=\"\">\n          <span class=\"nav-icon\">🏠</span>Home\n        </a>\n      \n        <a href=\"/MyChart/Messaging\" class=\"\">\n          <span class=\"nav-icon\">💬</span>Messages\n        </a>\n      \n        <a href=\"/MyChart/Visits\" class=\"\">\n          <span class=\"nav-icon\">📅</span>Visits\n        </a>\n      \n    </div>\n  \n    <div class=\"nav-group\">\n      <div class=\"nav-group-title\">Health</div>\n      \n        <a href=\"/MyChart/TestResults\" class=\"\">\n          <spa
-… (truncated; 65065 more characters)
+… (truncated; 65131 more characters)
 ```
 
 </details>
@@ -15810,7 +16384,7 @@ Insurance coverages on file: payer, plan, member and group numbers, effective da
 How much of the deductible and the out-of-pocket maximum has been used, how much is left, and when each resets. MyChart keys these to a billing guarantor account rather than to a coverage, so a patient with two accounts gets one set per account. For the coverages themselves — payer, plan, member id — use get_insurance.
 
 <details>
-<summary><code>mode: raw</code> (35302 chars)</summary>
+<summary><code>mode: raw</code> (35337 chars)</summary>
 
 ```json
 {
@@ -15946,7 +16520,7 @@ How much of the deductible and the out-of-pocket maximum has been used, how much
       "status": 200,
       "contentType": "text/html; charset=utf-8",
       "body": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\" />\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n  <title>MyChart - Billing Details</title>\n  <style>\n* { margin: 0; padding: 0; box-sizing: border-box; }\nbody { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, sans-serif; background: #f0f2f5; color: #1a1a2e; }\na { color: #1a6fa5; text-decoration: none; }\na:hover { text-decoration: underline; }\n\n/* Header */\n.mc-header { background: #1a5276; color: #fff; height: 56px; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; position: fixed; top: 0; left: 0; right: 0; z-index: 100; }\n.mc-header .logo { font-size: 22px; font-weight: 700; letter-spacing: -0.5px; }\n.mc-header .logo span { color: #5dade2; }\n.mc-header .user-info { display: flex; align-items: center; gap: 16px; font-size: 14px; }\n.mc-header .user-info a { color: #aed6f1; }\n.mc-header .user-info a:hover { color: #fff; }\n\n/* Layout */\n.mc-layout { display: flex; margin-top: 56px; min-height: calc(100vh - 56px); }\n\n/* Sidebar */\n.mc-sidebar { width: 240px; background: #fff; border-right: 1px solid #dde; padding: 16px 0; position: fixed; top: 56px; bottom: 0; overflow-y: auto; }\n.mc-sidebar .nav-group { margin-bottom: 8px; }\n.mc-sidebar .nav-group-title { font-size: 11px; font-weight: 600; text-transform: uppercase; color: #888; padding: 8px 20px 4px; letter-spacing: 0.5px; }\n.mc-sidebar a { display: flex; align-items: center; gap: 10px; padding: 8px 20px; font-size: 14px; color: #333; transition: background 0.15s; }\n.mc-sidebar a:hover { background: #e8f4fd; text-decoration: none; }\n.mc-sidebar a.active { background: #d4eaf7; color: #1a5276; font-weight: 600; border-right: 3px solid #1a5276; }\n.mc-sidebar .nav-icon { width: 18px; text-align: center; font-size: 15px; }\n\n/* Main content */\n.mc-main { margin-left: 240px; flex: 1; padding: 24px 32px; min-width: 0; }\n.mc-main h1 { font-size: 24px; font-weight: 600; margin-bottom: 20px; color: #1a1a2e; }\n.mc-main h2 { font-size: 18px; font-weight: 600; margin: 20px 0 12px; color: #333; }\n\n/* Cards */\n.card { background: #fff; border-radius: 8px; border: 1px solid #e0e0e0; padding: 16px 20px; margin-bottom: 12px; }\n.card:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.06); }\n.card h3 { font-size: 16px; font-weight: 600; margin-bottom: 6px; }\n.card .meta { font-size: 13px; color: #666; margin-top: 4px; }\n.card .detail { font-size: 14px; color: #444; margin-top: 4px; }\n\n/* Grid cards */\n.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; margin-bottom: 20px; }\n.card-grid .card { margin-bottom: 0; }\n\n/* Dashboard cards */\n.dash-card { background: #fff; border-radius: 8px; border: 1px solid #e0e0e0; padding: 20px; text-align: center; }\n.dash-card .dash-icon { font-size: 32px; margin-bottom: 8px; }\n.dash-card .dash-value { font-size: 24px; font-weight: 700; color: #1a5276; }\n.dash-card .dash-label { font-size: 13px; color: #666; margin-top: 4px; }\n\n/* Badges */\n.badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 12px; font-weight: 600; }\n.badge-red { background: #fde8e8; color: #c0392b; }\n.badge-yellow { background: #fef9e7; color: #b7950b; }\n.badge-green { background: #e8f8f5; color: #1e8449; }\n.badge-blue { background: #d4eaf7; color: #1a5276; }\n.badge-gray { background: #eee; color: #666; }\n\n/* Tables */\ntable { width: 100%; border-collapse: collapse; background: #fff; border-radius: 8px; overflow: hidden; border: 1px solid #e0e0e0; margin-bottom: 16px; }\nth { background: #f7f8fa; text-align: left; padding: 10px 16px; font-size: 13px; font-weight: 600; color: #555; border-bottom: 2px solid #e0e0e0; }\ntd { padding: 10px 16px; font-size: 14px; border-bottom: 1px solid #f0f0f0; }\ntr:last-child td { border-bottom: none; }\ntr:hover td { background: #fafbfc; }\n.abnormal { color: #c0392b; font-weight: 600; }\n\n/* Messages */\n.msg-list { display: flex; flex-direction: column; gap: 2px; }\n.msg-item { background: #fff; border: 1px solid #e0e0e0; border-radius: 8px; padding: 14px 20px; cursor: pointer; transition: background 0.15s; }\n.msg-item:hover { background: #f0f7fd; }\n.msg-item.unread { border-left: 4px solid #1a5276; }\n.msg-subject { font-weight: 600; font-size: 15px; }\n.msg-preview { font-size: 13px; color: #666; margin-top: 2px; }\n.msg-meta { font-size: 12px; color: #999; margin-top: 4px; }\n.msg-thread { background: #fff; border: 1px solid #e0e0e0; border-radius: 8px; padding: 20px; margin-top: 16px; display: none; }\n.msg-thread.visible { display: block; }\n.msg-bubble { padding: 12px 16px; border-radius: 12px; margin-bottom: 8px; max-width: 80%; }\n.msg-bubble.provider { background: #f0f2f5; align-self: flex-start; }\n.msg-bubble.patient { background: #d4eaf7; align-self: flex-end; margin-left: auto; }\n.msg-bubble .author { font-weight: 600; font-size: 13px; margin-bottom: 4px; }\n.msg-bubble .time { font-size: 11px; color: #888; margin-top: 4px; }\n.msg-bubble .body { font-size: 14px; line-height: 1.5; }\n\n/* Tabs */\n.tabs { display: flex; gap: 0; border-bottom: 2px solid #e0e0e0; margin-bottom: 20px; }\n.tab { padding: 10px 20px; font-size: 14px; font-weight: 500; color: #666; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px; transition: all 0.15s; }\n.tab:hover { color: #1a5276; }\n.tab.active { color: #1a5276; font-weight: 600; border-bottom-color: #1a5276; }\n\n/* Loading */\n.loading { text-align: center; padding: 40px; color: #888; }\n\n/* Print header (scraper compat) */\n.proxy-switcher { position: relative; }\n.proxy-switcher > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; background: #12405e; border: 1px solid #2e6f9c; color: #fff; padding: 6px 12px; border-radius: 999px; font-size: 14px; }\n.proxy-switcher > summary::-webkit-details-marker { display: none; }\n.proxy-switcher > summary:hover { background: #17527a; }\n.proxy-switcher > summary .proxy-switcher-label { color: #aed6f1; font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px; }\n.proxy-switcher > summary .proxy-switcher-caret { color: #aed6f1; font-size: 11px; }\n.proxy-switcher .proxySelectorDropDown { position: absolute; right: 0; top: calc(100% + 8px); background: #fff; border: 1px solid #dde; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.18); min-width: 260px; padding: 6px; z-index: 200; }\n.proxy-switcher .proxySubjectLink { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 6px; color: #1a1a2e; text-decoration: none; }\n.proxy-switcher .proxySubjectLink:hover { background: #eef4f9; text-decoration: none; }\n.proxy-switcher .proxySubjectLink.currentContext { background: #e8f4fb; font-weight: 600; }\n.proxy-switcher .proxySubjectLink.currentContext::after { content: 'Viewing'; font-size: 11px; color: #1a6fa5; font-weight: 600; }\n.proxy-switcher .proxy-switcher-heading { padding: 8px 12px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; color: #888; }\n.printheader { font-size: 13px; color: #666; padding: 8px 0; margin-bottom: 16px; border-bottom: 1px solid #e0e0e0; }\n\n/* Letter detail */\n.letter-body { background: #fff; border: 1px solid #e0e0e0; border-radius: 8px; padding: 24px; line-height: 1.6; }\n.letter-body h2 { margin: 0 0 12px; }\n.letter-body p { margin: 8px 0; }\n\n/* Vitals chart placeholder */\n.vital-chart { display: flex; align-items: flex-end; gap: 4px; h
-… (truncated; 24937 more characters)
+… (truncated; 24972 more characters)
 ```
 
 </details>
@@ -17050,6 +17624,191 @@ Providers on the care team, including outside providers, each with their role, s
       "CanMessage": false
     }
   ]
+}
+```
+
+</details>
+
+---
+
+### `get_provider_details`
+
+One provider's profile: credentials, specialties, NPI, clinic locations with phone numbers, state licenses and photo URL. Identify the provider with the `ID` from get_care_team.
+
+Arguments: ```json
+{"provider_id":"PROV-HIBBERT"}
+```
+
+<details>
+<summary><code>mode: raw</code> (1511 chars)</summary>
+
+```json
+{
+  "name": "Julius Hibbert, MD",
+  "photoUrl": "/MyChart/Content/Photos/julius-hibbert.jpg",
+  "staticPhotoUrl": "",
+  "bioPath": "/MyChart/app/providers/details?id=PROV-HIBBERT",
+  "bioSlug": "julius-hibbert",
+  "bioId": "PROV-HIBBERT-BIO",
+  "nameLastFirst": "Hibbert, Julius, MD",
+  "providerPatientRelation": 1,
+  "gender": "Male",
+  "race": [],
+  "ethnicity": [],
+  "credentials": "MD",
+  "languages": [],
+  "clinicalInterests": [],
+  "specialtyIds": [
+    "17"
+  ],
+  "locations": [
+    {
+      "id": "LOC-IM-1",
+      "recordType": 1,
+      "name": "Springfield General Hospital Internal Medicine",
+      "address": [
+        "742 Evergreen Terrace",
+        "Springfield, IL 62701"
+      ],
+      "discreteAddress": {
+        "streetAddress": [
+          "742 Evergreen Terrace"
+        ],
+        "city": "Springfield",
+        "state": "IL",
+        "stateName": "Illinois",
+        "zip": "62701",
+        "country": "USA"
+      },
+      "coordinates": {
+        "latitude": 39.7817,
+        "longitude": -89.6501
+      },
+      "phoneNumber": "555-555-0110",
+      "accessRestrictions": [],
+      "telehealthStyles": [],
+      "isInNetwork": true,
+      "seesNewPatients": "",
+      "bioSlug": "",
+      "bioId": ""
+    }
+  ],
+  "aboutMe": "",
+  "videos": [],
+  "webPageUrl": "",
+  "npi": "1000000004",
+  "patientGroupsSeen": [],
+  "seesNewPatients": "",
+  "specialties": [
+    "Internal Medicine"
+  ],
+  "standardFilterNames": [],
+  "nrxFilterNames": [],
+  "managedCareFilterName": "",
+  "rating": {
+    "ratingValue": 0,
+    "ratingMaxValue": 0,
+    "ratingCount": 0
+  },
+  "reviews": [],
+  "educationEntries": [],
+  "publications": [],
+  "allPublicationsUrl": "",
+  "affiliations": [],
+  "keywords": [],
+  "boardCertifications": [],
+  "licenses": [
+    {
+      "state": "Illinois",
+      "licenseNumber": "036-118220"
+    }
+  ],
+  "hospitalAffiliations": [],
+  "isInternal": true,
+  "completedCulturalTraining": "",
+  "specialtySearchTerms": [],
+  "id": "PROV-HIBBERT-DETAILS"
+}
+```
+
+</details>
+
+<details>
+<summary><code>mode: standard</code> (561 chars)</summary>
+
+- **name**: Julius Hibbert, MD
+- **nameLastFirst**: Hibbert, Julius, MD
+- **credentials**: MD
+- **gender**: Male
+- **specialties**: Internal Medicine
+- **npi**: 1000000004
+- **isInternal**: true
+
+## locations (1)
+
+| name | address | phoneNumber | isInNetwork |
+| - | - | - | - |
+| Springfield General Hospital Internal Medicine | 742 Evergreen Terrace, Springfield, IL 62701 | 555-555-0110 | true |
+
+## licenses (1)
+
+| state | licenseNumber |
+| - | - |
+| Illinois | 036-118220 |
+- **photoUrl**: /MyChart/Content/Photos/julius-hibbert.jpg
+- **aboutMe**: (empty)
+
+</details>
+
+<details>
+<summary><code>mode: concise</code> (291 chars)</summary>
+
+- **name**: Julius Hibbert, MD
+- **credentials**: MD
+- **specialties**: Internal Medicine
+- **npi**: 1000000004
+
+## locations (1)
+
+| name | address | phoneNumber |
+| - | - | - |
+| Springfield General Hospital Internal Medicine | 742 Evergreen Terrace, Springfield, IL 62701 | 555-555-0110 |
+
+</details>
+
+<details>
+<summary><code>mode: json</code> (487 chars)</summary>
+
+```json
+{
+  "name": "Julius Hibbert, MD",
+  "nameLastFirst": "Hibbert, Julius, MD",
+  "credentials": "MD",
+  "gender": "Male",
+  "specialties": [
+    "Internal Medicine"
+  ],
+  "npi": "1000000004",
+  "isInternal": true,
+  "locations": [
+    {
+      "name": "Springfield General Hospital Internal Medicine",
+      "address": [
+        "742 Evergreen Terrace",
+        "Springfield, IL 62701"
+      ],
+      "phoneNumber": "555-555-0110",
+      "isInNetwork": true
+    }
+  ],
+  "licenses": [
+    {
+      "state": "Illinois",
+      "licenseNumber": "036-118220"
+    }
+  ],
+  "photoUrl": "/MyChart/Content/Photos/julius-hibbert.jpg",
+  "aboutMe": ""
 }
 ```
 

@@ -28,7 +28,8 @@ import {
   type FilePayload,
 } from "../../../../shared/capabilities";
 import { Image } from "react-native";
-import { convertCloToJpgPureJs } from "../../../../../scrapers/myChart/clo-image-parser/exporters/to_jpg_purejs";
+import { convertBitmapToJpgPureJs } from "../../../../../scrapers/myChart/clo-image-parser/exporters/to_jpg_purejs";
+import { hasStudyImage, studyImageToBitmap } from "../../../../../scrapers/myChart/clo-image-parser/studyImageToBitmap";
 import { CAN_SHARE_FILES, deleteAllFiles, putFile } from "@/lib/files/file-store";
 import { putImageAttachment } from "@/lib/imaging/attachment-store";
 
@@ -151,10 +152,6 @@ export async function connectAccount(account: StoredMyChartAccount): Promise<Con
         return { state: "need_2fa", accountId: account.id, twoFaDelivery: outcome.delivery };
       case "invalid_login":
         return { state: "invalid_login", accountId: account.id, error: "Invalid credentials" };
-      // Unreachable — the app never passes `acceptTerms: false` — but the
-      // state exists, and a person reading the terms is the only way through.
-      case "terms_not_accepted":
-        return { state: "needs_human", accountId: account.id, error: outcome.reason };
       case "failed":
         return { state: "error", accountId: account.id, error: outcome.reason };
     }
@@ -176,9 +173,6 @@ async function connectAccountSilently(account: StoredMyChartAccount): Promise<Co
       case "logged_in":
         return adoptLoggedIn(account, outcome.mychartRequest);
       case "needs_human":
-        return { state: "needs_human", accountId: account.id, error: outcome.reason };
-      // Unreachable (see above), and the fix is the same: a person signs in.
-      case "terms_not_accepted":
         return { state: "needs_human", accountId: account.id, error: outcome.reason };
       case "failed":
         return { state: "error", accountId: account.id, error: outcome.reason };
@@ -213,9 +207,7 @@ export async function complete2fa(
     return { state: "logged_in" };
   }
 
-  // terms_not_accepted can't happen here (the app never refuses them) and the
-  // screen has nothing to show for it, so it reads as a plain error.
-  return { state: result.state === "invalid_2fa" ? "invalid_2fa" : "error" };
+  return { state: result.state };
 }
 
 /**
@@ -519,8 +511,8 @@ async function downloadImagingStudyAsAttachment(
     return { error: `Could not download the image: ${(err as Error).message}` };
   }
 
-  const img = payload.images.find((i) => i.pixelData);
-  if (!img?.pixelData) {
+  const img = payload.images.find(hasStudyImage);
+  if (!img) {
     const why = payload.errors.length ? payload.errors.join("; ") : "No pixel data returned.";
     return { error: `Could not download the image: ${why}` };
   }
@@ -528,10 +520,7 @@ async function downloadImagingStudyAsAttachment(
   let base64: string, width: number, height: number;
   try {
     let buffer: Uint8Array;
-    ({ buffer, width, height } = convertCloToJpgPureJs(
-      Buffer.from(img.pixelData),
-      img.wrapperData ? Buffer.from(img.wrapperData) : undefined,
-    ));
+    ({ buffer, width, height } = convertBitmapToJpgPureJs(studyImageToBitmap(img)));
     base64 = Buffer.from(buffer).toString("base64");
   } catch (err) {
     return { error: `Failed to decode the image: ${(err as Error).message}` };

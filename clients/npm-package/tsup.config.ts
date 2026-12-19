@@ -2,7 +2,6 @@
 
 import { defineConfig } from 'tsup';
 import { chmod } from 'node:fs/promises';
-import { copySqliteWasm } from '../shared/copySqliteWasm';
 
 // Two builds:
 // 1. The library (`src/index.ts` → ESM + CJS + .d.ts).
@@ -53,10 +52,9 @@ export default defineConfig([
     // one native dependency, @napi-rs/keyring, stays external as a real
     // dependency in package.json.
     external: EXTERNAL,
-    noExternal: [/scrapers[\\/]myChart/, /cli[\\/]/, /shared[\\/]/, /read-local-passwords/],
-    // chmod the output so it's executable as a bin; the sqlite .wasm goes beside it.
+    noExternal: [/scrapers[\\/]myChart/, /cli[\\/]/, /shared[\\/]/],
+    // chmod the output so it's executable as a bin.
     onSuccess: async () => {
-      copySqliteWasm(__dirname);
       try {
         await chmod('dist/cli.cjs', 0o755);
       } catch {

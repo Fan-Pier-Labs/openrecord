@@ -2,10 +2,9 @@
 
 ## Signing in
 
-**"Could not find credentials for <host>."**
-No passkey is saved for that host, and no browser had a saved login for it. Pass
-`--user`/`--pass`, or run with no flags to be prompted. Browser lookup only works on macOS and
-Windows, and only for hosts confirmed to be MyChart portals.
+**"No saved passkey for <host>."**
+`--host` alone signs in with a saved passkey, and none is saved for that host. Pass
+`--user`/`--pass`, or run with no flags to be prompted.
 
 **"<host> is not supported. central.mychart.org is a portal aggregator."**
 `central.mychart.org` only links out to individual portals. Find your health system's own host:
@@ -30,11 +29,6 @@ one**, and retry. Don't jump to a round number. If several single steps fail, ch
 still exists: `--list-passkeys`. If it was removed on the website, register a new one with
 `--set-up-passkey`. The full explanation is in
 [authentication](authentication.md#signcount-must-be-saved-after-every-login).
-
-**A macOS prompt asks to access "Chrome Safe Storage" (or similar).**
-That's the browser password lookup asking the Keychain for the key that decrypts saved passwords.
-It's read-only. Deny it, and the CLI simply won't find browser logins. Pass `--user`/`--pass`
-instead.
 
 **Every run asks me to sign in again.**
 The session cache lives in `.cookie-cache/` in the **current directory**, so run from the same

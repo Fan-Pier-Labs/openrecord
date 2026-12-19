@@ -18,7 +18,9 @@
  */
 import type { MyChartRequest } from '../../../../scrapers/myChart/core/myChartRequest';
 import type { FdiContext } from '../../../../scrapers/myChart/eunity/imagingViewer';
-import { convertCloToBitmap, type Bitmap } from '../../../../scrapers/myChart/clo-image-parser/clo_to_bitmap';
+import type { UnsupportedImagingViewer } from '../../../../scrapers/myChart/eunity/imagingViewerVendor';
+import type { Bitmap } from '../../../../scrapers/myChart/clo-image-parser/clo_to_bitmap';
+import { hasStudyImage, studyImageToBitmap } from '../../../../scrapers/myChart/clo-image-parser/studyImageToBitmap';
 import { convertBitmapToJpgPureJs } from '../../../../scrapers/myChart/clo-image-parser/exporters/to_jpg_purejs';
 import {
   encodeImageId,
@@ -40,6 +42,8 @@ export interface DecodedStudy {
   images: DecodedImage[];
   /** Non-fatal errors from the download/decode pipeline. */
   errors: string[];
+  /** Carried through from the download — see {@link StudyImagePayload.unsupportedViewer}. */
+  unsupportedViewer?: UnsupportedImagingViewer;
 }
 
 export interface StudyJpeg {
@@ -74,13 +78,13 @@ export interface DownloadStudyJpegsOptions {
  */
 export function decodeStudy(payload: StudyImagePayload): DecodedStudy {
   const errors = [...payload.errors];
-  const withPixels = payload.images.filter((img) => img.pixelData && img.pixelData.length > 0);
+  const withPixels = payload.images.filter(hasStudyImage);
   const images: DecodedImage[] = [];
 
   for (let i = 0; i < withPixels.length; i++) {
     const img = withPixels[i]!; // i bounded by loop over withPixels.length; noUncheckedIndexedAccess
     try {
-      const bitmap = convertCloToBitmap(Buffer.from(img.pixelData!), img.wrapperData ? Buffer.from(img.wrapperData) : undefined);
+      const bitmap = studyImageToBitmap(img);
       images.push({ index: i, seriesDescription: img.seriesDescription, bitmap });
     } catch (err) {
       errors.push(`Failed to decode image ${i} (${img.seriesDescription}): ${(err as Error).message}`);
@@ -92,6 +96,7 @@ export function decodeStudy(payload: StudyImagePayload): DecodedStudy {
     totalImages: payload.totalImages,
     errors,
     images,
+    ...(payload.unsupportedViewer ? { unsupportedViewer: payload.unsupportedViewer } : {}),
   };
 }
 

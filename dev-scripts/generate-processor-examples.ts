@@ -86,6 +86,12 @@ const ARGS: Record<string, ArgSupplier> = {
     };
     return { hno_id: letters.letters[0]!.hnoId, csn: letters.letters[0]!.csn };
   },
+  get_provider_details: async (s) => {
+    const team = (await executeCapability(s, 'get_care_team', { mode: 'json' })) as {
+      ProvidersList: Array<{ ID: string }>;
+    };
+    return { provider_id: team.ProvidersList[0]!.ID };
+  },
 };
 
 async function firstVisitCsn(session: MyChartRequest): Promise<string> {
@@ -184,7 +190,13 @@ async function main(): Promise<void> {
   // and hard-code its URL, so there is no way to point one at the fake. Their
   // per-field contract is in `scrapers/npi/README.md`; running them here would
   // mean querying the real registry from a docs script.
-  const reads = CAPABILITIES.filter((c) => acceptsModeParam(c) && !isPublicCapability(c));
+  //
+  // `get_appointment_slots` is left out too: the server lays its openings out from
+  // its own clock, which this script cannot freeze, so the doc would change every
+  // day. Its field contract is in `scrapers/myChart/chart/scheduling/README.md`.
+  const reads = CAPABILITIES.filter(
+    (c) => acceptsModeParam(c) && !isPublicCapability(c) && c.id !== 'get_appointment_slots',
+  );
   const sections: string[] = [];
   const sizes: string[] = ['| Capability | raw | json | standard | concise |', '| --- | ---: | ---: | ---: | ---: |'];
 

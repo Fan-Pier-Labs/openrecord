@@ -29,7 +29,7 @@ import { allergiesGet, allergiesPost } from './allergies';
 import { authGet, authGetPatterns, authPost, authPostPatterns } from './auth';
 import { billsGet, billsGetPatterns, billsPost, billsPostPatterns } from './bills';
 import { careJourneysGet, careJourneysPost } from './careJourneys';
-import { careTeamGet, careTeamPost } from './careTeam';
+import { careTeamGet, careTeamGetPatterns, careTeamPost } from './careTeam';
 import { documentsGet, documentsPost } from './documents';
 import { educationMaterialsGet, educationMaterialsPost } from './educationMaterials';
 import { ehiExportPost } from './ehiExport';
@@ -57,7 +57,7 @@ import { profileGet, profilePostPatterns } from './profile';
 import { questionnairesPost } from './questionnaires';
 import { referralsGet, referralsPost } from './referrals';
 import { requestedRecordsGet, requestedRecordsPost } from './requestedRecords';
-import { schedulingPost } from './scheduling';
+import { schedulingGet, schedulingPost } from './scheduling';
 import { secondaryValidationPost } from './secondaryValidation';
 import { sessionGet, sessionGetPatterns, sessionGetPublic } from './session';
 import { upcomingOrdersPost } from './upcomingOrders';
@@ -93,6 +93,7 @@ export const GET_PRIVATE: ExactRoutes = mergeExact(
   profileGet,
   referralsGet,
   requestedRecordsGet,
+  schedulingGet,
   visitsGet,
   vitalsGet,
   genericGet,
@@ -101,6 +102,7 @@ export const GET_PRIVATE: ExactRoutes = mergeExact(
 export const GET_PRIVATE_PATTERNS: readonly PatternRoute[] = [
   ...sessionGetPatterns,
   ...billsGetPatterns,
+  ...careTeamGetPatterns,
   ...genericGetPatterns,
 ];
 

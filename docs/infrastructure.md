@@ -14,8 +14,17 @@ relative `Dockerfile` path resolves to `fake-mychart/Dockerfile`:
 cd fake-mychart && bun install && bun run deploy
 ```
 
-Domain: `fake-mychart.fanpierlabs.com` — CloudFront → ALB → Fargate service `fake-mychart-service`
-in cluster `fake-mychart-cluster`. Uses its own `deploy` dev dependency and `deploy.yaml`.
+Domain: `fake-mychart.fanpierlabs.com` — CloudFront → `fake-mychart-origin.fanpierlabs.com:8080` →
+Fargate Spot service `fake-mychart-service` in cluster `fake-mychart-cluster`. Uses its own `deploy`
+dev dependency and `deploy.yaml`.
+
+There is **no load balancer**. `deploy.yaml` has no `public:` block, because adding one makes the
+deploy tool build an ALB again. Instead, the `fake-mychart-origin-dns` Lambda
+([`fake-mychart/origin-dns-lambda/`](../fake-mychart/origin-dns-lambda/deploy.sh)) runs on every
+task state change and points the origin A record (TTL 30s) at the newest running task's public IP.
+The task's security group admits port 8080 only from CloudFront's origin-facing prefix list. When
+Spot replaces the task or a deploy rolls it, expect about a minute of 5xx until DNS follows. Re-run
+`./deploy.sh` there after changing the Lambda; it is idempotent.
 
 The `deploy` script sets `DOCKER_DEFAULT_PLATFORM=linux/amd64`: the deploy tool passes no
 `--platform` and registers no `runtimePlatform`, so Fargate defaults to X86_64 — building on an
