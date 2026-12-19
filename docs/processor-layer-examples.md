@@ -31,8 +31,8 @@ so this script has nothing to run them against — see [`scrapers/npi/README.md`
 | `get_note_content` | 2714 | 482 | 497 | 497 |
 | `get_visit_avs` | 712 | 497 | 526 | 526 |
 | `get_scheduling_options` | 14306 | 526 | 540 | 293 |
-| `get_lab_results` | 42001 | 17190 | 21363 | 5338 |
-| `get_imaging_results` | 42725 | 5210 | 6090 | 2781 |
+| `get_lab_results` | 42001 | 17190 | 21363 | 5440 |
+| `get_imaging_results` | 42725 | 5210 | 6090 | 2823 |
 | `get_messages` | 67450 | 45421 | 55469 | 6390 |
 | `get_message_thread` | 3828 | 1489 | 1807 | 1140 |
 | `get_message_recipients` | 983 | 862 | 597 | 277 |
@@ -10177,7 +10177,7 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
 </details>
 
 <details>
-<summary><code>mode: concise</code> (5338 chars)</summary>
+<summary><code>mode: concise</code> (5440 chars)</summary>
 
 ## orders (5)
 
@@ -10209,6 +10209,7 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
 - **resultNote**: (empty)
 - **resultLetter**: (empty)
 - **reportContentText**: (none)
+- **scans**: (none)
 
 #### historicalResults
 
@@ -10241,6 +10242,7 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
 - **resultNote**: (empty)
 - **resultLetter**: (empty)
 - **reportContentText**: (none)
+- **scans**: (none)
 
 #### historicalResults
 
@@ -10296,6 +10298,7 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
 - **resultNote**: (empty)
 - **resultLetter**: (empty)
 - **reportContentText**: (none)
+- **scans**: (none)
 
 #### historicalResults
 
@@ -10327,6 +10330,8 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
   
 View Images
 
+- **scans**: (none)
+
 #### historicalResults
 
 (empty)
@@ -10354,6 +10359,8 @@ View Images
 CT Head without Contrast  
   
 FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent with crayons (at least 5).
+
+- **scans**: (none)
 
 #### historicalResults
 
@@ -11323,7 +11330,7 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
 </details>
 
 <details>
-<summary><code>mode: concise</code> (2781 chars)</summary>
+<summary><code>mode: concise</code> (2823 chars)</summary>
 
 ## orders (2)
 
@@ -11355,6 +11362,8 @@ XR Skull 2 Views
 FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent with crayons.  
   
 View Images
+
+- **scans**: (none)
 
 ###### imageStudies (1)
 
@@ -11392,6 +11401,8 @@ View Images
 CT Head without Contrast  
   
 FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent with crayons (at least 5).
+
+- **scans**: (none)
 
 ###### imageStudies (1)
 
