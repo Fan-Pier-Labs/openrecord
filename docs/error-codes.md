@@ -184,8 +184,20 @@ after submitting, and raises this rather than reporting an export that is not co
 | Code | Means | Retry? |
 | --- | --- | --- |
 | `MYCHART_PRELOGIN_ENDPOINT_FAILED` | A pre-login endpoint did not answer with its data | Yes |
-| `MYCHART_NO_SCHEDULING_SELECTION` | The instance does not offer that specialty or reason for visit | Never |
+| `MYCHART_NO_SCHEDULING_SELECTION` | The instance does not offer that specialty, provider, reason for visit or reschedule — or more than one fits and none was named | No — name one it offers |
 | `MYCHART_NOT_IMPLEMENTED` | A shape this library cannot handle yet; not the instance's fault | No |
+
+### Scheduling
+
+| Code | Means | Retry? |
+| --- | --- | --- |
+| `MYCHART_SLOT_UNAVAILABLE` | The time is not in a fresh search, or MyChart would not hold it | No — search again and pick another |
+| `MYCHART_SCHEDULING_REFUSED` | MyChart refused the booking itself: `StopScheduling`, or `Success: false` on review or booking (quoted) | Not usefully |
+| `MYCHART_SCHEDULING_QUESTIONS_REQUIRED` | The visit type asks screening questions, which this library does not answer | Never — book in MyChart |
+| `MYCHART_SCHEDULING_DETAILS_REQUIRED` | The instance requires comments or a reschedule reason that was missing or too long | Yes, with them |
+
+All four leave nothing booked. A booking MyChart accepted but Upcoming Visits does not list is
+`MYCHART_WRITE_NOT_CONFIRMED`, above.
 
 ## Adding one
 

@@ -16,6 +16,7 @@ import { RawCollector, type RawResponse } from '../../core/rawResponse';
 import { logger } from '../../../../shared/logger';
 import { list, num, rec, text } from '../../processors/read';
 import { conversationsProcessor, type ConversationsStandard } from './conversations.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type {
   ConversationsStandard,
@@ -91,10 +92,11 @@ export async function fetchConversationsRaw(mychartRequest: MyChartRequest, opti
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function listConversations(mychartRequest: MyChartRequest, options?: ConversationsOptions): Promise<ConversationsStandard> {
-  const standard = conversationsProcessor.standard(await fetchConversationsRaw(mychartRequest, options));
-  const sinceMs = options?.since ? Date.parse(options.since) : Number.NaN;
+/** What `fetchConversationsRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processConversations = processorFor(conversationsProcessor, 'fetchConversationsRaw');
+
+function onlySince(standard: ConversationsStandard, since: string | undefined): ConversationsStandard {
+  const sinceMs = since ? Date.parse(since) : Number.NaN;
   if (Number.isNaN(sinceMs)) return standard;
   return {
     ...standard,
@@ -103,4 +105,18 @@ export async function listConversations(mychartRequest: MyChartRequest, options?
       return !Number.isNaN(ms) && ms >= sinceMs;
     }),
   };
+}
+
+/**
+ * `fetchConversationsRaw`, then `processConversations` in `mode` (default `json`). With `since`,
+ * paging stops there and, in every processed mode, only conversations active since then are kept.
+ */
+export async function listConversations<M extends OutputMode = 'json'>(
+  mychartRequest: MyChartRequest,
+  options: ConversationsOptions & ModeOption<M> = {},
+): Promise<ModeOutput<ConversationsStandard, M>> {
+  const raw = await fetchConversationsRaw(mychartRequest, options);
+  if (!options.since) return processConversations(raw, options.mode);
+  const standard = (r: RawResponse) => onlySince(conversationsProcessor.standard(r), options.since);
+  return processorFor({ ...conversationsProcessor, standard }, 'fetchConversationsRaw')(raw, options.mode);
 }

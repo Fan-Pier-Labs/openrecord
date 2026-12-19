@@ -274,6 +274,8 @@ export type Visit = {
   status: string;
   instructions?: string;
   bookedThisSession?: boolean;
+  /** An upcoming visit's id, as `reschedule_appointment` takes it. Assigned when the session is seeded. */
+  csn?: string;
 };
 
 type AppointmentSlot = { date: string; time: string; slotId: string };

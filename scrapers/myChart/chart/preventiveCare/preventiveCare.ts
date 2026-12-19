@@ -8,6 +8,7 @@ import {
   preventiveCareProcessor,
   type PreventiveCareStandard,
 } from './preventiveCare.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type { PreventiveCareStandard, PreventiveCareItemStandard, PreventiveCareStatus } from './preventiveCare.processor';
 export {
@@ -65,7 +66,10 @@ export async function fetchPreventiveCareRaw(mychartRequest: MyChartRequest): Pr
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function getPreventiveCare(mychartRequest: MyChartRequest): Promise<PreventiveCareStandard> {
-  return preventiveCareProcessor.standard(await fetchPreventiveCareRaw(mychartRequest));
+/** What `fetchPreventiveCareRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processPreventiveCare = processorFor(preventiveCareProcessor, 'fetchPreventiveCareRaw');
+
+/** `fetchPreventiveCareRaw`, then `processPreventiveCare` in `mode` (default `json`). */
+export async function getPreventiveCare<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, { mode }: ModeOption<M> = {}): Promise<ModeOutput<PreventiveCareStandard, M>> {
+  return processPreventiveCare(await fetchPreventiveCareRaw(mychartRequest), mode);
 }
