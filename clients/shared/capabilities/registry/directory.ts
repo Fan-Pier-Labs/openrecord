@@ -16,11 +16,35 @@
 
 import {
   searchMyChartDirectory,
+  searchMyChartDirectoryWithSandbox,
   MAX_DIRECTORY_SEARCH_LIMIT,
+  type MyChartDirectorySearchOptions,
+  type MyChartDirectorySearchResult,
 } from '../../../../scrapers/list-all-mycharts/searchDirectory';
 import { fetchHospitalNetworkProfile } from '../../../../scrapers/myChart/prelogin';
 import { num, requireStr, strList } from '../args';
-import type { CapabilityImpl } from '../types';
+import type { CapabilityArgs, CapabilityImpl } from '../types';
+
+function searchArgs(args: CapabilityArgs): [string, MyChartDirectorySearchOptions] {
+  const query = requireStr(args, 'query');
+  const given = args.limit;
+  const limit =
+    given === undefined || given === null || given === ''
+      ? undefined
+      : num(args, 'limit', MAX_DIRECTORY_SEARCH_LIMIT);
+  return [query, { limit }];
+}
+
+/**
+ * `search_mycharts` as openrecord's own apps run it: the fake-mychart sandbox
+ * is listed too, for a query that matches it, while it is up. The capability
+ * itself never lists it, so the npm package (library, CLI and `mcp` command)
+ * doesn't either. The MCP server runs this only for a host that sets
+ * `searchFindsSandbox`.
+ */
+export function searchMyChartsWithSandbox(args: CapabilityArgs): Promise<MyChartDirectorySearchResult> {
+  return searchMyChartDirectoryWithSandbox(...searchArgs(args));
+}
 
 export const DIRECTORY_CAPABILITIES: readonly CapabilityImpl[] = [
   {
@@ -48,15 +72,7 @@ export const DIRECTORY_CAPABILITIES: readonly CapabilityImpl[] = [
     ],
     // No processor: the search returns a finished object rather than a scraped
     // response, so there is no raw envelope to project and no `mode` to offer.
-    run: (args) => {
-      const query = requireStr(args, 'query');
-      const given = args.limit;
-      const limit =
-        given === undefined || given === null || given === ''
-          ? undefined
-          : num(args, 'limit', MAX_DIRECTORY_SEARCH_LIMIT);
-      return searchMyChartDirectory(query, { limit });
-    },
+    run: (args) => searchMyChartDirectory(...searchArgs(args)),
   },
   {
     id: 'get_hospital_info',

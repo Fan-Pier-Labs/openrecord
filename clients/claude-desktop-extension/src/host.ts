@@ -20,4 +20,6 @@ export const MCPB_HOST: McpHost = {
     registerTelemetryTool(server);
   },
   listAccountsExtra: () => ({ calendarSync: calendarSyncStatus() }),
+  // Someone trying OpenRecord out can find the demo MyChart by searching for it.
+  searchFindsSandbox: true,
 };
