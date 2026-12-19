@@ -75,6 +75,13 @@ import {
 } from '../../../scrapers/myChart/eunity/imagingDirectDownload';
 
 import { upcomingVisits, pastVisits, type PastVisitsOptions } from '../../../scrapers/myChart/chart/visits/visits';
+import {
+  getAppointmentSlots,
+  getSchedulingOptions,
+  scheduleAppointment,
+  type AppointmentSlotsOptions,
+  type ScheduleAppointmentParams,
+} from '../../../scrapers/myChart/chart/scheduling/scheduling';
 
 import { listConversations, type ConversationsOptions } from '../../../scrapers/myChart/chart/messages/conversations';
 import { getConversationMessages } from '../../../scrapers/myChart/chart/messages/messageThreads';
@@ -570,6 +577,22 @@ export class MyChartClient {
   // ── Visits ──────────────────────────────────────────────────────────────
   upcomingVisits()                          { return upcomingVisits(this.req()); }
   pastVisits(options?: PastVisitsOptions)      { return pastVisits(this.req(), options); }
+
+  // ── Scheduling ──────────────────────────────────────────────────────────
+  getSchedulingOptions()                    { return getSchedulingOptions(this.req()); }
+  getAppointmentSlots(options: AppointmentSlotsOptions) { return getAppointmentSlots(this.req(), options); }
+  /**
+   * Book an open slot from {@link getAppointmentSlots} — a real appointment on
+   * the clinic's calendar, billed to the insurance on file. Resolves only once
+   * {@link upcomingVisits} lists it; every refusal throws with a code.
+   */
+  async scheduleAppointment(params: ScheduleAppointmentParams) {
+    return (await scheduleAppointment(this.req(), params)).result;
+  }
+  /** Move an upcoming visit whose `CanReschedule` is true to a slot from {@link getAppointmentSlots} with `rescheduleCsn`. */
+  async rescheduleAppointment(params: ScheduleAppointmentParams & { rescheduleCsn: string }) {
+    return (await scheduleAppointment(this.req(), params)).result;
+  }
 
   // ── Visit notes ─────────────────────────────────────────────────────────
   getVisitNotes(csn: string)                { return getVisitNotes(this.req(), csn); }

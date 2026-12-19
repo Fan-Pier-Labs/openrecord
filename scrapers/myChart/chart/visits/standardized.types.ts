@@ -136,6 +136,8 @@ export interface VisitStandard {
 }
 
 export interface UpcomingVisitStandard extends VisitStandard {
+  /** Whether MyChart will move this visit online: `reschedule_appointment` works on it only when true. */
+  CanReschedule: boolean | null;
   /** Derived: which `LoadUpcoming` list the row came from. */
   bucket: VisitBucket;
 }

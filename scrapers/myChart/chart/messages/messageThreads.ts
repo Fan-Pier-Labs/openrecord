@@ -45,6 +45,7 @@ import { RawCollector, type RawResponse } from '../../core/rawResponse';
 import { logger } from '../../../../shared/logger';
 import { list, rec, text } from '../../processors/read';
 import { conversationThreadProcessor, type ConversationThreadStandard } from './messageThreads.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type { ConversationThreadStandard, ConversationThreadConcise } from './messageThreads.processor';
 export { conversationThreadProcessor } from './messageThreads.processor';
@@ -118,13 +119,17 @@ export async function fetchConversationThreadRaw(mychartRequest: MyChartRequest,
   return collector.toRaw();
 }
 
+/** What `fetchConversationThreadRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processConversationThread = processorFor(conversationThreadProcessor, 'fetchConversationThreadRaw');
+
 /**
  * The standard object — what `mode: 'json'` returns. `null` when MyChart has
  * no such conversation on the active patient record.
  */
-export async function getConversationMessages(
+export async function getConversationMessages<M extends OutputMode = 'json'>(
   mychartRequest: MyChartRequest,
   conversationId: string,
-): Promise<ConversationThreadStandard | null> {
-  return conversationThreadProcessor.standard(await fetchConversationThreadRaw(mychartRequest, conversationId));
+  { mode }: ModeOption<M> = {},
+): Promise<ModeOutput<ConversationThreadStandard | null, M>> {
+  return processConversationThread(await fetchConversationThreadRaw(mychartRequest, conversationId), mode);
 }

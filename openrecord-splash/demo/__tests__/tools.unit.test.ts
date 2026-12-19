@@ -48,6 +48,8 @@ describe('tool catalogue', () => {
   test('write tools are flagged, read tools are not', () => {
     expect(isWriteTool('send_message')).toBe(true);
     expect(isWriteTool('request_refill')).toBe(true);
+    expect(isWriteTool('schedule_appointment')).toBe(true);
+    expect(isWriteTool('reschedule_appointment')).toBe(true);
     expect(isWriteTool('book_appointment')).toBe(true);
     expect(isWriteTool('get_medications')).toBe(false);
     expect(isWriteTool('nonexistent')).toBe(false);
@@ -208,47 +210,112 @@ describe('messaging', () => {
 describe('appointments', () => {
   test('booking moves the slot out of the pool and into upcoming visits', () => {
     const session = createSession();
-    const providers = run(session, 'get_available_appointments');
+    const providers = run(session, 'get_appointment_slots');
     const slot = providers[0].slots[0];
     const upcomingBefore = run(session, 'get_upcoming_visits').length;
 
-    const result = run(session, 'book_appointment', { slot_id: slot.slotId, reason: 'Follow-up' });
+    const result = run(session, 'schedule_appointment', {
+      provider_id: providers[0].provider,
+      slot_start_utc: slot.DisplayDateTimeUtc,
+      comments: 'Follow-up',
+    });
     expect(result.success).toBe(true);
     expect(result.date).toBe(slot.date);
     expect(result.confirmationNumber).toContain('SPRFLD-');
 
     const upcoming = run(session, 'get_upcoming_visits');
     expect(upcoming).toHaveLength(upcomingBefore + 1);
-    expect(upcoming.some((v: Result) => v.bookedThisSession && v.date === slot.date)).toBe(true);
+    expect(upcoming.some((v: Result) => v.bookedThisSession && v.date === slot.date && v.csn === result.csn)).toBe(true);
 
-    const remaining = run(session, 'get_available_appointments');
-    const stillOffered = remaining.flatMap((p: Result) => p.slots).some((s: Result) => s.slotId === slot.slotId);
+    const remaining = run(session, 'get_appointment_slots');
+    const stillOffered = remaining.flatMap((p: Result) => p.slots).some((s: Result) => s.DisplayDateTimeUtc === slot.DisplayDateTimeUtc);
     expect(stillOffered).toBe(false);
+  });
+
+  test('a slot start reads as the clock time the slot lists', () => {
+    const slot = run(createSession(), 'get_appointment_slots')[0].slots[0];
+    expect(slot).toEqual({ date: '2026-04-02', time: '9:00 AM', DisplayDateTimeUtc: '2026-04-02T09:00:00Z' });
   });
 
   test('the same slot cannot be booked twice', () => {
     const session = createSession();
-    const slot = run(session, 'get_available_appointments')[0].slots[0];
-    run(session, 'book_appointment', { slot_id: slot.slotId });
-    expect(run(session, 'book_appointment', { slot_id: slot.slotId }).error).toContain('is not available');
+    const slot = run(session, 'get_appointment_slots')[0].slots[0];
+    run(session, 'schedule_appointment', { slot_start_utc: slot.DisplayDateTimeUtc });
+    expect(run(session, 'schedule_appointment', { slot_start_utc: slot.DisplayDateTimeUtc }).error).toContain('is not available');
+  });
+
+  test('the old tool names still book', () => {
+    const session = createSession();
+    const offer = run(session, 'get_available_appointments', { provider_name: 'riviera' })[0];
+    const result = run(session, 'book_appointment', { slot_id: offer.slots[0].DisplayDateTimeUtc, reason: 'Follow-up' });
+    expect(result.success).toBe(true);
+    expect(result.comments).toBe('Follow-up');
   });
 
   test('filters narrow the slot list', () => {
     const session = createSession();
-    const filtered = run(session, 'get_available_appointments', { provider_name: 'riviera' });
+    const filtered = run(session, 'get_appointment_slots', { provider_id: 'riviera' });
     expect(filtered).toHaveLength(1);
     expect(filtered[0].provider).toBe('Dr. Nick Riviera');
-    expect(run(session, 'get_available_appointments', { provider_name: 'zoidberg' }).error).toBeTruthy();
+    expect(run(session, 'get_appointment_slots', { provider_id: 'zoidberg' }).error).toBeTruthy();
+  });
+
+  test('scheduling options list each provider once, with what it books and where', () => {
+    const { providers } = run(createSession(), 'get_scheduling_options');
+    const names = providers.map((p: Result) => p.Name);
+    expect(new Set(names).size).toBe(names.length);
+    const hibbert = providers.find((p: Result) => p.Name === 'Dr. Julius Hibbert');
+    expect(hibbert.ID).toBe('Dr. Julius Hibbert');
+    expect(hibbert.reasonsForVisit).toContainEqual({ Id: 'Office Visit', Title: 'Office Visit' });
+    expect(hibbert.departments[0].Address).toContain('Springfield General Hospital');
   });
 
   test('upcoming visits stay in date order after a booking', () => {
     const session = createSession();
-    const slot = run(session, 'get_available_appointments')[0].slots[0];
-    run(session, 'book_appointment', { slot_id: slot.slotId });
+    const slot = run(session, 'get_appointment_slots')[0].slots[0];
+    run(session, 'schedule_appointment', { slot_start_utc: slot.DisplayDateTimeUtc });
     const dates: string[] = run(session, 'get_upcoming_visits').map((v: Result) => v.date);
-    // Same comparator `book_appointment` re-sorts the list with. The dates are
+    // Same comparator `schedule_appointment` re-sorts the list with. The dates are
     // ISO `YYYY-MM-DD`, so this ordering is chronological.
     expect([...dates].sort((a, b) => a.localeCompare(b))).toEqual(dates);
+  });
+
+  test('rescheduling moves a visit to an open time with the same provider', () => {
+    const session = createSession();
+    const visit = run(session, 'get_upcoming_visits').find((v: Result) => v.canReschedule);
+    const offers = run(session, 'get_appointment_slots', { reschedule_csn: visit.csn });
+    expect(offers.every((o: Result) => o.provider === visit.provider)).toBe(true);
+    const slot = offers[0].slots[0];
+
+    const result = run(session, 'reschedule_appointment', { csn: visit.csn, slot_start_utc: slot.DisplayDateTimeUtc });
+    expect(result.success).toBe(true);
+    expect(result.visitType).toBe(visit.type);
+    expect(result.previous).toEqual({ csn: visit.csn, date: visit.date, time: visit.time });
+
+    const upcoming = run(session, 'get_upcoming_visits');
+    expect(upcoming.some((v: Result) => v.csn === visit.csn)).toBe(false);
+    expect(upcoming.some((v: Result) => v.csn === result.csn && v.date === slot.date)).toBe(true);
+  });
+
+  test('a visit with no online scheduling cannot be moved', () => {
+    const session = createSession();
+    session.upcomingVisits.push({
+      type: 'Imaging',
+      provider: 'Springfield Radiology',
+      department: 'Radiology',
+      location: 'Springfield General Hospital, Basement',
+      date: '2026-04-20',
+      time: '8:00 AM',
+      status: 'Scheduled',
+      csn: 'CSN-NO-ONLINE',
+    });
+    const lab = run(session, 'get_upcoming_visits').find((v: Result) => v.csn === 'CSN-NO-ONLINE');
+    expect(lab.canReschedule).toBe(false);
+    expect(run(session, 'get_appointment_slots', { reschedule_csn: lab.csn }).error).toContain('can be rescheduled online');
+    const slot = run(session, 'get_appointment_slots')[0].slots[0];
+    const before = run(session, 'get_upcoming_visits').length;
+    expect(run(session, 'reschedule_appointment', { csn: lab.csn, slot_start_utc: slot.DisplayDateTimeUtc }).error).toContain('cannot be rescheduled');
+    expect(run(session, 'get_upcoming_visits')).toHaveLength(before);
   });
 
   test('the colonoscopy alert card can actually be fulfilled', () => {
@@ -256,12 +323,12 @@ describe('appointments', () => {
     // help me get one booked" — that promise needs a Colonoscopy visit type in
     // the pool, or the flow dead-ends on every run.
     const session = createSession();
-    const offers = run(session, 'get_available_appointments', { visit_type: 'Colonoscopy' });
+    const offers = run(session, 'get_appointment_slots', { reason_for_visit_id: 'Colonoscopy' });
     expect(offers.error).toBeUndefined();
     expect(offers.length).toBeGreaterThan(0);
     expect(offers[0].slots.length).toBeGreaterThan(0);
 
-    const booked = run(session, 'book_appointment', { slot_id: offers[0].slots[0].slotId, reason: 'Overdue screening' });
+    const booked = run(session, 'schedule_appointment', { slot_start_utc: offers[0].slots[0].DisplayDateTimeUtc, comments: 'Overdue screening' });
     expect(booked.success).toBe(true);
     expect(booked.visitType).toBe('Colonoscopy');
   });
@@ -428,7 +495,7 @@ describe('get_available_appointments filtering', () => {
     const s = createSession();
     const offers = executeTool(s, 'get_available_appointments', { provider_name: 'Dr. Hibbert' }) as Any;
     const slot = offers[0].slots[0];
-    const booked = executeTool(s, 'book_appointment', { slot_id: slot.slotId, reason: 'Follow-up' }) as Any;
+    const booked = executeTool(s, 'book_appointment', { slot_id: slot.DisplayDateTimeUtc, reason: 'Follow-up' }) as Any;
 
     expect(booked.error).toBeUndefined();
     expect(s.upcomingVisits.some((v: Any) => v.date === slot.date && v.time === slot.time)).toBe(true);

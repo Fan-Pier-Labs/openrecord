@@ -8,6 +8,7 @@ import {
   accountSettingsProcessor,
   type AccountSettingsStandard,
 } from './accountSettings.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type {
   AccountSettingsStandard,
@@ -54,7 +55,10 @@ export async function fetchAccountSettingsRaw(mychartRequest: MyChartRequest): P
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function getAccountSettings(mychartRequest: MyChartRequest): Promise<AccountSettingsStandard> {
-  return accountSettingsProcessor.standard(await fetchAccountSettingsRaw(mychartRequest));
+/** What `fetchAccountSettingsRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processAccountSettings = processorFor(accountSettingsProcessor, 'fetchAccountSettingsRaw');
+
+/** `fetchAccountSettingsRaw`, then `processAccountSettings` in `mode` (default `json`). */
+export async function getAccountSettings<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, { mode }: ModeOption<M> = {}): Promise<ModeOutput<AccountSettingsStandard, M>> {
+  return processAccountSettings(await fetchAccountSettingsRaw(mychartRequest), mode);
 }

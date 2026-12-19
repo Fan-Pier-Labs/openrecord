@@ -142,10 +142,12 @@ export async function getImageViewerSamlUrl(
 /**
  * Where the imaging handoff ended up.
  *
- * Three outcomes, and they are not interchangeable:
+ * Four outcomes, and they are not interchangeable:
  *  - `kind: 'eunity'` — an authenticated session on a viewer we can download from.
+ *  - `kind: 'pureweb'` — an authenticated session on Fujifilm PureWeb — see
+ *    [`../pureweb/`](../pureweb/) for how that session turns into images.
  *  - `kind: 'unsupported'` — the chain completed and landed on a viewer that is
- *    not eUnity. **Terminal**: retrying cannot change which viewer the
+ *    neither of those. **Terminal**: retrying cannot change which viewer the
  *    organization runs. Fall back to opening the viewer link in a browser.
  *  - `null` — the chain itself did not complete (a non-2xx hop, a redirect with
  *    no target, a network error, or more hops than the step limit allows).
@@ -158,6 +160,13 @@ export type ImagingViewerHandoff =
       jsessionId: string;
       cookieJar: tough.CookieJar;
       viewerBody: string;
+    }
+  | {
+      kind: 'pureweb';
+      /** The scheme+host the rest of the PureWeb pipeline calls back into, e.g. `https://fujimobility.<org>.org`. */
+      viewerOrigin: string;
+      jsessionId: string;
+      cookieJar: tough.CookieJar;
     }
   | { kind: 'unsupported'; viewer: UnsupportedImagingViewer };
 
@@ -212,9 +221,17 @@ export async function followSamlChain(
     return { kind: 'eunity', viewerUrl, jsessionId: jsession?.value ?? '', cookieJar: jar, viewerBody };
   }
 
+  async function makePureWebResult(viewerUrl: string): Promise<ImagingViewerHandoff> {
+    const viewerOrigin = new URL(viewerUrl).origin;
+    const jsessionCookies = await jar.getCookies(viewerOrigin);
+    const jsession = jsessionCookies.find(c => c.key === 'JSESSIONID');
+    return { kind: 'pureweb', viewerOrigin, jsessionId: jsession?.value ?? '', cookieJar: jar };
+  }
+
   /**
    * The chain arrived somewhere that is not an eUnity viewer URL. Name the
-   * vendor if we can — the answer is "unsupported" either way.
+   * vendor if we can — the answer is "unsupported" either way, unless it's
+   * PureWeb, which this pipeline can drive (see {@link makePureWebResult}).
    *
    * A page that fingerprints as eUnity without being on `/e/viewer` is
    * reported as `unknown` rather than as eUnity: this function's job is to say
@@ -224,8 +241,12 @@ export async function followSamlChain(
    * real instance that does this, not a fingerprint. The debug line below
    * carries the origin so such an instance is recognizable if one shows up.
    */
-  function makeUnsupportedResult(viewerUrl: string, viewerBody: string): ImagingViewerHandoff {
+  async function makeUnsupportedResult(viewerUrl: string, viewerBody: string): Promise<ImagingViewerHandoff> {
     const vendor = detectImagingViewerVendor(viewerUrl, viewerBody);
+    if (vendor === 'pureweb') {
+      logger.debug(`SAML chain reached a PureWeb viewer at ${new URL(viewerUrl).origin}`);
+      return makePureWebResult(viewerUrl);
+    }
     const viewer = unsupportedImagingViewer(vendor === 'eunity' ? 'unknown' : vendor, viewerUrl);
     logger.debug(`SAML chain reached an unsupported viewer (${viewer.vendor}) at ${viewer.viewerOrigin}`);
     return { kind: 'unsupported', viewer };
@@ -328,7 +349,7 @@ export async function followSamlChain(
         // an organization running another viewer vendor. Distinguishable from a
         // broken chain, which falls out of the loop as null below.
         logger.debug('SAML chain stopped at:', url);
-        return makeUnsupportedResult(url, html);
+        return await makeUnsupportedResult(url, html);
       }
 
       // Other status

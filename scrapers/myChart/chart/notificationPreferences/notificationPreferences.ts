@@ -3,6 +3,7 @@
 import type { MyChartRequest } from '../../core/myChartRequest';
 import { RawCollector, type RawResponse } from '../../core/rawResponse';
 import { notificationPreferencesProcessor, type NotificationPreferencesStandard } from './notificationPreferences.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type {
   AdditionalItemSectionStandard,
@@ -32,7 +33,10 @@ export async function fetchNotificationPreferencesRaw(mychartRequest: MyChartReq
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function getNotificationPreferences(mychartRequest: MyChartRequest): Promise<NotificationPreferencesStandard> {
-  return notificationPreferencesProcessor.standard(await fetchNotificationPreferencesRaw(mychartRequest));
+/** What `fetchNotificationPreferencesRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processNotificationPreferences = processorFor(notificationPreferencesProcessor, 'fetchNotificationPreferencesRaw');
+
+/** `fetchNotificationPreferencesRaw`, then `processNotificationPreferences` in `mode` (default `json`). */
+export async function getNotificationPreferences<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, { mode }: ModeOption<M> = {}): Promise<ModeOutput<NotificationPreferencesStandard, M>> {
+  return processNotificationPreferences(await fetchNotificationPreferencesRaw(mychartRequest), mode);
 }

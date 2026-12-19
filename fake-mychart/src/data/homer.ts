@@ -1053,7 +1053,7 @@ export const immunizations = {
  * (in `visitTiming`) are the same fact, and a fixture where they drift apart
  * is exactly the bug this file is meant to make impossible.
  */
-const CLINIC_TIME_ZONE = 'America/New_York';
+export const CLINIC_TIME_ZONE = 'America/New_York';
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'] as const;
@@ -1108,7 +1108,7 @@ function utcMsForZonedWallClock(zone: string, naiveUtcMs: number): number {
  * Every other field here stays on the wall clock read as UTC, because they are
  * renderings of the clinic's calendar date rather than of an instant.
  */
-function visitTiming(primaryDate: string, timeZone: string = CLINIC_TIME_ZONE) {
+export function visitTiming(primaryDate: string, timeZone: string = CLINIC_TIME_ZONE) {
   const parts = /^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2}):(\d{2}) (AM|PM)$/.exec(primaryDate);
   if (!parts) throw new Error(`fixture PrimaryDate is not 'MM/DD/YYYY hh:mm:ss AM': ${primaryDate}`);
   const [, mm, dd, yyyy, hh, min, , meridiem] = parts as unknown as string[];
@@ -1237,6 +1237,9 @@ const UPCOMING_LATER_VISITS = [
       ...visitWhere('DEP-SGH-PRIMARY', 'Springfield General Hospital', SPRINGFIELD_GENERAL),
       VisitTypeName: 'Annual Physical',
       IsUsingFallbackVisitTypeName: false,
+      // What decides whether the reschedule workflow will open for this visit.
+      CanReschedule: true,
+      CanDirectlyCancel: true,
   },
 ];
 
@@ -3237,41 +3240,127 @@ export const passkeyCreationOptions = {
   },
 };
 
-// ─── Available Appointments ─────────────────────────────────────────
-export const availableAppointments = [
-  {
-    provider: 'Dr. Julius Hibbert',
-    department: 'Internal Medicine',
-    location: 'Springfield General Hospital, Suite 200',
-    visitType: 'Office Visit',
-    slots: [
-      { date: '2026-04-10', time: '9:00 AM', slotId: 'slot-001' },
-      { date: '2026-04-10', time: '10:30 AM', slotId: 'slot-002' },
-      { date: '2026-04-11', time: '2:00 PM', slotId: 'slot-003' },
-    ],
+// ─── Self-scheduling (Scheduling/GetSchedulingWorkflowData) ────────
+// Who Homer can book online and for what, as the signed-in "Schedule an
+// Appointment" page opens with it. Ids are the fake's own; a real instance
+// sends opaque encrypted ones. Hibbert books for three reasons, so a caller
+// has to say which; the follow-up's visit type sits behind a decision tree
+// that, as on the instance captured, completes without asking anything.
+const SCHEDULING_PAIR_ID = 'PROV-HIBBERT^DEP-SGH-PRIMARY';
+
+function schedulingReason(id: string, categoryValue: string, title: string, visitTypeId: string) {
+  return {
+    Id: id,
+    CategoryValue: categoryValue,
+    Title: title,
+    DisplayName: title,
+    CanDirectSchedule: true,
+    DefaultVisitTypeId: visitTypeId,
+    AllowProviderSelect: true,
+    ReasonForVisitFirst: true,
+    DirectProviderDepartmentPairIDs: [SCHEDULING_PAIR_ID],
+    RequestProviderDepartmentPairIDs: [],
+    QuickScheduleProviderDepartmentPairIDs: [],
+  };
+}
+
+function schedulingVisitType(id: string, displayName: string, telehealthMode: number, decisionTreeId: string) {
+  return {
+    ID: id,
+    DisplayName: displayName,
+    AllowProviderSelect: true,
+    DefaultTelehealthMode: telehealthMode,
+    AllowedTelehealthModes: [telehealthMode],
+    TelehealthModeDisplayNames: { [String(telehealthMode)]: displayName },
+    DecisionTreeId: decisionTreeId,
+  };
+}
+
+export const schedulingWorkflowData = {
+  WorkflowSettings: {
+    WorkflowType: 0,
+    FromDaysOffset: 0,
+    ToDaysOffset: 180,
+    Csn: null,
+    ShowInsuranceVerificationStep: true,
+    RequireRescheduleReason: false,
+    RescheduleReasons: [],
   },
-  {
-    provider: 'Dr. Nick Riviera',
-    department: 'General Surgery',
-    location: 'Dr. Nick\'s Walk-In Clinic, 123 Main St',
-    visitType: 'Follow-Up',
-    slots: [
-      { date: '2026-04-09', time: '8:00 AM', slotId: 'slot-004' },
-      { date: '2026-04-12', time: '11:00 AM', slotId: 'slot-005' },
-    ],
+  Providers: [
+    {
+      ID: 'PROV-HIBBERT',
+      Name: 'Julius Hibbert, MD',
+      NameLastFirst: 'Hibbert, Julius, MD',
+      Specialties: [{ Title: 'Internal Medicine', Abbreviation: 'IM' }],
+      IsPCP: true,
+      IsStandardProvider: true,
+      Credentials: 'MD',
+    },
+  ],
+  Departments: [
+    {
+      ID: 'DEP-SGH-PRIMARY',
+      Name: 'Springfield General Hospital',
+      Address: SPRINGFIELD_GENERAL,
+      PhoneNumber: '555-0100',
+      TimeZone: { DisplayName: 'Eastern Time' },
+      ToDaysOffset: 180,
+    },
+  ],
+  ProviderDepartmentPairs: [{ ProviderId: 'PROV-HIBBERT', DepartmentId: 'DEP-SGH-PRIMARY', IsTeamMember: false }],
+  ReasonsForVisit: [
+    schedulingReason('RFV-FOLLOW-UP', '10', 'Follow-up visit', 'VT-FOLLOW-UP'),
+    schedulingReason('RFV-VIDEO', '50', 'Video visit', 'VT-VIDEO'),
+    schedulingReason('RFV-PHYSICAL', '2', 'Annual physical exam', 'VT-PHYSICAL'),
+  ],
+  VisitTypes: [
+    schedulingVisitType('VT-FOLLOW-UP', 'Follow Up Appointment', 1, 'TREE-FOLLOW-UP'),
+    schedulingVisitType('VT-VIDEO', 'Video Visit', 2, ''),
+    schedulingVisitType('VT-PHYSICAL', 'Annual Physical', 1, ''),
+  ],
+  // Present and empty outside a reschedule, exactly as captured.
+  OriginalAppointmentInfo: {
+    BundleId: null,
+    FromDte: null,
+    ToDte: null,
+    Dat: null,
+    SingleReasonForVisitId: null,
+    BundleReasonForVisitId: null,
+    OriginalAppointments: null,
+    IsForceSameDay: false,
   },
-  {
-    provider: 'Dr. Julius Hibbert',
-    department: 'Lab Services',
-    location: 'Springfield General Hospital, Lab Wing',
-    visitType: 'Lab Work',
-    slots: [
-      { date: '2026-04-08', time: '7:30 AM', slotId: 'slot-006' },
-      { date: '2026-04-09', time: '8:30 AM', slotId: 'slot-007' },
-      { date: '2026-04-10', time: '7:00 AM', slotId: 'slot-008' },
-    ],
-  },
-];
+};
+
+/**
+ * An upcoming-visit row for an appointment booked through `Scheduling/*`,
+ * built the same way as the fixture's own rows so every derived field agrees.
+ */
+export function scheduledVisitRow(v: {
+  csn: string;
+  primaryDate: string;
+  visitTypeName: string;
+  durationMinutes: number;
+  arrivalTime: string;
+  providerName: string;
+  providerId: string;
+  departmentId: string;
+  departmentName: string;
+}): Record<string, unknown> {
+  return {
+    ...UPCOMING_LATER_VISITS[0],
+    ...visitTiming(v.primaryDate),
+    Csn: v.csn,
+    CsnForECheckIn: v.csn,
+    Id: `VISIT-${v.csn}`,
+    ...visitWho(v.providerName, v.providerId),
+    ...visitWhere(v.departmentId, v.departmentName, SPRINGFIELD_GENERAL),
+    VisitTypeName: v.visitTypeName,
+    DurationInMinutes: v.durationMinutes,
+    ArrivalTime: v.arrivalTime,
+    CanReschedule: true,
+    CanDirectlyCancel: true,
+  };
+}
 
 // ─── CT Imaging (multi-slice) ──────────────────────────────────────
 // Homer had a CT of his head to see how many crayons are in there.
