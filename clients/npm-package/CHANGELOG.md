@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased — every read is `fetchXRaw`, `processX` and `getX({ mode })`
+
+Each read now has a pure `processX(raw, mode = 'json')`, such as `processMedications`. It turns an
+envelope from `fetchXRaw` into `json`, `standard` or `concise` with no session, so an envelope
+stored earlier can be processed later. Each getter (`getMedications`, `pastVisits`, …) takes a
+`mode` and is `fetchXRaw` then `processX`. `mode: 'raw'` is deprecated: it returns the envelope and
+logs a warning; call `fetchXRaw` instead. With no `mode`, getters return the standard object as
+before. `ModeOption`, `ModeOutput`, `OUTPUT_MODES` and `OutputMode` are exported.
+
+## Unreleased — `downloadDocument(request, documentId)`
+
+Downloads a Document Center document from a signed-in `MyChartRequest`, like
+`downloadMessageAttachment`, so a caller that signed in with `machineLogin` or `humanLogin` no
+longer has to serialize the session into a `MyChartClient` just to call `client.downloadDocument`.
+`DocumentFile`, its return type, is exported too.
+
+## Unreleased — `setTelemetry('enabled' | 'disabled')`
+
+Turns the library's usage events off (or back to the default) for the current process, without
+writing `~/.openrecord.json`. `'enabled'` doesn't override `MYCHART_CLI_TELEMETRY_DISABLED` or a
+saved opt-out.
+
 ## Unreleased — `ensureAccountOwnerIsSelected(request)`
 
 Makes the account holder's own record the active one, for a caller that must only ever read their

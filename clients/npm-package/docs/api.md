@@ -481,6 +481,22 @@ Like the log sink, it's process-wide. It covers every session, whether it came f
 `MyChartClient`, `machineLogin`, `humanLogin` or a renewal. `keepalive: false` on a client opts
 out that one client.
 
+## Telemetry
+
+The library sends the usage events described in the
+[README](../README.md#telemetry). Turn them off for the process:
+
+```ts
+import { setTelemetry } from 'mychart-cli';
+
+setTelemetry('disabled'); // no events from this process
+setTelemetry('enabled');  // back to the default
+```
+
+It writes nothing to `~/.openrecord.json`, so it doesn't opt out the CLI or the Claude Desktop
+extension on the same computer. `'enabled'` doesn't override `MYCHART_CLI_TELEMETRY_DISABLED` or a
+saved opt-out.
+
 ## Imaging and CLO image conversion
 
 MyChart hands imaging off to whichever DICOM viewer the organization bought. **Only eUnity is
@@ -589,7 +605,7 @@ const meds = await getMedications(req);
 | Profile and proxy | `getMyChartProfile`, `getProfile`, `getEmail`, `discoverProxyTargets`, `ProxyDiscoveryFailedError`, `switchProxyTarget`, `verifyActiveProxyTarget`, `checkProxyContext`, `isOnAccountHolder`, `ensureAccountOwnerIsSelected`, `compareProfileNames` |
 | Chart reads | `getHealthSummary`, `getVitals`, `getMedications`, `getAllergies`, `getHealthIssues`, `getMedicalHistory`, `getImmunizations`, `listLabResults`, `getImagingResults`, `upcomingVisits`, `pastVisits`, `getVisitNotes`, `getNoteContent`, `getVisitAVS`, `getBillingHistory`, `getCareTeam`, `getReferrals`, `getInsurance`, `getInsuranceBenefits`, `getInsurancePayers`, `getDocuments`, `getGoals`, `getCareJourneys`, `getUpcomingOrders`, `getPreventiveCare`, `getEducationMaterials`, `getQuestionnaires`, `getActivityFeed`, `getLetters`, `getLetterDetails`, `getEmergencyContacts`, `getNotificationPreferences`, `getAccountSettings`, `getLinkedMyChartAccounts`, `getEhiExportTemplates` |
 | Messages | `listConversations`, `getConversationMessages`, `downloadMessageAttachment`, `getVerificationToken`, `getMessageRecipients`, `getMessageTopics`, `listMessageRecipients`, `listMessageTopics`, `sendNewMessage`, `sendReply`, `deleteMessage` |
-| Files | `downloadBillingStatement`, `downloadImagingStudyDirect` |
+| Files | `downloadDocument`, `downloadBillingStatement`, `downloadImagingStudyDirect` |
 | Writes | `addEmergencyContact`, `updateEmergencyContact`, `removeEmergencyContact` |
 
 Two rules carry over from the client:
@@ -602,17 +618,45 @@ Two rules carry over from the client:
 
 ## Raw responses and processors
 
-Each read is split in two. A `fetch…Raw(request)` function records every request it makes into a
-`RawResponse` envelope and never edits a field. Its **processor** then turns the envelope into
-what you see:
+Every read comes as three functions:
+
+| Function | What it does |
+| --- | --- |
+| `fetchMedicationsRaw(request)` | Talks to MyChart and returns the `RawResponse` envelope: every request it made, untouched |
+| `processMedications(raw, mode?)` | Turns an envelope into `mode`. Pure: no session, no network |
+| `getMedications(request, { mode? })` | `fetchMedicationsRaw`, then `processMedications` |
+
+`mode` is `'json'` (the default, the standard object), `'standard'` (it as markdown) or
+`'concise'` (the model-facing subset as markdown). `'raw'` is deprecated: it returns the envelope,
+as `fetch…Raw` does, and logs a warning. A getter that already takes an options object
+(`pastVisits`, `listConversations`, `getImagingResults`, `lookupNpi`, `searchNpiRegistry`) takes
+`mode` in it; any other takes `{ mode }` as its last argument.
+
+To store what MyChart sent and parse it later, fetch and process separately:
 
 ```ts
-import { fetchMedicationsRaw, medicationsProcessor } from 'mychart-cli';
+import { fetchMedicationsRaw, processMedications } from 'mychart-cli';
 
-const raw = await fetchMedicationsRaw(client.request);          // keep this if you want to re-project later
-const standard = medicationsProcessor.standard(raw);           // = getMedications()
-const concise = medicationsProcessor.concise(standard);        // the model-facing subset
+const raw = await fetchMedicationsRaw(client.request);   // store this
+const meds = processMedications(raw);                    // later, anywhere: = getMedications()
+const summary = processMedications(raw, 'concise');      // markdown
 ```
+
+The getter names and their `process…` functions:
+
+| Getter | Processor |
+| --- | --- |
+| `getBillingHistory` | `processBilling` |
+| `getLinkedMyChartAccounts` | `processLinkedAccounts` |
+| `getEhiExportTemplates` | `processEhiExport` |
+| `getConversationMessages` | `processConversationThread` |
+| `getNoteContent`, `getVisitAVS` | `processNoteContent` |
+| `listLabResults`, `listConversations`, `listMessageRecipients`, `listMessageTopics`, `upcomingVisits`, `pastVisits` | `processLabResults`, `processConversations`, `processMessageRecipients`, `processMessageTopics`, `processUpcomingVisits`, `processPastVisits` |
+| `lookupNpi`, `searchNpiRegistry` | `processNpiLookup`, `processNpiSearch` |
+| every other `getX` | `processX` |
+
+`listConversations` with `since` also drops conversations older than it, in every processed mode.
+The `…Processor` objects (`medicationsProcessor` and the rest) stay exported.
 
 `RawResponse` and `RawRequestRecord` are exported, so an envelope you store or post-process has a
 name:
@@ -643,8 +687,7 @@ of the same kind and gets a line in the [changelog](../CHANGELOG.md), so you can
 rather than re-review the type. If headers are ever wanted for debugging they will go behind an
 explicit opt-in on the call, leaving the default safe.
 
-Every read has the pair, for example `fetchLabResultsRaw` / `labResultsProcessor` and
-`fetchPastVisitsRaw` / `pastVisitsProcessor`. The standard object uses **MyChart's own field
+The standard object uses **MyChart's own field
 names and casing**. Derived fields get new names (`bodyText`, `instantISO`, `organizationName`),
 and HTML only appears in `raw`. No field is dropped for being empty. The reasoning and each
 capability's field contract are in

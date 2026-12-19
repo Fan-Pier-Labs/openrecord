@@ -3,6 +3,7 @@
 import type { MyChartRequest } from '../../core/myChartRequest';
 import { RawCollector, type RawResponse } from '../../core/rawResponse';
 import { activityFeedProcessor, type ActivityFeedStandard } from './activityFeed.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type { ActivityFeedStandard, FeedViewModelStandard, FeedItemStandard } from './activityFeed.processor';
 export { activityFeedProcessor } from './activityFeed.processor';
@@ -15,7 +16,10 @@ export async function fetchActivityFeedRaw(mychartRequest: MyChartRequest): Prom
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function getActivityFeed(mychartRequest: MyChartRequest): Promise<ActivityFeedStandard> {
-  return activityFeedProcessor.standard(await fetchActivityFeedRaw(mychartRequest));
+/** What `fetchActivityFeedRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processActivityFeed = processorFor(activityFeedProcessor, 'fetchActivityFeedRaw');
+
+/** `fetchActivityFeedRaw`, then `processActivityFeed` in `mode` (default `json`). */
+export async function getActivityFeed<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, { mode }: ModeOption<M> = {}): Promise<ModeOutput<ActivityFeedStandard, M>> {
+  return processActivityFeed(await fetchActivityFeedRaw(mychartRequest), mode);
 }
