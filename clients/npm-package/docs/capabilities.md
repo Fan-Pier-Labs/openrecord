@@ -151,6 +151,7 @@ description.
 | `get_appointment_slots` | Open appointment times with one provider for one reason for visit, earliest first, searched the way MyChart’s Schedule an Appointment page does. | `provider_id` _(optional)_<br>`reason_for_visit_id` _(optional)_<br>`start_date` _(optional)_<br>`reschedule_csn` _(optional)_<br>`max_pages` _(optional)_ | `getAppointmentSlots({ providerId, … })` |
 | `schedule_appointment`<br>**writes** | Book one open time from get_appointment_slots with a provider the patient has seen before. | `provider_id`<br>`slot_start_utc`<br>`reason_for_visit_id` _(optional)_<br>`department_id` _(optional)_<br>`comments` _(optional)_ | `scheduleAppointment({ providerId, slotStartUtc, comments })` |
 | `reschedule_appointment`<br>**writes** | Move an upcoming appointment MyChart lets the patient reschedule online (CanReschedule true in get_upcoming_visits) to an open time from get_appointment_slots with reschedule_csn. | `csn`<br>`slot_start_utc`<br>`provider_id` _(optional)_<br>`reason_for_visit_id` _(optional)_<br>`comments` _(optional)_<br>`reschedule_reason` _(optional)_ | `rescheduleAppointment({ rescheduleCsn, slotStartUtc, comments })` |
+| `cancel_appointment`<br>**writes** | Cancel an upcoming appointment MyChart lets the patient cancel online (CanDirectlyCancel true in get_upcoming_visits). | `csn`<br>`comments` _(optional)_<br>`reason` _(optional)_ | `cancelAppointment({ csn, comments })` |
 
 ### Results
 

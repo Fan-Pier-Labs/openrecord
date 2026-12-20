@@ -137,3 +137,46 @@ export interface EvaluateQuestionnaireAnswers {
   StopScheduling?: boolean;
   Instructions?: string | null;
 }
+
+/**
+ * One appointment on the cancel page. The visit-details view model, the same
+ * shape Upcoming Visits lists; only what cancelling reads is typed.
+ */
+export interface CancelPageAppointment {
+  Csn?: string;
+  /** The handle `CancelAppointmentDirect` takes; encrypted, like `Csn`. */
+  Dat?: string;
+  Date?: string;
+  Time?: string;
+  VisitTypeName?: string;
+  PrimaryProviderName?: string;
+  CanDirectlyCancel?: boolean;
+  CanRequestCancel?: boolean;
+  HasComponentVisits?: boolean;
+  ComponentVisits?: Array<{ Dat?: string }> | null;
+}
+
+/**
+ * The JSON `GET /Visits/Cancel?csn=` hands its controller inline. Captured on
+ * one production instance (December 2026). `CancelReasons` was empty there; its
+ * item fields are the ones MyChart's own reason template reads.
+ */
+export interface CancelAppointmentPage {
+  AppointmentsToBeCanceled?: CancelPageAppointment[] | null;
+  LinkedAppointments?: CancelPageAppointment[] | null;
+  CancelReasons?: Array<{ Value?: string; TitleUtf8?: string }> | null;
+  CancelReasonRequired?: boolean;
+  AllowComments?: boolean;
+  IsAlreadyCanceled?: boolean;
+  /** Set on an emergency-department visit, which MyChart cancels by this instead of the list. */
+  EdDat?: string | null;
+  Error?: { Message?: string } | null;
+  DepartmentPhone?: string | null;
+}
+
+/** `POST /Visits/Cancel/CancelAppointmentDirect`; `{ Success: true, DepartmentPhone: null, Error: null }` on the one captured success. */
+export interface CancelAppointmentDirectResult {
+  Success?: boolean;
+  DepartmentPhone?: string | null;
+  Error?: unknown;
+}
