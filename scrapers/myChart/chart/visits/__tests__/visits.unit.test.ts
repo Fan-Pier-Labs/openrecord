@@ -317,17 +317,17 @@ describe('upcomingVisits', () => {
     expect(result).not.toHaveProperty('HighlightDays')
   })
 
-  it('keeps CanReschedule, which says whether reschedule_appointment will open for the visit', () => {
+  it('keeps CanReschedule and CanDirectlyCancel, which say whether reschedule_appointment and cancel_appointment will open for the visit', () => {
     const raw: RawResponse = {
       requests: [{
         path: '/Visits/VisitsList/LoadUpcoming', method: 'POST', status: 200, contentType: 'application/json',
-        body: { LaterVisitsList: [{ Csn: 'A', CanReschedule: true }, { Csn: 'B', CanReschedule: false }, { Csn: 'C' }], NextNDaysVisits: [], InProgressVisits: [] },
+        body: { LaterVisitsList: [{ Csn: 'A', CanReschedule: true, CanDirectlyCancel: false }, { Csn: 'B', CanReschedule: false, CanDirectlyCancel: true }, { Csn: 'C' }], NextNDaysVisits: [], InProgressVisits: [] },
       }],
     }
     const standard = upcomingVisitsProcessor.standard(raw)!
-    expect(standard.visits.map((v) => [v.Csn, v.CanReschedule])).toEqual([['A', true], ['B', false], ['C', null]])
-    const concise = upcomingVisitsProcessor.concise(standard) as { visits: Array<{ CanReschedule: unknown }> }
-    expect(concise.visits.map((v) => v.CanReschedule)).toEqual([true, false, null])
+    expect(standard.visits.map((v) => [v.Csn, v.CanReschedule, v.CanDirectlyCancel])).toEqual([['A', true, false], ['B', false, true], ['C', null, null]])
+    const concise = upcomingVisitsProcessor.concise(standard) as { visits: Array<{ CanReschedule: unknown; CanDirectlyCancel: unknown }> }
+    expect(concise.visits.map((v) => [v.CanReschedule, v.CanDirectlyCancel])).toEqual([[true, false], [false, true], [null, null]])
   })
 
   it('sorts rows without a parseable instant last', () => {
@@ -365,7 +365,7 @@ describe('upcomingVisits', () => {
     expect(Object.keys(concise.visits[0]!)).toEqual([
       'Csn', 'PrimaryDate', 'IsTimeToBeDetermined', 'IsHideVisitTime', 'AdmissionDateRange', 'DischargeDate',
       'VisitTypeName', 'ChiefComplaint', 'Diagnoses', 'SurgicalProcedures', 'PrimaryProviderName', 'PrimaryDepartment',
-      'organizationName', 'status', 'IsClinicalNoteAvailable', 'IsVisitSummaryEnabled', 'CanReschedule', 'bucket',
+      'organizationName', 'status', 'IsClinicalNoteAvailable', 'IsVisitSummaryEnabled', 'CanReschedule', 'CanDirectlyCancel', 'bucket',
     ])
     expect(renderOutput(upcomingVisitsProcessor, raw, 'standard')).toContain('Dr. Example')
     expect(renderOutput(upcomingVisitsProcessor, raw, 'concise')).toContain('Annual Physical')

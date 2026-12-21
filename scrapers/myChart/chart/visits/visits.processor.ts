@@ -268,7 +268,7 @@ export const upcomingVisitsProcessor: Processor<UpcomingVisitsStandard | null> =
     const visits: UpcomingVisitStandard[] = [];
     for (const [key, bucket] of UPCOMING_BUCKETS) {
       for (const row of list(container[key])) {
-        visits.push({ ...visitStandard(row, false), CanReschedule: boolOrNull(rec(row).CanReschedule), bucket });
+        visits.push({ ...visitStandard(row, false), CanReschedule: boolOrNull(rec(row).CanReschedule), CanDirectlyCancel: boolOrNull(rec(row).CanDirectlyCancel), bucket });
       }
     }
     const sorted = sortByInstant(visits, 1);
@@ -278,7 +278,7 @@ export const upcomingVisitsProcessor: Processor<UpcomingVisitsStandard | null> =
     if (standard === null) return null;
     return {
       count: standard.count,
-      visits: standard.visits.map((visit) => ({ ...visitConcise(visit), CanReschedule: visit.CanReschedule, bucket: visit.bucket })),
+      visits: standard.visits.map((visit) => ({ ...visitConcise(visit), CanReschedule: visit.CanReschedule, CanDirectlyCancel: visit.CanDirectlyCancel, bucket: visit.bucket })),
     };
   },
 };

@@ -14,6 +14,7 @@ import { myChartUserPassLogin } from '../../../auth/login'
 import { resetFakeMyChart } from '../../../__tests__/fake-mychart/mountMode'
 import { upcomingVisits } from '../../visits/visits'
 import { fetchAppointmentSlotsRaw, fetchSchedulingOptionsRaw, scheduleAppointment } from '../scheduling'
+import { cancelAppointment } from '../cancelAppointment'
 import { appointmentSlotsProcessor, schedulingOptionsProcessor } from '../scheduling.processor'
 
 const HOST = process.env.FAKE_MYCHART_HOST ?? 'localhost:4000'
@@ -32,7 +33,7 @@ async function upcomingCsns(session: MyChartRequest): Promise<string[]> {
   return ((await upcomingVisits(session))?.visits ?? []).map((v) => v.Csn ?? '')
 }
 
-describe('self-scheduling: book and reschedule', () => {
+describe('self-scheduling: book, reschedule and cancel', () => {
   let session: MyChartRequest
 
   beforeAll(async () => {
@@ -123,5 +124,20 @@ describe('self-scheduling: book and reschedule', () => {
     })
     expect(result).toMatchObject({ rescheduled: true, visitTypeName: 'Annual Physical', originalStillListed: false })
     expect(await upcomingCsns(session)).not.toContain('CSN-HOMER-001')
+  }, 30_000)
+
+  it('cancels a booked appointment: Upcoming Visits stops listing it and its time is offered again', async () => {
+    const [slot] = await openSlots(session, { maxPages: 1 })
+    const { result: booked } = await scheduleAppointment(session, { ...FOLLOW_UP, slotStartUtc: slot!.DisplayDateTimeUtc!, comments: 'To cancel' })
+    expect((await upcomingVisits(session))?.visits.find((v) => v.Csn === booked.csn)?.CanDirectlyCancel).toBe(true)
+
+    const { result } = await cancelAppointment(session, { csn: booked.csn, comments: 'Feeling better' })
+    expect(result).toMatchObject({
+      csn: booked.csn,
+      cancelled: [{ Csn: booked.csn, VisitTypeName: 'Follow Up Appointment', PrimaryProviderName: 'Julius Hibbert, MD' }],
+      linkedAppointments: [],
+    })
+    expect(await upcomingCsns(session)).not.toContain(booked.csn)
+    expect((await openSlots(session, { maxPages: 1 })).map((s) => s.DisplayDateTimeUtc)).toContain(slot!.DisplayDateTimeUtc)
   }, 30_000)
 })

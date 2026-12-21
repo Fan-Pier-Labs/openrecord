@@ -50,6 +50,7 @@ describe('tool catalogue', () => {
     expect(isWriteTool('request_refill')).toBe(true);
     expect(isWriteTool('schedule_appointment')).toBe(true);
     expect(isWriteTool('reschedule_appointment')).toBe(true);
+    expect(isWriteTool('cancel_appointment')).toBe(true);
     expect(isWriteTool('book_appointment')).toBe(true);
     expect(isWriteTool('get_medications')).toBe(false);
     expect(isWriteTool('nonexistent')).toBe(false);
@@ -316,6 +317,18 @@ describe('appointments', () => {
     const before = run(session, 'get_upcoming_visits').length;
     expect(run(session, 'reschedule_appointment', { csn: lab.csn, slot_start_utc: slot.DisplayDateTimeUtc }).error).toContain('cannot be rescheduled');
     expect(run(session, 'get_upcoming_visits')).toHaveLength(before);
+  });
+
+  test('cancelling takes a scheduled visit off the list and nothing else', () => {
+    const session = createSession();
+    const upcoming = run(session, 'get_upcoming_visits');
+    const visit = upcoming.find((v: Result) => v.canDirectlyCancel);
+    const result = run(session, 'cancel_appointment', { csn: visit.csn });
+    expect(result.success).toBe(true);
+    expect(result.cancelled).toEqual({ visitType: visit.type, provider: visit.provider, date: visit.date, time: visit.time });
+    const after = run(session, 'get_upcoming_visits');
+    expect(after.map((v: Result) => v.csn)).toEqual(upcoming.filter((v: Result) => v.csn !== visit.csn).map((v: Result) => v.csn));
+    expect(run(session, 'cancel_appointment', { csn: visit.csn }).error).toContain('No upcoming visit');
   });
 
   test('the colonoscopy alert card can actually be fulfilled', () => {

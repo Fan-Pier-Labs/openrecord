@@ -109,6 +109,7 @@ container.
 | `CsnForECheckIn` | Same id as used by e-check-in | — | ✓ | — | The fallback when `Csn` is blank on some rows (#377); standard keeps it so the fallback is visible. |
 | `Id`, `ReferenceID` | Appointment ids | — | ✓ | — | Identifiers; no capability takes them. |
 | `CanReschedule` | Whether MyChart will move the visit online | — | ✓ (upcoming) | ✓ (upcoming) | Says whether `reschedule_appointment` will work on this `Csn`; the reschedule workflow does not open otherwise. |
+| `CanDirectlyCancel` | Whether MyChart will cancel the visit online | — | ✓ (upcoming) | ✓ (upcoming) | Says whether `cancel_appointment` will work on this `Csn`; its cancel page refuses otherwise. |
 | **When** | | | |  | |
 | `Instant` | `/Date(ms)/`, absolute | — | ✓ | — | The machine-readable time, in Epic's own encoding. |
 | `instantISO` | `Instant` as ISO-8601 UTC | ✓ | ✓ | — | Derived from `Instant`. For consumers that sort or compute; concise shows the clinic's rendering instead (rule 8). |
