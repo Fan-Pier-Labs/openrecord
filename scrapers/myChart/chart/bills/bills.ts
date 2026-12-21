@@ -15,6 +15,7 @@ import { safeFileName } from '../../core/safeFileName';
 import { parseBillingAccountsHtml } from './summaryHtml';
 import { VISIT_LIST_CATEGORIES, billingProcessor, isStubRow, statementDateISO, type BillingStandard } from './bills.processor';
 import { CodedError, DetailedError } from '../../../../shared/detailedError';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export { parsePaymentUrl, parseBillingAccountsHtml, parseAmount } from './summaryHtml';
 export type {
@@ -208,9 +209,12 @@ export async function fetchBillingRaw(mychartRequest: MyChartRequest): Promise<R
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function getBillingHistory(mychartRequest: MyChartRequest): Promise<BillingStandard> {
-  return billingProcessor.standard(await fetchBillingRaw(mychartRequest));
+/** What `fetchBillingRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processBilling = processorFor(billingProcessor, 'fetchBillingRaw');
+
+/** `fetchBillingRaw`, then `processBilling` in `mode` (default `json`). */
+export async function getBillingHistory<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, { mode }: ModeOption<M> = {}): Promise<ModeOutput<BillingStandard, M>> {
+  return processBilling(await fetchBillingRaw(mychartRequest), mode);
 }
 
 export async function getPaymentList(mychartRequest: MyChartRequest, billingAccount: BillingAccount): Promise<PaymentListResponse> {

@@ -25,13 +25,14 @@ so this script has nothing to run them against — see [`scrapers/npi/README.md`
 | `get_preventive_care` | 5097 | 5146 | 6303 | 354 |
 | `get_medical_history` | 1596 | 1178 | 1266 | 501 |
 | `get_goals` | 2849 | 942 | 1100 | 1100 |
-| `get_upcoming_visits` | 6373 | 1983 | 2492 | 619 |
+| `get_upcoming_visits` | 6371 | 2029 | 2548 | 675 |
 | `get_past_visits` | 145519 | 42623 | 53629 | 12551 |
 | `get_visit_notes` | 353 | 352 | 424 | 247 |
 | `get_note_content` | 2714 | 482 | 497 | 497 |
 | `get_visit_avs` | 712 | 497 | 526 | 526 |
-| `get_lab_results` | 42001 | 17190 | 21363 | 5338 |
-| `get_imaging_results` | 42725 | 5210 | 6090 | 2781 |
+| `get_scheduling_options` | 14306 | 526 | 540 | 293 |
+| `get_lab_results` | 42001 | 17190 | 21363 | 5440 |
+| `get_imaging_results` | 42725 | 5210 | 6090 | 2823 |
 | `get_messages` | 67450 | 45421 | 55469 | 6390 |
 | `get_message_thread` | 3828 | 1489 | 1807 | 1140 |
 | `get_message_recipients` | 983 | 862 | 597 | 277 |
@@ -3972,7 +3973,7 @@ Care team goals and patient-set goals.
 Upcoming appointments.
 
 <details>
-<summary><code>mode: raw</code> (6373 chars)</summary>
+<summary><code>mode: raw</code> (6371 chars)</summary>
 
 ```json
 {
@@ -4176,7 +4177,7 @@ Upcoming appointments.
       },
       "CanRequestCancel": false,
       "IsCanceled": false,
-      "CanReschedule": false,
+      "CanReschedule": true,
       "RescheduledDat": "",
       "IsDetailsEnabled": false,
       "IsInHomeVisit": false,
@@ -4225,7 +4226,7 @@ Upcoming appointments.
       "ConfirmationStatus": 0,
       "IsConfirmed": false,
       "IsCancelRequestSent": false,
-      "CanDirectlyCancel": false,
+      "CanDirectlyCancel": true,
       "IsUsingFallbackVisitTypeName": false,
       "ChiefComplaint": "",
       "Diagnoses": null,
@@ -4280,7 +4281,7 @@ Upcoming appointments.
 </details>
 
 <details>
-<summary><code>mode: standard</code> (2492 chars)</summary>
+<summary><code>mode: standard</code> (2548 chars)</summary>
 
 - **count**: 1
 
@@ -4384,12 +4385,14 @@ Upcoming appointments.
 - **HasDownloadSummaryLink**: false
 - **IsNotViewed**: (none)
 - **IsVisitAmbulatory**: (none)
+- **CanReschedule**: true
+- **CanDirectlyCancel**: true
 - **bucket**: later
 
 </details>
 
 <details>
-<summary><code>mode: concise</code> (619 chars)</summary>
+<summary><code>mode: concise</code> (675 chars)</summary>
 
 - **count**: 1
 
@@ -4416,12 +4419,14 @@ Upcoming appointments.
 - **status**: scheduled
 - **IsClinicalNoteAvailable**: false
 - **IsVisitSummaryEnabled**: true
+- **CanReschedule**: true
+- **CanDirectlyCancel**: true
 - **bucket**: later
 
 </details>
 
 <details>
-<summary><code>mode: json</code> (1983 chars)</summary>
+<summary><code>mode: json</code> (2029 chars)</summary>
 
 ```json
 {
@@ -4520,6 +4525,8 @@ Upcoming appointments.
       "HasDownloadSummaryLink": false,
       "IsNotViewed": null,
       "IsVisitAmbulatory": null,
+      "CanReschedule": true,
+      "CanDirectlyCancel": true,
       "bucket": "later"
     }
   ]
@@ -8287,6 +8294,515 @@ Follow up in 3 months. Schedule lipid panel before next visit.
 
 ---
 
+### `get_scheduling_options`
+
+The providers this patient has seen before that MyChart lets them book online, with each one’s locations and the reasons for visit it can be booked for. Start here: pass a provider ID and reason Id to get_appointment_slots.
+
+<details>
+<summary><code>mode: raw</code> (14306 chars)</summary>
+
+```json
+{
+  "WorkflowSettings": {
+    "WorkflowType": 0,
+    "FromMinutesOffset": null,
+    "FromDaysOffset": 0,
+    "ToDaysOffset": 180,
+    "NewProvFromDaysOffset": 0,
+    "NewProvToDaysOffset": 0,
+    "TicketId": null,
+    "Csn": null,
+    "RootDecisionTreeId": "",
+    "DecisionTreeNodeId": "",
+    "DecisionTreeAnswerId": null,
+    "DecisionTreeNodeCsn": "",
+    "AllowedProviderIds": null,
+    "PreselectedProviderIds": null,
+    "AllowedDepartmentIds": null,
+    "PreselectedDepartmentIds": null,
+    "PreselectedPatientType": 0,
+    "AllowedReasonForVisitIds": null,
+    "AllowedVisitTypeIds": null,
+    "PreselectedReasonForVisitIds": null,
+    "AllowedSpecialtyIds": [],
+    "PreselectedSpecialtyId": null,
+    "PreselectedSlotUID": null,
+    "PromotedSpecialtyIds": [],
+    "StartDate": null,
+    "EndDate": null,
+    "CampaignId": "",
+    "LinkSource": null,
+    "ReferringPage": null,
+    "TermIds": null,
+    "InsuranceId": null,
+    "ProviderStepSettings": {
+      "ReadOnly": false,
+      "Hide": false,
+      "HideIfOne": false,
+      "Collapse": false,
+      "CollapseIfOne": false
+    },
+    "DepartmentStepSettings": {
+      "ReadOnly": false,
+      "Hide": false,
+      "HideIfOne": false,
+      "Collapse": false,
+      "CollapseIfOne": false
+    },
+    "ReasonForVisitStepSettings": {
+      "ReadOnly": false,
+      "Hide": false,
+      "HideIfOne": false,
+      "Collapse": false,
+      "CollapseIfOne": false
+    },
+    "QuickScheduleStepSettings": null,
+    "SpecialtyStepSettings": {
+      "ReadOnly": false,
+      "Hide": false,
+      "HideIfOne": false,
+      "Collapse": false,
+      "CollapseIfOne": false
+    },
+    "DateRangeSettings": null,
+    "TimePreferences": null,
+    "UseOnFileTimePreferences": false,
+    "SchedulePreferences": {
+      "Days": [],
+      "Times": [],
+      "TimeStrings": []
+    },
+    "DaysOfWeekList": [],
+    "PreselectedFilters": [],
+    "AvailableFilters": [],
+    "AllowTeamScheduling": 0,
+    "ShowTeamBeforeSearch": 0,
+    "SchedulingVerificationSteps": null,
+    "AllowODVVComments": false,
+    "RequireODVVComments": false,
+    "RequireRequestComments": false,
+    "ShowOtherProviderOption": false,
+    "ShowOtherRfvOption": false,
+    "MaxCommentsLength": 0,
+    "RequireECheckInForTelemedicine": false,
+    "MultiPhaseECheckInOn": false,
+    "AllowOpenSchedulingWizard": false,
+    "CanShowProviderFinderDefaultLink": false,
+    "CanShowLocationFinderDefaultLink": false,
+    "AllowOnMyWay": false,
+    "DisableFavoriteAppointments": false,
+    "RequestReasons": [],
+    "RequireRescheduleReason": false,
+    "RescheduleReasons": [],
+    "LocationGroupMethod": 0,
+    "LocationGroupingBehavior": 0,
+    "ProviderNameDisplayFormat": 0,
+    "Viewers": [],
+    "AllowSelectViewers": false,
+    "ShowViewers": false,
+    "ShowInsuranceVerificationStep": true,
+    "ShowDemographicVerificationStep": false,
+    "HasOnDemandVideoVisitSecurity": false,
+    "ShowVideoVisitSidebar": false,
+    "HasQuickScheduleSecurity": false,
+    "ShowEVisitSidebar": false,
+    "HasAppointmentDetailsSecurity": false,
+    "HasProviderDetailsSecurity": false,
+    "IsAlwaysSelfPay": false,
+    "ShowSidebarLinks": false,
+    "GeolocationNumLocationsToSelect": 0,
+    "GeolocationInnerRadius": 0,
+    "GeolocationOuterRadius": 0,
+    "MaxOpenSchedulingApptCount": 0,
+    "CurrentDTE": 0,
+    "IsReservationAllowed": false,
+    "GeolocationDistanceUnits": 0,
+    "GeolocationStreetAddress": [],
+    "Banners": [],
+    "AllowSelfSignup": false,
+    "IsLoginEnabled": false,
+    "TopicIds": [],
+    "TopicNames": [],
+    "IsWorkflowTurnedOn": false,
+    "IsSortingByAvailability": false,
+    "ServiceAreas": null,
+    "StringKey": null,
+    "DisableScheduleAsGuest": false,
+    "DefaultProviderLanguages": [],
+    "IsStandaloneWidget": false,
+    "IsFromPrelogin": false,
+    "IsFromShopperState": false,
+    "HasSeparateLocationSelectionInTicketBundles": false,
+    "IsPatientLocationStepRequired": false,
+    "IsProxy": false,
+    "ProxyContextName": "",
+    "IsAdminLoginFromHyperspace": false,
+    "SkipMobileLogout": false,
+    "AllowMobileSchedulingInlineRedirects": false,
+    "HasPatientLocationRule": false,
+    "EmbeddedConsecutiveSlotLoadLimit": 0,
+    "CanUseCadenceAppointmentRequests": false,
+    "IsInSchedulingDebugMode": false,
+    "DebugModeBanner": null,
+    "SourceWorkflow": 0,
+    "HideBackNavigation": false,
+    "IsDemoMode": false,
+    "FinderType": null,
+    "FromVisits": null,
+    "CanAccessMOVisits": false,
+    "DxoId": null,
+    "UseLegacyQuestionnaires": false
+  },
+  "Providers": [
+    {
+      "Name": "Julius Hibbert, MD",
+      "NameLastFirst": "Hibbert, Julius, MD",
+      "BioSlug": "",
+      "BioId": "",
+      "PcpType": null,
+      "SpecialtyIds": [],
+      "Specialties": [
+        {
+          "Value": "",
+          "Number": "",
+          "Title": "Internal Medicine",
+          "Abbreviation": "IM",
+          "Abbr": null,
+          "Comment": null,
+          "IsInactive": false,
+          "TitleUtf8": "",
+          "AbbreviationUtf8": "",
+          "IsFallbackUsed": false
+        }
+      ],
+      "PhotoUrl": "",
+      "WebPageUrl": "",
+      "AllowedTelemedicineLocations": "",
+      "PhotoClass": "",
+      "IsStandardProvider": true,
+      "IsPCP": true,
+      "TeamProviders": [],
+      "Languages": [],
+      "Gender": "",
+      "Credentials": "MD",
+      "ClinicalInterests": [],
+      "Affiliations": null,
+      "SpecialtySearchTerms": [],
+      "ID": "PROV-HIBBERT",
+      "NameUTF8": null
+    }
+  ],
+  "Departments": [
+    {
+      "Name": "Springfield General Hospital",
+      "Address": [
+        "123 Main Street",
+        "Springfield, NT 49007"
+      ],
+      "Coordinates": {
+        "Latitude": 0,
+        "Longitude": 0
+      },
+      "PhoneNumber": "555-0100",
+      "OverridePhoneNumber": "",
+      "IsUsingOverridePhoneNumber": false,
+      "TimeZone": {
+        "CacheTimeZone": {
+          "Value": null,
+          "Number": "",
+          "Title": "",
+          "Abbreviation": null,
+          "Abbr": "",
+          "Comment": "",
+          "IsInactive": false,
+          "TitleUtf8": null,
+          "AbbreviationUtf8": null,
+          "IsFallbackUsed": false
+        },
+        "DisplayName": "Eastern Time"
+      },
+      "FromMinutesOffset": null,
+      "FromDaysOffset": 0,
+      "ToDaysOffset": 180,
+      "LookbackDays": 0,
+      "AllowTeamScheduling": null,
+      "AllowAppointmentRequest": false,
+      "DistanceFromHome": 0,
+      "SpecialtyGroupId": "",
+      "IsEnabledForNewProviderWorkflow": false,
+      "HoursOfOperation": [],
+      "PhotoUrl": "",
+      "CanLoginToSchedule": false,
+      "ID": "DEP-SGH-PRIMARY",
+      "NameUTF8": null
+    }
+  ],
+  "Locations": [],
+  "TelehealthLocations": null,
+  "HomeOrganizationName": "",
+  "ProviderDepartmentPairs": [
+    {
+      "ProviderId": "PROV-HIBBERT",
+      "DepartmentId": "DEP-SGH-PRIMARY",
+      "ChildProviderIds": [],
+      "IsTeamMember": false,
+      "CanRequest": false,
+      "CanScheduleTelemedicine": false,
+      "CanLoginToSchedule": false,
+      "VisitTypeInformation": [],
+      "IsInNetwork": false,
+      "PoolLine": null,
+      "PoolTier": null
+    }
+  ],
+  "ReasonsForVisit": [
+    {
+      "Id": "RFV-FOLLOW-UP",
+      "CategoryValue": "10",
+      "Title": "Follow-up visit",
+      "DisplayName": "Follow-up visit",
+      "CanDirectSchedule": true,
+      "CanRequest": false,
+      "CanRequestWithoutOverrides": false,
+      "DefaultVisitTypeId": "VT-FOLLOW-UP",
+      "AllowProviderSelect": true,
+      "ReasonForVisitFirst": true,
+      "ProviderFirst": false,
+      "ProviderDisplayString": null,
+      "LocationDisplayString": null,
+      "NumberOfAvailableProviders": 0,
+      "NumberOfAvailableLocations": 0,
+      "ProviderIds": null,
+      "DepartmentIds": null,
+      "DirectProviderDepartmentPairIDs": [
+        "PROV-HIBBERT^DEP-SGH-PRIMARY"
+      ],
+      "RequestProviderDepartmentPairIDs": [],
+      "QuickScheduleProviderDepartmentPairIDs": [],
+      "RawApptComponents": null,
+      "ApptComponentItems": {
+        "FromDte": 0,
+        "ExpirationDte": 0
+      },
+      "PhotoUrl": null,
+      "PhotoFileName": "",
+      "SortOrder": 0,
+      "AppointmentRequestIds": [],
+      "SpecialtyGroupId": "",
+      "EnabledForOnDemandVideoVisits": false,
+      "TelemedicineVendorId": null,
+      "TelemedicineVisitTypeId": null,
+      "ScheduledTelemedicineVendorId": null,
+      "OnDemandTelemedicineVendorId": null,
+      "TelemedicineHardwareTestFdiId": null,
+      "UseDeepLinkForHardwareTest": false,
+      "TelemedicineMobileHardwareTestFdiId": null,
+      "EnabledForQuickSchedule": false,
+      "AllowedTelemedicineLocations": null,
+      "AvailablePlatformsForLocalQuickSchedule": null,
+      "AvailablePlatformsForLocalOnDemand": null,
+      "InternallyAvailableForTelehealth": false,
+      "ExternallyAvailableForTelehealth": false,
+      "OnDemandRFV": null,
+      "OnDemandOrganization": null,
+      "OnDemandSlot": null,
+      "LineInWDF40040": null,
+      "LineInWDF15000": null,
+      "InitiallyHidden": false,
+      "Description": "",
+      "IconCategoryId": 0,
+      "CustomImage": "",
+      "HasIncompleteSchedulingData": false,
+      "ExpectedPatientType": 0,
+      "HasPool": false,
+      "Pool": null,
+      "IconImageUrl": null,
+      "IsPlaceholder": false
+    },
+    {
+      "Id": "RFV-VIDEO",
+      "CategoryValue": "50",
+      "Title": "Video visit",
+      "DisplayName": "Video visit",
+      "CanDirectSchedule": true,
+      "CanRequest": false,
+      "CanRequestWithoutOverrides": false,
+      "DefaultVisitTypeId": "VT-VIDEO",
+      "AllowProviderSelect": true,
+      "ReasonForVisitFirst": true,
+      "ProviderFirst": false,
+      "ProviderDisplayString": null,
+      "LocationDisplayString": null,
+      "NumberOfAvailableProviders": 0,
+      "NumberOfAvailableLocations": 0,
+      "ProviderIds": null,
+      "DepartmentIds": null,
+      "DirectProviderDepartmentPairIDs": [
+        "PROV-HIBBERT^DEP-SGH-PRIMARY"
+      ],
+      "RequestProviderDepartmentPairIDs": [],
+      "QuickScheduleProviderDepartmentPairIDs": [],
+      "RawApptComponents": null,
+      "ApptComponentItems": {
+        "FromDte": 0,
+        "ExpirationDte": 0
+      },
+      "PhotoUrl": null,
+      "PhotoFileName": "",
+      "SortOrder": 0,
+      "AppointmentRequestIds": [],
+      "SpecialtyGroupId": "",
+      "EnabledForOnDemandVideoVisits": false,
+      "TelemedicineVendorId": null,
+      "TelemedicineVisitTypeId": null,
+      "ScheduledTelemedicineVendorId": null,
+      "OnDemandTelemedicineVendorId": null,
+      "TelemedicineHardwareTestFdiId": null,
+      "UseDeepLinkForHardwareTest": false,
+      "TelemedicineMobileHardwareTestFdiId": null,
+      "EnabledForQuickSchedule": false,
+      "AllowedTelemedicineLocations": null,
+      "AvailablePlatformsForLocalQuickSchedule": null,
+      "AvailablePlatformsForLocalOnDemand": null,
+      "InternallyAvailableForTelehealth": false,
+      "ExternallyAvailableForTelehealth": false,
+      "OnDemandRFV": null,
+      "OnDemandOrganization": null,
+      "OnDemandSlot": null,
+      "LineInWDF40040": null,
+      "LineInWDF15000": null,
+      "InitiallyHidden": false,
+      "Description": "",
+      "IconCategoryId": 0,
+      "CustomImage": "",
+      "HasIncompleteSchedulingData": false,
+      "ExpectedPatientType": 0,
+      "HasPool": false,
+      "Pool": null,
+      "IconImageUrl": null,
+      "IsPlaceholder": false
+    },
+    {
+      "Id": "RFV-PHYSICAL",
+      "CategoryValue": "2",
+      "Title": "Annual physical exam",
+      "DisplayName": "Annual physical exam",
+      "CanDirectSchedule": true,
+      "CanRequest": false,
+      "CanRequestWithoutOverrides": false,
+      "DefaultVisitTypeId": "VT-PHYSICAL",
+      "AllowProviderSelect": true,
+      "ReasonForVisitFirst": true,
+      "ProviderFirst": false,
+      "ProviderDisplayString": null,
+      "LocationDisplayString": null,
+      "NumberOfAvailableProviders": 0,
+      "NumberOfAvailableLocations": 0,
+      "ProviderIds": null,
+      "DepartmentIds": null,
+    
+… (truncated; 6857 more characters)
+```
+
+</details>
+
+<details>
+<summary><code>mode: standard</code> (540 chars)</summary>
+
+## providers (1)
+
+### providers 1
+
+- **ID**: PROV-HIBBERT
+- **Name**: Julius Hibbert, MD
+- **Specialties**: Internal Medicine
+
+#### departments (1)
+
+| ID | Name | Address | PhoneNumber |
+| - | - | - | - |
+| DEP-SGH-PRIMARY | Springfield General Hospital | 123 Main Street, Springfield, NT 49007 | 555-0100 |
+
+#### reasonsForVisit (3)
+
+| Id | Title | visitTypeName |
+| - | - | - |
+| RFV-FOLLOW-UP | Follow-up visit | Follow Up Appointment |
+| RFV-VIDEO | Video visit | Video Visit |
+| RFV-PHYSICAL | Annual physical exam | Annual Physical |
+
+</details>
+
+<details>
+<summary><code>mode: concise</code> (293 chars)</summary>
+
+## providers (1)
+
+### providers 1
+
+- **ID**: PROV-HIBBERT
+- **Name**: Julius Hibbert, MD
+- **departments**: Springfield General Hospital
+
+#### reasonsForVisit (3)
+
+| Id | Title |
+| - | - |
+| RFV-FOLLOW-UP | Follow-up visit |
+| RFV-VIDEO | Video visit |
+| RFV-PHYSICAL | Annual physical exam |
+
+</details>
+
+<details>
+<summary><code>mode: json</code> (526 chars)</summary>
+
+```json
+{
+  "providers": [
+    {
+      "ID": "PROV-HIBBERT",
+      "Name": "Julius Hibbert, MD",
+      "Specialties": [
+        "Internal Medicine"
+      ],
+      "departments": [
+        {
+          "ID": "DEP-SGH-PRIMARY",
+          "Name": "Springfield General Hospital",
+          "Address": [
+            "123 Main Street",
+            "Springfield, NT 49007"
+          ],
+          "PhoneNumber": "555-0100"
+        }
+      ],
+      "reasonsForVisit": [
+        {
+          "Id": "RFV-FOLLOW-UP",
+          "Title": "Follow-up visit",
+          "visitTypeName": "Follow Up Appointment"
+        },
+        {
+          "Id": "RFV-VIDEO",
+          "Title": "Video visit",
+          "visitTypeName": "Video Visit"
+        },
+        {
+          "Id": "RFV-PHYSICAL",
+          "Title": "Annual physical exam",
+          "visitTypeName": "Annual Physical"
+        }
+      ]
+    }
+  ]
+}
+```
+
+</details>
+
+---
+
 ### `get_lab_results`
 
 Lab results with reference ranges and prior values for trending.
@@ -9664,7 +10180,7 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
 </details>
 
 <details>
-<summary><code>mode: concise</code> (5338 chars)</summary>
+<summary><code>mode: concise</code> (5440 chars)</summary>
 
 ## orders (5)
 
@@ -9696,6 +10212,7 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
 - **resultNote**: (empty)
 - **resultLetter**: (empty)
 - **reportContentText**: (none)
+- **scans**: (none)
 
 #### historicalResults
 
@@ -9728,6 +10245,7 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
 - **resultNote**: (empty)
 - **resultLetter**: (empty)
 - **reportContentText**: (none)
+- **scans**: (none)
 
 #### historicalResults
 
@@ -9783,6 +10301,7 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
 - **resultNote**: (empty)
 - **resultLetter**: (empty)
 - **reportContentText**: (none)
+- **scans**: (none)
 
 #### historicalResults
 
@@ -9814,6 +10333,8 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
   
 View Images
 
+- **scans**: (none)
+
 #### historicalResults
 
 (empty)
@@ -9841,6 +10362,8 @@ View Images
 CT Head without Contrast  
   
 FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent with crayons (at least 5).
+
+- **scans**: (none)
 
 #### historicalResults
 
@@ -10810,7 +11333,7 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
 </details>
 
 <details>
-<summary><code>mode: concise</code> (2781 chars)</summary>
+<summary><code>mode: concise</code> (2823 chars)</summary>
 
 ## orders (2)
 
@@ -10842,6 +11365,8 @@ XR Skull 2 Views
 FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent with crayons.  
   
 View Images
+
+- **scans**: (none)
 
 ###### imageStudies (1)
 
@@ -10879,6 +11404,8 @@ View Images
 CT Head without Contrast  
   
 FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent with crayons (at least 5).
+
+- **scans**: (none)
 
 ###### imageStudies (1)
 

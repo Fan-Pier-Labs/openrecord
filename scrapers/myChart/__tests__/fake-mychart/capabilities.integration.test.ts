@@ -69,7 +69,12 @@ describe('capability registry against fake-mychart', () => {
   // read is covered the moment it is added.
 
   const parameterlessReads = CAPABILITIES.filter(
-    (c) => c.kind === 'read' && c.params.every((p) => !p.required) && c.id !== 'download_imaging_study',
+    (c) =>
+      c.kind === 'read' &&
+      c.params.every((p) => !p.required) &&
+      c.id !== 'download_imaging_study' &&
+      // Its provider and reason are optional only for a reschedule; a booking search names them.
+      c.id !== 'get_appointment_slots',
   )
 
   for (const capability of parameterlessReads) {
@@ -96,6 +101,13 @@ describe('capability registry against fake-mychart', () => {
     {
       id: 'get_visit_avs',
       args: async (s) => ({ csn: await firstVisitCsn(s) }),
+    },
+    {
+      id: 'get_appointment_slots',
+      args: async (s) => {
+        const { provider, reason } = await firstBookableReason(s)
+        return { provider_id: provider, reason_for_visit_id: reason }
+      },
     },
     {
       id: 'get_note_content',
@@ -710,6 +722,38 @@ describe('capability registry against fake-mychart', () => {
     expect(disabled.enabled).toBe(false)
   }, 30_000)
 
+  // ── Scheduling writes ─────────────────────────────────────────────────────
+
+  it('books an open slot, moves it, then cancels it, each confirmed against upcoming visits', async () => {
+    const { provider, reason } = await firstBookableReason(session)
+    const { slots } = (await executeCapability(session, 'get_appointment_slots', {
+      provider_id: provider,
+      reason_for_visit_id: reason,
+    })) as { slots: Array<{ DisplayDateTimeUtc: string }> }
+    const [first, later] = slots
+    const booked = (await executeCapability(session, 'schedule_appointment', {
+      provider_id: provider,
+      reason_for_visit_id: reason,
+      slot_start_utc: first!.DisplayDateTimeUtc,
+      comments: 'Routine follow-up',
+    })) as { csn: string; rescheduled: boolean }
+    expect(booked.rescheduled).toBe(false)
+    expect(booked.csn).toBeTruthy()
+
+    const moved = (await executeCapability(session, 'reschedule_appointment', {
+      csn: booked.csn,
+      slot_start_utc: later!.DisplayDateTimeUtc,
+      comments: 'A later time suits better',
+    })) as { csn: string; rescheduled: boolean; originalStillListed: boolean }
+    expect(moved.rescheduled).toBe(true)
+    expect(moved.csn).not.toBe(booked.csn)
+    expect(moved.originalStillListed).toBe(false)
+
+    const cancelled = (await executeCapability(session, 'cancel_appointment', { csn: moved.csn })) as { csn: string; cancelled: unknown[] }
+    expect(cancelled.csn).toBe(moved.csn)
+    expect(cancelled.cancelled).toHaveLength(1)
+  }, 30_000)
+
   it('says what is missing rather than failing obscurely when there is no password', async () => {
     await expect(executeCapability(session, 'setup_totp', {}, {})).rejects.toThrow(
       /password is required/,
@@ -733,6 +777,9 @@ describe('capability registry against fake-mychart', () => {
       'update_emergency_contact',
       'remove_emergency_contact',
       'request_refill',
+      'schedule_appointment',
+      'reschedule_appointment',
+      'cancel_appointment',
       // Submitting an EHI export files a release that the reads above would
       // then see, so it is exercised end to end in its own suite instead:
       // scrapers/myChart/chart/requestedRecords/__tests__/ehiExportFlow.integration.test.ts
@@ -812,6 +859,16 @@ async function firstVisitCsn(session: MyChartRequest): Promise<string> {
   const csn = past.visits.find((visit) => visit.Csn)?.Csn
   expect(csn).toBeTruthy()
   return csn!
+}
+
+/** A provider and a reason get_scheduling_options says that provider can be booked for online. */
+async function firstBookableReason(session: MyChartRequest): Promise<{ provider: string; reason: string }> {
+  const { providers } = (await executeCapability(session, 'get_scheduling_options')) as {
+    providers: Array<{ ID: string; reasonsForVisit: Array<{ Id: string }> }>
+  }
+  const provider = providers.find((p) => p.reasonsForVisit.length > 0)
+  expect(provider).toBeDefined()
+  return { provider: provider!.ID, reason: provider!.reasonsForVisit[0]!.Id }
 }
 
 /** The ID of a care team row whose bio the care team itself could read. */

@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased — cancelling appointments
+
+`cancel_appointment`, everywhere: cancels an upcoming appointment MyChart lets the patient cancel
+online, through the same cancel page and request MyChart's Cancel button uses, and reads Upcoming
+Visits back to confirm it is gone. Appointments MyChart links to it are left booked and listed. In
+the library: `cancelAppointment` and `client.cancelAppointment`. `get_upcoming_visits` now carries
+each visit's `CanDirectlyCancel`.
+
+## Unreleased — booking and rescheduling appointments
+
+Four capabilities, everywhere: `get_scheduling_options` (who the patient can book online, and for
+what), `get_appointment_slots` (open times, or with `reschedule_csn` the times an appointment can
+move to), and the writes `schedule_appointment` and `reschedule_appointment`. Both writes re-find
+the slot, hold it, have MyChart review it, book it, and read Upcoming Visits back as the receipt.
+In the library: `getSchedulingOptions`, `getAppointmentSlots` (each with `fetch…Raw` and
+`process…`) and `scheduleAppointment`. New codes: `MYCHART_SLOT_UNAVAILABLE`,
+`MYCHART_SCHEDULING_REFUSED`, `MYCHART_SCHEDULING_QUESTIONS_REQUIRED`,
+`MYCHART_SCHEDULING_DETAILS_REQUIRED`. `get_upcoming_visits` now carries each visit's
+`CanReschedule`.
+
+## Unreleased — every read is `fetchXRaw`, `processX` and `getX({ mode })`
+
+Each read now has a pure `processX(raw, mode = 'json')`, such as `processMedications`. It turns an
+envelope from `fetchXRaw` into `json`, `standard` or `concise` with no session, so an envelope
+stored earlier can be processed later. Each getter (`getMedications`, `pastVisits`, …) takes a
+`mode` and is `fetchXRaw` then `processX`. `mode: 'raw'` is deprecated: it returns the envelope and
+logs a warning; call `fetchXRaw` instead. With no `mode`, getters return the standard object as
+before. `ModeOption`, `ModeOutput`, `OUTPUT_MODES` and `OutputMode` are exported.
+
 ## Unreleased — `downloadDocument(request, documentId)`
 
 Downloads a Document Center document from a signed-in `MyChartRequest`, like

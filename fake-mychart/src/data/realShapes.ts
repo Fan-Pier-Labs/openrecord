@@ -5033,3 +5033,1294 @@ export const getCeConfiguration = {
   "authorizationMnemonic": false,
   "allowToggleDXT234": false
 } as const;
+
+// --- Signed-in self-scheduling (one instance, December 2026) ---
+// Captured from one instance only, on the existing-provider and reschedule
+// workflows; the new-provider and ticket workflows were not seen signed in.
+
+// /scheduling/getschedulingworkflowdata — the existing-provider and reschedule workflows, unioned
+export const schedulingWorkflowData = {
+  "WorkflowSettings": {
+    "WorkflowType": 0,
+    "FromMinutesOffset": null,
+    "FromDaysOffset": 0,
+    "ToDaysOffset": 0,
+    "NewProvFromDaysOffset": 0,
+    "NewProvToDaysOffset": 0,
+    "TicketId": null,
+    "Csn": "",
+    "RootDecisionTreeId": "",
+    "DecisionTreeNodeId": "",
+    "DecisionTreeAnswerId": null,
+    "DecisionTreeNodeCsn": "",
+    "AllowedProviderIds": null,
+    "PreselectedProviderIds": null,
+    "AllowedDepartmentIds": null,
+    "PreselectedDepartmentIds": null,
+    "PreselectedPatientType": 0,
+    "AllowedReasonForVisitIds": null,
+    "AllowedVisitTypeIds": null,
+    "PreselectedReasonForVisitIds": null,
+    "AllowedSpecialtyIds": [],
+    "PreselectedSpecialtyId": null,
+    "PreselectedSlotUID": null,
+    "PromotedSpecialtyIds": [],
+    "StartDate": null,
+    "EndDate": null,
+    "CampaignId": "",
+    "LinkSource": null,
+    "ReferringPage": null,
+    "TermIds": null,
+    "InsuranceId": null,
+    "ProviderStepSettings": {
+      "ReadOnly": false,
+      "Hide": false,
+      "HideIfOne": false,
+      "Collapse": false,
+      "CollapseIfOne": false
+    },
+    "DepartmentStepSettings": {
+      "ReadOnly": false,
+      "Hide": false,
+      "HideIfOne": false,
+      "Collapse": false,
+      "CollapseIfOne": false
+    },
+    "ReasonForVisitStepSettings": {
+      "ReadOnly": false,
+      "Hide": false,
+      "HideIfOne": false,
+      "Collapse": false,
+      "CollapseIfOne": false
+    },
+    "QuickScheduleStepSettings": null,
+    "SpecialtyStepSettings": {
+      "ReadOnly": false,
+      "Hide": false,
+      "HideIfOne": false,
+      "Collapse": false,
+      "CollapseIfOne": false
+    },
+    "DateRangeSettings": null,
+    "TimePreferences": null,
+    "UseOnFileTimePreferences": false,
+    "SchedulePreferences": {
+      "Days": [],
+      "Times": [],
+      "TimeStrings": []
+    },
+    "DaysOfWeekList": [
+      ""
+    ],
+    "PreselectedFilters": [],
+    "AvailableFilters": [],
+    "AllowTeamScheduling": 0,
+    "ShowTeamBeforeSearch": 0,
+    "SchedulingVerificationSteps": null,
+    "AllowODVVComments": false,
+    "RequireODVVComments": false,
+    "RequireRequestComments": false,
+    "ShowOtherProviderOption": false,
+    "ShowOtherRfvOption": false,
+    "MaxCommentsLength": 0,
+    "RequireECheckInForTelemedicine": false,
+    "MultiPhaseECheckInOn": false,
+    "AllowOpenSchedulingWizard": false,
+    "CanShowProviderFinderDefaultLink": false,
+    "CanShowLocationFinderDefaultLink": false,
+    "AllowOnMyWay": false,
+    "DisableFavoriteAppointments": false,
+    "RequestReasons": [],
+    "RequireRescheduleReason": false,
+    "RescheduleReasons": [],
+    "LocationGroupMethod": 0,
+    "LocationGroupingBehavior": 0,
+    "ProviderNameDisplayFormat": 0,
+    "Viewers": [
+      {
+        "WprId": "",
+        "EptId": null,
+        "Name": "",
+        "Color": null,
+        "Photo": "",
+        "BlobToken": null,
+        "IsSelf": false,
+        "Selected": false,
+        "AdditionalInfo": null
+      }
+    ],
+    "AllowSelectViewers": false,
+    "ShowViewers": false,
+    "ShowInsuranceVerificationStep": false,
+    "ShowDemographicVerificationStep": false,
+    "HasOnDemandVideoVisitSecurity": false,
+    "ShowVideoVisitSidebar": false,
+    "HasQuickScheduleSecurity": false,
+    "ShowEVisitSidebar": false,
+    "HasAppointmentDetailsSecurity": false,
+    "HasProviderDetailsSecurity": false,
+    "IsAlwaysSelfPay": false,
+    "ShowSidebarLinks": false,
+    "GeolocationNumLocationsToSelect": 0,
+    "GeolocationInnerRadius": 0,
+    "GeolocationOuterRadius": 0,
+    "MaxOpenSchedulingApptCount": 0,
+    "CurrentDTE": 0,
+    "IsReservationAllowed": false,
+    "GeolocationDistanceUnits": 0,
+    "GeolocationStreetAddress": [
+      ""
+    ],
+    "Banners": [],
+    "AllowSelfSignup": false,
+    "IsLoginEnabled": false,
+    "TopicIds": [],
+    "TopicNames": [],
+    "IsWorkflowTurnedOn": false,
+    "IsSortingByAvailability": false,
+    "ServiceAreas": null,
+    "StringKey": null,
+    "DisableScheduleAsGuest": false,
+    "DefaultProviderLanguages": [],
+    "IsStandaloneWidget": false,
+    "IsFromPrelogin": false,
+    "IsFromShopperState": false,
+    "HasSeparateLocationSelectionInTicketBundles": false,
+    "IsPatientLocationStepRequired": false,
+    "IsProxy": false,
+    "ProxyContextName": "",
+    "IsAdminLoginFromHyperspace": false,
+    "SkipMobileLogout": false,
+    "AllowMobileSchedulingInlineRedirects": false,
+    "HasPatientLocationRule": false,
+    "EmbeddedConsecutiveSlotLoadLimit": 0,
+    "CanUseCadenceAppointmentRequests": false,
+    "IsInSchedulingDebugMode": false,
+    "DebugModeBanner": null,
+    "SourceWorkflow": 0,
+    "HideBackNavigation": false,
+    "IsDemoMode": false,
+    "FinderType": null,
+    "FromVisits": null,
+    "CanAccessMOVisits": false,
+    "DxoId": null,
+    "UseLegacyQuestionnaires": false
+  },
+  "Providers": [
+    {
+      "Name": "",
+      "NameLastFirst": "",
+      "BioSlug": "",
+      "BioId": "",
+      "PcpType": null,
+      "SpecialtyIds": [
+        ""
+      ],
+      "Specialties": [
+        {
+          "Value": "",
+          "Number": "",
+          "Title": "",
+          "Abbreviation": "",
+          "Abbr": null,
+          "Comment": null,
+          "IsInactive": false,
+          "TitleUtf8": "",
+          "AbbreviationUtf8": "",
+          "IsFallbackUsed": false
+        }
+      ],
+      "PhotoUrl": "",
+      "WebPageUrl": "",
+      "AllowedTelemedicineLocations": "",
+      "PhotoClass": "",
+      "IsStandardProvider": false,
+      "IsPCP": false,
+      "TeamProviders": [],
+      "Languages": [],
+      "Gender": "",
+      "Credentials": "",
+      "ClinicalInterests": [],
+      "Affiliations": null,
+      "SpecialtySearchTerms": [
+        {
+          "Id": "",
+          "Title": "",
+          "Description": null,
+          "IconCategoryValue": 0,
+          "IconPath": null,
+          "TermSlug": null,
+          "TermPageKey": 0
+        }
+      ],
+      "ID": "",
+      "NameUTF8": null
+    }
+  ],
+  "Departments": [
+    {
+      "Name": "",
+      "Address": [
+        ""
+      ],
+      "Coordinates": {
+        "Latitude": 0,
+        "Longitude": 0
+      },
+      "PhoneNumber": "",
+      "OverridePhoneNumber": "",
+      "IsUsingOverridePhoneNumber": false,
+      "TimeZone": {
+        "CacheTimeZone": {
+          "Value": null,
+          "Number": "",
+          "Title": "",
+          "Abbreviation": null,
+          "Abbr": "",
+          "Comment": "",
+          "IsInactive": false,
+          "TitleUtf8": null,
+          "AbbreviationUtf8": null,
+          "IsFallbackUsed": false
+        },
+        "DisplayName": ""
+      },
+      "FromMinutesOffset": null,
+      "FromDaysOffset": 0,
+      "ToDaysOffset": 0,
+      "LookbackDays": 0,
+      "AllowTeamScheduling": null,
+      "AllowAppointmentRequest": false,
+      "DistanceFromHome": 0,
+      "SpecialtyGroupId": "",
+      "IsEnabledForNewProviderWorkflow": false,
+      "HoursOfOperation": [],
+      "PhotoUrl": "",
+      "CanLoginToSchedule": false,
+      "ID": "",
+      "NameUTF8": null
+    }
+  ],
+  "Locations": [
+    {
+      "Name": "",
+      "Address": [],
+      "Coordinates": {
+        "Latitude": null,
+        "Longitude": null
+      },
+      "DistanceFromHome": null,
+      "DepartmentIds": [
+        ""
+      ],
+      "ID": "",
+      "NameUTF8": null
+    }
+  ],
+  "TelehealthLocations": null,
+  "HomeOrganizationName": "",
+  "ProviderDepartmentPairs": [
+    {
+      "ProviderId": "",
+      "DepartmentId": "",
+      "ChildProviderIds": [],
+      "IsTeamMember": false,
+      "CanRequest": false,
+      "CanScheduleTelemedicine": false,
+      "CanLoginToSchedule": false,
+      "VisitTypeInformation": [],
+      "IsInNetwork": false,
+      "PoolLine": null,
+      "PoolTier": null
+    }
+  ],
+  "ReasonsForVisit": [
+    {
+      "Id": "",
+      "CategoryValue": "",
+      "Title": "",
+      "DisplayName": "",
+      "CanDirectSchedule": false,
+      "CanRequest": false,
+      "CanRequestWithoutOverrides": false,
+      "DefaultVisitTypeId": "",
+      "AllowProviderSelect": false,
+      "ReasonForVisitFirst": false,
+      "ProviderFirst": false,
+      "ProviderDisplayString": null,
+      "LocationDisplayString": null,
+      "NumberOfAvailableProviders": 0,
+      "NumberOfAvailableLocations": 0,
+      "ProviderIds": null,
+      "DepartmentIds": null,
+      "DirectProviderDepartmentPairIDs": [
+        ""
+      ],
+      "RequestProviderDepartmentPairIDs": [],
+      "QuickScheduleProviderDepartmentPairIDs": [],
+      "RawApptComponents": null,
+      "ApptComponentItems": {
+        "FromDte": 0,
+        "ExpirationDte": 0
+      },
+      "PhotoUrl": null,
+      "PhotoFileName": "",
+      "SortOrder": 0,
+      "AppointmentRequestIds": [],
+      "SpecialtyGroupId": "",
+      "EnabledForOnDemandVideoVisits": false,
+      "TelemedicineVendorId": null,
+      "TelemedicineVisitTypeId": null,
+      "ScheduledTelemedicineVendorId": null,
+      "OnDemandTelemedicineVendorId": null,
+      "TelemedicineHardwareTestFdiId": null,
+      "UseDeepLinkForHardwareTest": false,
+      "TelemedicineMobileHardwareTestFdiId": null,
+      "EnabledForQuickSchedule": false,
+      "AllowedTelemedicineLocations": null,
+      "AvailablePlatformsForLocalQuickSchedule": null,
+      "AvailablePlatformsForLocalOnDemand": null,
+      "InternallyAvailableForTelehealth": false,
+      "ExternallyAvailableForTelehealth": false,
+      "OnDemandRFV": null,
+      "OnDemandOrganization": null,
+      "OnDemandSlot": null,
+      "LineInWDF40040": null,
+      "LineInWDF15000": null,
+      "InitiallyHidden": false,
+      "Description": "",
+      "IconCategoryId": 0,
+      "CustomImage": "",
+      "HasIncompleteSchedulingData": false,
+      "ExpectedPatientType": 0,
+      "HasPool": false,
+      "Pool": null,
+      "IconImageUrl": null,
+      "IsPlaceholder": false
+    }
+  ],
+  "ReasonForVisitDepartmentOverrides": [],
+  "VisitTypes": [
+    {
+      "Name": null,
+      "DisplayName": "",
+      "AllowProviderSelect": false,
+      "AllowChangeProvAndLocInResched": false,
+      "DefaultTelehealthMode": 0,
+      "AllowedTelehealthModes": [
+        0
+      ],
+      "TelehealthModeDisplayNames": {
+        "*": ""
+      },
+      "SchedulingInstructions": [],
+      "QuestionnaireId": "",
+      "DecisionTreeId": "",
+      "AnonymousSchedulingDecisionTreeId": "",
+      "CustomStepBodyKey": null,
+      "CustomStepHeader": null,
+      "CustomStepContinueButtonText": null,
+      "FromMinutesOffset": null,
+      "FromDaysOffset": null,
+      "ToDaysOffset": null,
+      "AllowTeamScheduling": null,
+      "IsAdvanced": false,
+      "IsConditionalPanel": null,
+      "CanLoadMoreTiers": false,
+      "TierSearchRange": null,
+      "Tier": 0,
+      "PoolLine": null,
+      "IsPlaceholder": false,
+      "ShowPanelAsMultipleVisits": false,
+      "MenuLinkUri": "",
+      "MenuLinkCompleteUri": null,
+      "DataAttributes": null,
+      "HasSeparateLocationSelectionInPanels": false,
+      "ShowLocationStepForTelehealthVisit": false,
+      "AllowProviderStepInDirectSched": false,
+      "ActionPreviews": [],
+      "ID": "",
+      "NameUTF8": null
+    }
+  ],
+  "ActionPreviews": [],
+  "VisitTypeDepartmentOverrides": [
+    {
+      "VisitTypeId": "",
+      "DepartmentId": "",
+      "FromMinutesOffset": 0,
+      "FromDaysOffset": 0,
+      "ToDaysOffset": null,
+      "AllowTeamScheduling": 0
+    }
+  ],
+  "Specialties": [],
+  "Tickets": [],
+  "OrderMap": {},
+  "OriginalAppointmentInfo": {
+    "BundleId": "",
+    "FromDte": null,
+    "ToDte": null,
+    "Dat": "",
+    "SingleReasonForVisitId": "",
+    "BundleReasonForVisitId": "",
+    "OriginalAppointments": [
+      {
+        "VisitTypes": [
+          {
+            "Name": null,
+            "DisplayName": "",
+            "AllowProviderSelect": false,
+            "AllowChangeProvAndLocInResched": false,
+            "DefaultTelehealthMode": 0,
+            "AllowedTelehealthModes": [
+              0
+            ],
+            "TelehealthModeDisplayNames": {
+              "*": ""
+            },
+            "SchedulingInstructions": [],
+            "QuestionnaireId": "",
+            "DecisionTreeId": "",
+            "AnonymousSchedulingDecisionTreeId": "",
+            "CustomStepBodyKey": null,
+            "CustomStepHeader": null,
+            "CustomStepContinueButtonText": null,
+            "FromMinutesOffset": null,
+            "FromDaysOffset": null,
+            "ToDaysOffset": null,
+            "AllowTeamScheduling": null,
+            "IsAdvanced": false,
+            "IsConditionalPanel": null,
+            "CanLoadMoreTiers": false,
+            "TierSearchRange": null,
+            "Tier": null,
+            "PoolLine": null,
+            "IsPlaceholder": false,
+            "ShowPanelAsMultipleVisits": false,
+            "MenuLinkUri": "",
+            "MenuLinkCompleteUri": null,
+            "DataAttributes": null,
+            "HasSeparateLocationSelectionInPanels": false,
+            "ShowLocationStepForTelehealthVisit": false,
+            "AllowProviderStepInDirectSched": false,
+            "ActionPreviews": [],
+            "ID": "",
+            "NameUTF8": null
+          }
+        ],
+        "Dat": "",
+        "Slot": {
+          "ProviderId": "",
+          "SlotProviderIds": [],
+          "DepartmentId": "",
+          "VisitTypeId": "",
+          "Dte": 0,
+          "EncryptedDte": "",
+          "DisplayDateTimeUtc": "",
+          "DisplayInstantUtc": 0,
+          "DisplayDte": 0,
+          "DteUtc": 0,
+          "ArrivalDteUtc": null,
+          "InternalStartTime": 0,
+          "StartTime": 0,
+          "StartTimeUtc": 0,
+          "ArrivalTime": null,
+          "ArrivalTimeUtc": null,
+          "DateTime": "",
+          "TimeZoneMarker": "",
+          "PrimaryProvLengthInMin": 0,
+          "ClientDatabaseMinuteOffset": 0,
+          "IsApptSrchHeld": false,
+          "VisitIndex": 0,
+          "DateString": "",
+          "TimeString": "",
+          "ReservationExpirationTimeString": null,
+          "ReservationKey": null,
+          "ShowTimeZoneMarker": false,
+          "DeeplinkURL": null,
+          "Uid": null,
+          "Hour": 0,
+          "Minute": 0,
+          "DaysAhead": 0,
+          "YearUtc": 0,
+          "MonthUtc": 0,
+          "DayUtc": 0,
+          "HourUtc": 0,
+          "MinuteUtc": 0,
+          "TimeZoneOffsetInMinutes": 0,
+          "TelehealthMode": 0,
+          "LengthInMinutes": 0,
+          "EffectiveApptTime": 0,
+          "IsAllowedDuplicate": false,
+          "IsDisallowedDuplicate": false,
+          "DuplicateEncounterDte": null,
+          "DuplicateVisitTypeName": "",
+          "IsPreselected": false,
+          "IsRequest": false
+        },
+        "Providers": [
+          {
+            "Name": "",
+            "NameLastFirst": "",
+            "BioSlug": "",
+            "BioId": "",
+            "PcpType": null,
+            "SpecialtyIds": [
+              ""
+            ],
+            "Specialties": [],
+            "PhotoUrl": "",
+            "WebPageUrl": "",
+            "AllowedTelemedicineLocations": "",
+            "PhotoClass": "",
+            "IsStandardProvider": false,
+            "IsPCP": false,
+            "TeamProviders": [],
+            "Languages": [],
+            "Gender": "",
+            "Credentials": "",
+            "ClinicalInterests": [],
+            "Affiliations": null,
+            "SpecialtySearchTerms": [
+              {
+                "Id": "",
+                "Title": "",
+                "Description": null,
+                "IconCategoryValue": 0,
+                "IconPath": null,
+                "TermSlug": null,
+                "TermPageKey": 0
+              }
+            ],
+            "ID": "",
+            "NameUTF8": null
+          }
+        ],
+        "Departments": [
+          {
+            "Name": "",
+            "Address": [
+              ""
+            ],
+            "Coordinates": {
+              "Latitude": 0,
+              "Longitude": 0
+            },
+            "PhoneNumber": "",
+            "OverridePhoneNumber": "",
+            "IsUsingOverridePhoneNumber": false,
+            "TimeZone": {
+              "CacheTimeZone": {
+                "Value": null,
+                "Number": "",
+                "Title": "",
+                "Abbreviation": null,
+                "Abbr": "",
+                "Comment": "",
+                "IsInactive": false,
+                "TitleUtf8": null,
+                "AbbreviationUtf8": null,
+                "IsFallbackUsed": false
+              },
+              "DisplayName": ""
+            },
+            "FromMinutesOffset": null,
+            "FromDaysOffset": null,
+            "ToDaysOffset": null,
+            "LookbackDays": 0,
+            "AllowTeamScheduling": null,
+            "AllowAppointmentRequest": false,
+            "DistanceFromHome": 0,
+            "SpecialtyGroupId": "",
+            "IsEnabledForNewProviderWorkflow": false,
+            "HoursOfOperation": [],
+            "PhotoUrl": null,
+            "CanLoginToSchedule": false,
+            "ID": "",
+            "NameUTF8": null
+          }
+        ],
+        "TicketFromDte": null,
+        "TicketToDte": null,
+        "TelehealthMode": 0,
+        "TicketName": "",
+        "RelatedAppointments": [],
+        "PatientInstruction": "",
+        "HasFutureAppointment": false,
+        "BundleId": "",
+        "AppointmentRequestIds": []
+      }
+    ],
+    "IsForceSameDay": false
+  },
+  "OnDemandTelehealthData": {
+    "TelehealthLocations": [
+      {
+        "Number": "",
+        "Value": "",
+        "Title": "",
+        "Abbreviation": "",
+        "SelectedByDefault": false,
+        "SubLocations": [
+          {
+            "Number": "",
+            "Value": "",
+            "Title": "",
+            "Abbreviation": "",
+            "SelectedByDefault": false,
+            "SubLocations": [],
+            "ID": null,
+            "Name": null,
+            "NameUTF8": null
+          }
+        ],
+        "ID": null,
+        "Name": null,
+        "NameUTF8": null
+      }
+    ],
+    "VideoVisitWaitTime": null,
+    "OnDemandVideoVisitCSN": null,
+    "XOrgId": null,
+    "XOrgCSN": null,
+    "ExistingVideoVisitCSN": null,
+    "ExistingVideoVisitProviders": null,
+    "ShowEmailOption": false,
+    "ShowSMSOption": false,
+    "CheckEmailOption": false,
+    "CheckSMSOption": false,
+    "EmailAddress": null,
+    "PhoneNumber": null,
+    "AreNewODVVsEnabled": false,
+    "IsPushNotificationEnabled": false,
+    "IsXOrgEnabled": false,
+    "InXOrgQueue": false,
+    "OnDemandVideoVisitError": false,
+    "HideInsuranceStepForXOrg": false,
+    "HideSchedulingOptions": false,
+    "ExpandSplashPageByDefault": false,
+    "HideEstimatedWait": false,
+    "HideEstimatedCost": false,
+    "ShowEstimatedCostForXORG": false,
+    "ShowEstimatedWaitForXORG": false,
+    "RequireLocationConfirmation": false,
+    "HomeLogoURL": null
+  },
+  "FavoriteAppointments": [],
+  "SchedulingMenusViewModels": [],
+  "LoadError": null,
+  "IsWidget": false,
+  "PreselectedTicketStatus": 0,
+  "CanAccessVisitsList": false,
+  "OtherRfvUrl": null,
+  "OtherRfvFilename": ""
+} as const;
+
+// /decisiontrees/decisiontree/nextstep (the signed-in tree; the anonymous one is not conformed)
+export const decisionTreeNextStep = {
+  "NextInputNode": {
+    "CSN": "",
+    "ID": "",
+    "Type": 0,
+    "IsFirst": false,
+    "Question": null,
+    "Questionnaire": null,
+    "Insurance": null,
+    "DecisionTree": null,
+    "DeclutterNavigationButtons": false
+  },
+  "TraversalInfo": {
+    "TreeID": "",
+    "TreeAnswerID": "",
+    "SourceWorkflow": 0,
+    "RestartTree": false,
+    "TreeWasDirty": false,
+    "TreeWasLocked": false,
+    "IsTraversalComplete": false,
+    "AdditionalContext": {
+      "VisitTypeID": "",
+      "TicketID": null,
+      "AppointmentRequestIds": null,
+      "OriginalApptDAT": null,
+      "FavoriteApptDAT": null,
+      "OrdersString": null,
+      "IsFromPrelogin": false,
+      "SchedulingWorkflowType": 0,
+      "TermIds": null,
+      "SchedGrouperIds": null,
+      "IsAuthenticatedWidget": false
+    },
+    "ParentAnswerID": null,
+    "UseReactQuestionnairesAndQuestions": false
+  }
+} as const;
+
+// /scheduling/evaluatequestionnaireanswers
+export const evaluateQuestionnaireAnswers = {
+  "StopScheduling": false,
+  "Instructions": "",
+  "ReloadDynamicData": 0,
+  "VisitTypeId": null,
+  "StopLqfChain": false,
+  "HqaId": "",
+  "LqfId": "",
+  "ProvidersToSelect": [],
+  "ReplacedAllOriginalProviders": false
+} as const;
+
+// /scheduling/getslots
+export const schedulingGetSlots = {
+  "Solutions": [
+    {
+      "Slots": [
+        {
+          "ProviderId": "",
+          "SlotProviderIds": [],
+          "DepartmentId": "",
+          "VisitTypeId": "",
+          "Dte": 0,
+          "EncryptedDte": "",
+          "DisplayDateTimeUtc": "",
+          "DisplayInstantUtc": 0,
+          "DisplayDte": 0,
+          "DteUtc": 0,
+          "ArrivalDteUtc": 0,
+          "InternalStartTime": 0,
+          "StartTime": 0,
+          "StartTimeUtc": 0,
+          "ArrivalTime": 0,
+          "ArrivalTimeUtc": 0,
+          "DateTime": "",
+          "TimeZoneMarker": "",
+          "PrimaryProvLengthInMin": 0,
+          "ClientDatabaseMinuteOffset": 0,
+          "IsApptSrchHeld": false,
+          "VisitIndex": 0,
+          "DateString": "",
+          "TimeString": "",
+          "ReservationExpirationTimeString": null,
+          "ReservationKey": null,
+          "ShowTimeZoneMarker": false,
+          "DeeplinkURL": null,
+          "Uid": null,
+          "Hour": 0,
+          "Minute": 0,
+          "DaysAhead": 0,
+          "YearUtc": 0,
+          "MonthUtc": 0,
+          "DayUtc": 0,
+          "HourUtc": 0,
+          "MinuteUtc": 0,
+          "TimeZoneOffsetInMinutes": 0,
+          "TelehealthMode": 0,
+          "LengthInMinutes": 0,
+          "EffectiveApptTime": 0,
+          "IsAllowedDuplicate": false,
+          "IsDisallowedDuplicate": false,
+          "DuplicateEncounterDte": null,
+          "DuplicateVisitTypeName": "",
+          "IsPreselected": false,
+          "IsRequest": false
+        }
+      ],
+      "HasPassedFilterCheck": false
+    }
+  ],
+  "ErrorCode": null,
+  "ContinueInfo": {
+    "State": 0,
+    "SearchRangeStartDte": 0,
+    "SearchRangeEndDte": 0,
+    "NextProviderIndex": "",
+    "IsStopSearch": false
+  }
+} as const;
+
+// /scheduling/reserveappointment
+export const reserveAppointment = {
+  "IsSuccess": false,
+  "Error": {
+    "ErrorCode": "",
+    "ErrorMessage": [],
+    "PatientFriendlyErrorMessage": [
+      ""
+    ],
+    "PatientFriendlyErrorMessageTitle": "",
+    "PatientFriendlyErrorMessageButtonText": "",
+    "IsPatientFriendlyErrorMessageRecoverable": false,
+    "IsPatientFriendlyErrorMessageIconHidden": false,
+    "BackUrl": null,
+    "IsPrelogin": false
+  },
+  "Reservations": [
+    {
+      "ReservationKey": "",
+      "ReservationExpirationTimeString": ""
+    }
+  ]
+} as const;
+
+// /scheduling/reviewappointment — and /scheduling/scheduleappointment, which answers the same shape
+export const scheduleAppointmentResult = {
+  "Success": false,
+  "Warnings": [],
+  "Error": {
+    "ErrorCode": "",
+    "ErrorMessage": [],
+    "PatientFriendlyErrorMessage": [
+      ""
+    ],
+    "PatientFriendlyErrorMessageTitle": "",
+    "PatientFriendlyErrorMessageButtonText": "",
+    "IsPatientFriendlyErrorMessageRecoverable": false,
+    "IsPatientFriendlyErrorMessageIconHidden": false,
+    "BackUrl": null,
+    "IsPrelogin": false
+  },
+  "PatientInstructionsHtml": null,
+  "Appointments": [
+    {
+      "CSN": "",
+      "UCI": "",
+      "WasScheduledOnRemoteDeployment": false,
+      "IsECheckInAvailable": false,
+      "VisitPayment": {
+        "Amount": "",
+        "Type": 0,
+        "RawAmount": 0
+      },
+      "PatientInstructionsHTML": "",
+      "DepartmentInstructions": [
+        ""
+      ],
+      "ArrivalLocation": "",
+      "CanShowAppointmentTime": false,
+      "TelehealthMode": 0,
+      "DisplayName": "",
+      "AppointmentLength": 0,
+      "ArrivalTime": 0,
+      "ArrivalTimeString": "",
+      "CanSaveAsFavorite": false,
+      "CanAddToWaitListWithFastPass": false,
+      "AddToWaitListByDefault": false,
+      "IsExpectedArrival": false
+    }
+  ],
+  "CommentsSettings": {
+    "AreCommentsAllowed": false,
+    "AreCommentsRequired": false,
+    "MaxCommentsLength": 0
+  },
+  "HasMobileLoginToken": false,
+  "VTMWarnings": [],
+  "ChiefComplaints": [],
+  "IsChiefComplaintAllowed": false
+} as const;
+
+// /visits/cancel — the JSON the page passes its CancelAppointmentDirectController inline
+export const cancelAppointmentPage = {
+  "Dat": null,
+  "Appointment": null,
+  "AppointmentsToBeCanceled": [
+    {
+      "HasPaymentFeature": false,
+      "HasQuestionnaireFeature": false,
+      "HasNewPvdFeature": false,
+      "PatientEstimateId": "",
+      "CanShowEstimates": false,
+      "EstimatesUrl": "",
+      "HasSurgicalProcedures": false,
+      "EncryptedCsn": "",
+      "EncryptedDat": "",
+      "IsEVisit": false,
+      "WaitTimeHours": null,
+      "WaitTimeMinutes": null,
+      "IsOnWaitList": false,
+      "CanAddToWaitList": false,
+      "CanRemoveFromWaitList": false,
+      "CanShowWaitList": false,
+      "HasDenyJoiningVideoVisits": false,
+      "Questionnaires": [],
+      "ServiceName": null,
+      "QuestionnaireAvailableDateString": null,
+      "HasAdditionalActions": false,
+      "CanShowArrivalAdditionalActions": false,
+      "HasPatientVisitGuide": false,
+      "ShowPatientVisitGuide": false,
+      "LimitVisitGuideToEncounter": false,
+      "CanShowDepartmentDirections": false,
+      "IsFromScheduling": false,
+      "IsFromRescheduling": false,
+      "IsAlreadyScheduledTicket": false,
+      "IsTicketUnavailable": false,
+      "IsSignInFailed": false,
+      "IsSignInInProgress": false,
+      "CanShowConfirmation": false,
+      "ShouldShowGuideBanner": false,
+      "PatientInstructionsHTML": "",
+      "HasNoVisibleQuestionnaires": false,
+      "CanShowQuestionnaireContent": false,
+      "VisibleQuestionnaires": [],
+      "IncompleteQuestionnaireCount": 0,
+      "ClinicSteps": [],
+      "HasClinicSteps": false,
+      "HasDepartmentContent": false,
+      "AdditionalActions": {},
+      "ECheckInBarcode": "",
+      "IsInHelloPatientWindow": false,
+      "IsECheckInConfirmationView": false,
+      "ECheckInHasQuestionnaireLink": false,
+      "ECheckInHasQuestionnaireStep": false,
+      "CancelLinkType": null,
+      "HasUnavailableQuestionnaires": false,
+      "IsSelfSignupAllowed": false,
+      "SelfSignupToken": null,
+      "SelfSignupCustomUrl": null,
+      "ClientId": null,
+      "TelemedicineGuideBannerViewModel": {
+        "HeaderText": null,
+        "DetailText": null,
+        "AssistiveText": null,
+        "ButtonLabel": null,
+        "ButtonAssistiveText": null,
+        "ButtonUrl": null,
+        "ButtonID": null,
+        "ButtonClass": null,
+        "ButtonData": null,
+        "TelephoneLink": null,
+        "ButtonLabelSecondary": null,
+        "ButtonUrlSecondary": null,
+        "ButtonIDSecondary": null,
+        "ButtonClassSecondary": null,
+        "ButtonAriaDescribedByContentSecondary": null,
+        "ButtonAriaDescribedByIdSecondary": null,
+        "ButtonDataSecondary": null,
+        "DisableDetailTextHtmlEncoding": false,
+        "BannerType": null,
+        "BannerTypeReact": null,
+        "IconOverride": null,
+        "IconAltTextOverride": null,
+        "FontSize": 0,
+        "UseH3Header": false
+      },
+      "IsInfinite": false,
+      "NumberOfAvailableAppointments": 0,
+      "AppointmentName": null,
+      "ScheduleAppointmentUri": null,
+      "CanShowConfirmButton": false,
+      "CanShowPaymentsButton": false,
+      "CanShowHardwareTestButton": false,
+      "ShouldShowTeleMode": false,
+      "TextMessageResult": 0,
+      "HasArrivalError": false,
+      "Csn": "",
+      "Id": "",
+      "ReferenceID": "",
+      "OrganizationLinks": [],
+      "PrimaryOrganizationLink": null,
+      "Organization": {
+        "OrganizationId": "",
+        "OrganizationIdentifier": "",
+        "RelatedOrganizations": null,
+        "HasChildOrgs": false,
+        "CELocationId": null,
+        "CELocationHSI": null,
+        "WebsiteName": null,
+        "OrganizationName": "",
+        "MyChartAppName": null,
+        "SsnLabel": null,
+        "IsLocal": false,
+        "LogoUrl": "",
+        "TermsAndConditionsUrl": null,
+        "ProxyTermsAndConditionsUrl": null,
+        "Address": [
+          ""
+        ],
+        "DisplayAddress": null,
+        "DiscreteAddress": {
+          "StreetAddress": [
+            ""
+          ],
+          "City": "",
+          "State": "",
+          "StateName": "",
+          "Zip": "",
+          "Country": ""
+        },
+        "ContactInformation": null,
+        "UrlList": [
+          {
+            "Type": 0,
+            "Value": ""
+          }
+        ],
+        "IsSSO": false,
+        "IncompleteH2GSetup": false,
+        "LastEncounterInfo": null,
+        "IsGeneric": false,
+        "PayerOrgDetails": {
+          "OrganizationId": null,
+          "IsPayerOnly": false,
+          "IsPayvider": false,
+          "IsPayer": false,
+          "IsPayerLicensedForMyChart": false,
+          "PayerChildWebsiteName": null,
+          "PayerDXO": null,
+          "PayerChildH2GAuthUrl": null,
+          "PayerCvgLogo": null,
+          "PayerCvgLogoMagicId": null,
+          "PayerCvgToken": null,
+          "PayerCvgName": null
+        },
+        "IsMyChartCentral": false,
+        "IsSameOrganization": false
+      },
+      "EncodedOrgID": null,
+      "Month": 0,
+      "DateOfMonth": "",
+      "Year": "",
+      "IsLocal": false,
+      "IsNonEpic": false,
+      "IsSingleProvider": false,
+      "Telemedicine": null,
+      "EVisit": null,
+      "CanShowTelemedicine": false,
+      "Dat": "",
+      "Date": "",
+      "Time": "",
+      "IsClientTime": false,
+      "ClientTimeZoneMarker": "",
+      "EncounterType": 0,
+      "VisitTypeName": "",
+      "Instant": "",
+      "ArrivalTime": "",
+      "CanShowArrivalTime": false,
+      "EarlyArrivalReason": "",
+      "DurationInMinutes": 0,
+      "HasDuration": false,
+      "Copay": null,
+      "CanShowPayments": false,
+      "ShortDate": "",
+      "IsTimeToBeDetermined": false,
+      "IsHideVisitTime": false,
+      "CanShowAppointmentTime": false,
+      "TimeZone": "",
+      "Providers": [
+        {
+          "EncryptedId": "",
+          "Name": "",
+          "Type": 0,
+          "PhotoUrl": "",
+          "PhotoLink": "",
+          "WebPageUrl": "",
+          "HasPhotoOnBlob": false,
+          "PhotoBlobToken": "",
+          "IsPerson": false,
+          "Department": {
+            "Id": "",
+            "Name": "",
+            "Address": [
+              ""
+            ],
+            "HasAddress": false,
+            "PhoneNumber": "",
+            "Instructions": [
+              ""
+            ],
+            "ShouldShowInstructions": false,
+            "TimeZone": "",
+            "ArrivalLocation": "",
+            "Specialty": {
+              "Value": "",
+              "Title": "",
+              "TitleUtf8": null,
+              "Abbreviation": ""
+            },
+            "CanShowDrivingDirections": false,
+            "IsPreadmissionLocation": false
+          },
+          "PhotoClass": ""
+        }
+      ],
+      "OtherProviders": [],
+      "NumberOfOthers": 0,
+      "PrimaryProvider": {
+        "EncryptedId": "",
+        "Name": "",
+        "Type": 0,
+        "PhotoUrl": "",
+        "PhotoLink": "",
+        "WebPageUrl": "",
+        "HasPhotoOnBlob": false,
+        "PhotoBlobToken": "",
+        "IsPerson": false,
+        "Department": {
+          "Id": "",
+          "Name": "",
+          "Address": [
+            ""
+          ],
+          "HasAddress": false,
+          "PhoneNumber": "",
+          "Instructions": [
+            ""
+          ],
+          "ShouldShowInstructions": false,
+          "TimeZone": "",
+          "ArrivalLocation": "",
+          "Specialty": {
+            "Value": "",
+            "Title": "",
+            "TitleUtf8": null,
+            "Abbreviation": ""
+          },
+          "CanShowDrivingDirections": false,
+          "IsPreadmissionLocation": false
+        },
+        "PhotoClass": ""
+      },
+      "PrimaryProviderName": "",
+      "PrimaryDepartment": {
+        "Id": "",
+        "Name": "",
+        "Address": [
+          ""
+        ],
+        "HasAddress": false,
+        "PhoneNumber": "",
+        "Instructions": [
+          ""
+        ],
+        "ShouldShowInstructions": false,
+        "TimeZone": "",
+        "ArrivalLocation": "",
+        "Specialty": {
+          "Value": "",
+          "Title": "",
+          "TitleUtf8": null,
+          "Abbreviation": ""
+        },
+        "CanShowDrivingDirections": false,
+        "IsPreadmissionLocation": false
+      },
+      "CanRequestCancel": false,
+      "IsCanceled": false,
+      "CanReschedule": false,
+      "RescheduledDat": "",
+      "IsDetailsEnabled": false,
+      "IsInHomeVisit": false,
+      "ECheckIn": {
+        "Status": {
+          "Value": "",
+          "Title": "",
+          "Abbreviation": ""
+        },
+        "IsNotStarted": false,
+        "IsInProgress": false,
+        "IsComplete": false,
+        "Barcode": "",
+        "HasBarcodeStep": false,
+        "ClinicSteps": [],
+        "RequiredECheckInSteps": [],
+        "OptionalECheckInSteps": [],
+        "UnavailableECheckInSteps": [],
+        "HasQuestionnaireLink": false,
+        "IsAdmission": false,
+        "IsSurgery": false,
+        "IsQnrAfterBarcode": false,
+        "IsConfirmationView": false,
+        "SignUpLink": null,
+        "HasSignUpLink": false,
+        "IsRequiredForTelemedicine": false,
+        "CanShow": false,
+        "HasPaymentECheckInStep": false,
+        "HasQuestionnaireStep": false,
+        "IsInHelloPatientWindow": false,
+        "MultiPhaseOn": false
+      },
+      "CanShowECheckIn": false,
+      "ShouldDeprecateECheckInBrand": false,
+      "IsMultiPhaseOn": false,
+      "CanShowECheckInComplete": false,
+      "IsECheckInComplete": false,
+      "HasChildrenNeedingECheckIn": false,
+      "NextIncompleteVisitECheckInCsn": null,
+      "IsEcheckInEnabled": false,
+      "IsECheckInIncomplete": false,
+      "CanECheckIn": false,
+      "ShouldShowECheckInInGuideBanner": false,
+      "CanShowAddToCalendar": false,
+      "IsPastVisit": false,
+      "HighlightDate": "",
+      "IsDrivingDirectionsEnabled": false,
+      "ConfirmationStatus": 0,
+      "IsConfirmed": false,
+      "IsCancelRequestSent": false,
+      "CanDirectlyCancel": false,
+      "IsUsingFallbackVisitTypeName": false,
+      "ChiefComplaint": "",
+      "Diagnoses": null,
+      "HasSentUpgradeRequest": false,
+      "CanSendUpgradeRequest": false,
+      "IsUserInitiatedArrivalAllowed": false,
+      "SelfArrivalMechanism": 0,
+      "SelfArrivalBannerViewModel": null,
+      "GeolocationArrival": 0,
+      "ArrivalStatus": 0,
+      "PatientNextStepInstructions": "",
+      "ArrivalAdditionalActions": [],
+      "IsArrived": false,
+      "IsProxyRequestMinorFormOn": false,
+      "ProxyRequestMinorForm": "",
+      "GuestPatientFirstName": null,
+      "TelehealthMode": 0,
+      "IsUnverifiedOnDemandVideoVisit": false,
+      "EncryptedLvvId": null,
+      "InProgress": false,
+      "IsResidentialMed": false,
+      "ShowPFIOLink": false,
+      "IsCEOptedIn": false,
+      "UserMyChartStatus": 0,
+      "EncounterIsSurgery": false,
+      "EncounterIsEDVisit": false,
+      "IsPreadmission": false,
+      "SurgeryTimeOfDay": 0,
+      "PreadmissionLocation": null,
+      "Cases": null,
+      "IsHovPreadmission": false,
+      "HasProcedures": false,
+      "NumberOfProcedures": 0,
+      "SurgicalProcedures": null,
+      "ComponentVisits": null,
+      "HasComponentVisits": false,
+      "HasPaymentInfo": false,
+      "IsFullyPaid": false,
+      "HasRequiredMinimumPrepay": false,
+      "RequiredPaymentDueDate": null,
+      "CompleteECheckInCount": 0,
+      "TotalECheckInCount": 0,
+      "EpisodeDetails": {
+        "GestationalAge": ""
+      }
+    }
+  ],
+  "LinkedAppointments": null,
+  "CancelReasons": [],
+  "CancelReasonRequired": false,
+  "AllowComments": false,
+  "IsAlreadyCanceled": false,
+  "Copay": null,
+  "EdDat": "",
+  "Error": null,
+  "AllowCancelSequentialAppointments": false,
+  "IsDirectLink": false,
+  "DepartmentPhone": ""
+} as const;
+
+// /visits/cancel/cancelappointmentdirect
+export const cancelAppointmentDirect = {
+  "Success": false,
+  "DepartmentPhone": null,
+  "Error": null
+} as const;

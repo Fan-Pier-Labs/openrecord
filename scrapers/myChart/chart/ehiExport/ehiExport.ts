@@ -4,6 +4,7 @@ import type { MyChartRequest } from '../../core/myChartRequest';
 import { MyChartResponseError, RawCollector, type RawResponse } from '../../core/rawResponse';
 import { CodedError } from '../../../../shared/detailedError';
 import { ehiExportProcessor, type EhiExportStandard } from './ehiExport.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type { EhiExportStandard, EhiTemplateStandard } from './ehiExport.processor';
 export { ehiExportProcessor } from './ehiExport.processor';
@@ -37,7 +38,10 @@ export async function postEhiTemplates(collector: RawCollector, token: string): 
   }
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function getEhiExportTemplates(mychartRequest: MyChartRequest): Promise<EhiExportStandard> {
-  return ehiExportProcessor.standard(await fetchEhiExportRaw(mychartRequest));
+/** What `fetchEhiExportRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processEhiExport = processorFor(ehiExportProcessor, 'fetchEhiExportRaw');
+
+/** `fetchEhiExportRaw`, then `processEhiExport` in `mode` (default `json`). */
+export async function getEhiExportTemplates<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, { mode }: ModeOption<M> = {}): Promise<ModeOutput<EhiExportStandard, M>> {
+  return processEhiExport(await fetchEhiExportRaw(mychartRequest), mode);
 }

@@ -3,6 +3,7 @@
 import type { MyChartRequest } from '../../core/myChartRequest';
 import { RawCollector, type RawResponse } from '../../core/rawResponse';
 import { providerDetailsProcessor, type ProviderDetailsStandard } from './providerDetails.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type { ProviderDetailsStandard } from './providerDetails.processor';
 export { providerDetailsProcessor } from './providerDetails.processor';
@@ -20,6 +21,10 @@ export async function fetchProviderDetailsRaw(mychartRequest: MyChartRequest, pr
   return collector.toRaw();
 }
 
-export async function getProviderDetails(mychartRequest: MyChartRequest, providerId: string): Promise<ProviderDetailsStandard> {
-  return providerDetailsProcessor.standard(await fetchProviderDetailsRaw(mychartRequest, providerId));
+/** What `fetchProviderDetailsRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processProviderDetails = processorFor(providerDetailsProcessor, 'fetchProviderDetailsRaw');
+
+/** `fetchProviderDetailsRaw`, then `processProviderDetails` in `mode` (default `json`). */
+export async function getProviderDetails<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, providerId: string, { mode }: ModeOption<M> = {}): Promise<ModeOutput<ProviderDetailsStandard, M>> {
+  return processProviderDetails(await fetchProviderDetailsRaw(mychartRequest, providerId), mode);
 }

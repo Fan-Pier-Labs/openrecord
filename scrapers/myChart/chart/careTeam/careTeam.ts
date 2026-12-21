@@ -6,6 +6,7 @@ import { RawCollector, type RawResponse } from '../../core/rawResponse';
 import { rec } from '../../processors/read';
 import { logger } from '../../../../shared/logger';
 import { careTeamProcessor, type CareTeamStandard } from './careTeam.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type { CareTeamStandard, CareTeamProviderStandard } from './careTeam.processor';
 export { careTeamProcessor } from './careTeam.processor';
@@ -88,11 +89,14 @@ function detailsIdOf(provider: unknown): string | null {
   return links && typeof p.ID === 'string' && p.ID !== '' ? p.ID : null;
 }
 
+/** What `fetchCareTeamRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processCareTeam = processorFor(careTeamProcessor, 'fetchCareTeamRaw');
+
 /**
  * The standard object — what `mode: 'json'` returns. Throws rather than
  * reporting an empty team when `Load` did not answer with a recognizable
  * envelope.
  */
-export async function getCareTeam(mychartRequest: MyChartRequest): Promise<CareTeamStandard> {
-  return careTeamProcessor.standard(await fetchCareTeamRaw(mychartRequest));
+export async function getCareTeam<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, { mode }: ModeOption<M> = {}): Promise<ModeOutput<CareTeamStandard, M>> {
+  return processCareTeam(await fetchCareTeamRaw(mychartRequest), mode);
 }
