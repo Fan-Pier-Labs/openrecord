@@ -620,6 +620,11 @@ export {
   type AppointmentSlotStandard,
 } from '../../../scrapers/myChart/chart/scheduling/scheduling';
 export {
+  cancelAppointment,
+  type CancelAppointmentParams,
+  type CancelledAppointment,
+} from '../../../scrapers/myChart/chart/scheduling/cancelAppointment';
+export {
   getRequestedRecords,
   fetchRequestedRecordsRaw,
   requestedRecordsProcessor,

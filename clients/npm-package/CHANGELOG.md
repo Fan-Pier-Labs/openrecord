@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — cancelling appointments
+
+`cancel_appointment`, everywhere: cancels an upcoming appointment MyChart lets the patient cancel
+online, through the same cancel page and request MyChart's Cancel button uses, and reads Upcoming
+Visits back to confirm it is gone. Appointments MyChart links to it are left booked and listed. In
+the library: `cancelAppointment` and `client.cancelAppointment`. `get_upcoming_visits` now carries
+each visit's `CanDirectlyCancel`.
+
 ## Unreleased — booking and rescheduling appointments
 
 Four capabilities, everywhere: `get_scheduling_options` (who the patient can book online, and for
