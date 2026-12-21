@@ -82,6 +82,7 @@ import {
   type AppointmentSlotsOptions,
   type ScheduleAppointmentParams,
 } from '../../../scrapers/myChart/chart/scheduling/scheduling';
+import { cancelAppointment, type CancelAppointmentParams } from '../../../scrapers/myChart/chart/scheduling/cancelAppointment';
 
 import { listConversations, type ConversationsOptions } from '../../../scrapers/myChart/chart/messages/conversations';
 import { getConversationMessages } from '../../../scrapers/myChart/chart/messages/messageThreads';
@@ -592,6 +593,10 @@ export class MyChartClient {
   /** Move an upcoming visit whose `CanReschedule` is true to a slot from {@link getAppointmentSlots} with `rescheduleCsn`. */
   async rescheduleAppointment(params: ScheduleAppointmentParams & { rescheduleCsn: string }) {
     return (await scheduleAppointment(this.req(), params)).result;
+  }
+  /** Cancel an upcoming visit whose `CanDirectlyCancel` is true. Resolves only once {@link upcomingVisits} no longer lists it. */
+  async cancelAppointment(params: CancelAppointmentParams) {
+    return (await cancelAppointment(this.req(), params)).result;
   }
 
   // ── Visit notes ─────────────────────────────────────────────────────────

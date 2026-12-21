@@ -198,6 +198,9 @@ function seedUsers(): Record<string, FakeUser> {
 export type SchedulingChanges = {
   booked: Array<Record<string, unknown>>;
   movedAwayCsns: string[];
+  cancelledCsns: string[];
+  /** The CSN whose cancel page was opened last: what a cancel POST's Dat refers to. */
+  cancelPageCsn: string | null;
   /** ReservationKey → the held slot's provider, department and instant. */
   holds: Record<string, { providerId: string; departmentId: string; instantMs: number }>;
 };

@@ -21,6 +21,7 @@ import {
   scheduleAppointment,
 } from '../../../../scrapers/myChart/chart/scheduling/scheduling';
 import { schedulingOptionsProcessor, appointmentSlotsProcessor } from '../../../../scrapers/myChart/chart/scheduling/scheduling.processor';
+import { cancelAppointment } from '../../../../scrapers/myChart/chart/scheduling/cancelAppointment';
 import { num, optStr, requireStr } from '../args';
 import type { CapabilityArgs, CapabilityImpl } from '../types';
 
@@ -212,6 +213,29 @@ export const VISIT_CAPABILITIES: readonly CapabilityImpl[] = [
         reasonForVisitId: optStr(args, 'reason_for_visit_id'),
         comments: optStr(args, 'comments'),
         rescheduleReason: optStr(args, 'reschedule_reason'),
+      });
+      return result;
+    },
+  },
+  {
+    id: 'cancel_appointment',
+    title: 'Cancel an appointment',
+    description:
+      'Cancel an upcoming appointment MyChart lets the patient cancel online (CanDirectlyCancel true in get_upcoming_visits). ' +
+      'Confirm with the patient first: this cannot be undone, and the time may not be open again. The cancellation is ' +
+      'checked against Upcoming Visits afterwards. Appointments MyChart links to this one are left booked and listed.',
+    kind: 'write',
+    group: 'Visits',
+    params: [
+      { name: 'csn', type: 'string', description: 'The appointment’s Csn from get_upcoming_visits.', required: true },
+      { name: 'comments', type: 'string', description: 'Optional note for the clinic, up to 254 characters.' },
+      { name: 'reason', type: 'string', description: 'A cancel reason value, where the organization requires one (the call lists them).' },
+    ],
+    run: async (request, args) => {
+      const { result } = await cancelAppointment(request, {
+        csn: requireStr(args, 'csn'),
+        comments: optStr(args, 'comments'),
+        reason: optStr(args, 'reason'),
       });
       return result;
     },

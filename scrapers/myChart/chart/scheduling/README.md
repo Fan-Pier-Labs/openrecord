@@ -1,15 +1,15 @@
 # `scheduling`
 
-Self-scheduling after sign-in: who the patient can book online, the open times, booking one, and
+Self-scheduling after sign-in: who the patient can book online, the open times, booking one,
 moving an existing appointment to another — MyChart's "Schedule an Appointment" activity, in the
-existing-provider and reschedule workflows.
+existing-provider and reschedule workflows — and cancelling one, through the Visits page's Cancel.
 
 | | |
 | --- | --- |
-| **Capabilities** | `get_scheduling_options` (read) · `get_appointment_slots` (read) · `schedule_appointment` (write) · `reschedule_appointment` (write) |
-| **Source** | [`scheduling.ts`](scheduling.ts) · [`scheduling.processor.ts`](scheduling.processor.ts) · [`mychart.types.ts`](mychart.types.ts) |
-| **Activity** | legacy `/Scheduling`, and `/Scheduling?workflow=reschedule&csn=<Csn>` from a visit's Reschedule link |
-| **Verified** | One production instance, December 2026: options, slot search, a booking and two reschedules, all read back from Upcoming Visits. Unverified anywhere else |
+| **Capabilities** | `get_scheduling_options` (read) · `get_appointment_slots` (read) · `schedule_appointment` (write) · `reschedule_appointment` (write) · `cancel_appointment` (write) |
+| **Source** | [`scheduling.ts`](scheduling.ts) · [`scheduling.processor.ts`](scheduling.processor.ts) · [`cancelAppointment.ts`](cancelAppointment.ts) · [`mychart.types.ts`](mychart.types.ts) |
+| **Activity** | legacy `/Scheduling`, `/Scheduling?workflow=reschedule&csn=<Csn>` from a visit's Reschedule link, and legacy `/Visits/Cancel?csn=<Csn>` from its Cancel link |
+| **Verified** | One production instance, December 2026: options, slot search, two bookings, two reschedules and one cancellation, all read back from Upcoming Visits. Unverified anywhere else |
 
 ## Endpoints
 
@@ -30,6 +30,20 @@ prelogin package's `encodeForm`) and carries the page's `__RequestVerificationTo
 | `POST /Scheduling/ReviewAppointment` | `workflow`, `appointmentBuilder` (the slot with its key; insurance fields where asked), `nonce` | MyChart's check, and `CommentsSettings` |
 | `POST /Scheduling/ScheduleAppointment` | the review body plus `SchedulingComments` (and `RescheduleReason`) | the booking; `Appointments[0].CSN` |
 | `POST /Visits/VisitsList/LoadUpcoming` | — | the receipt (via [`visits/`](../visits/)) |
+
+Cancelling is a different activity, the legacy cancel page that the Visits page's Cancel link
+(`/app/visits/cancel?csn=`) opens:
+
+| Request | Body | Purpose |
+| --- | --- | --- |
+| `GET /Visits/Cancel?csn=…` | — | antiforgery token, and the page's data inline: `new $$WP.Visits.CancelAppointmentDirectController($afe.select(…), JSON.parse("…"))` |
+| `POST /Visits/Cancel/CancelAppointmentDirect` | JSON `{ datList, reason, comments }` | `{ Success, DepartmentPhone, Error }` |
+| `POST /Visits/VisitsList/LoadUpcoming` | — | the proof it is gone |
+
+`datList` is the `Dat` of every appointment in `AppointmentsToBeCanceled`, a component visit's
+parent replaced by its `ComponentVisits[].Dat`, joined with `^` — or `EdDat` alone where the page
+sets it (an emergency visit). `reason` is a `CancelReasons[].Value` and drops out of the JSON when
+none is picked, as jQuery sends it; `comments` is the text box, `""` when empty.
 
 `workflow.Type` is Epic's workflow enum: 1 (existing provider) for a booking, 6 (reschedule) for a
 move. A reschedule also sends `workflow.RescheduleDat` and
@@ -94,11 +108,27 @@ on its own.
 - **Only `CanReschedule` visits can move.** `get_upcoming_visits` passes the flag through; a visit
   without it opens no reschedule workflow (`OriginalAppointmentInfo.Dat` comes back empty →
   `MYCHART_NO_SCHEDULING_SELECTION`).
+- **The cancel page carries its data inline, not from an API.** Its `AppointmentsToBeCanceled[]` is
+  the visit-details view model (176 fields, not Upcoming Visits' 145), with `Dat` — encrypted, equal
+  to `EncryptedDat` — as the handle the POST takes. `cancelPageData` reads it out of the
+  constructor call; a page without that call (a visit only cancellable by request, or none) is
+  refused with `MYCHART_NO_SCHEDULING_SELECTION` before anything is posted, as is any appointment
+  whose `CanDirectlyCancel` is not true, or `IsAlreadyCanceled`.
+- **The instance captured asked nothing.** `CancelReasons: []`, `CancelReasonRequired: false`,
+  `AllowComments: true`, `LinkedAppointments: null`. Reasons and linked appointments come from
+  MyChart's own controller and templates, not a capture: a required reason refuses with the
+  `Value (TitleUtf8)` list, and linked appointments — which the page offers as checkboxes — are left
+  booked and returned in `linkedAppointments`. Comments are capped at the controller's 254.
+- **A cancellation is proven by its absence.** `Success: true` (with `DepartmentPhone: null`) is not
+  the receipt: `LoadUpcoming` afterwards must not list the CSN (or must mark it `IsCanceled`), else
+  `MYCHART_WRITE_NOT_CONFIRMED`. On the instance captured the visit left the list at once, and its
+  time was open to book again straight away. `Success: false` → `MYCHART_SCHEDULING_REFUSED`, with
+  the department's phone.
 
 ## Field contract
 
-`schedule_appointment` and `reschedule_appointment` are writes: they return the `ScheduledAppointment`
-object below in every mode.
+`schedule_appointment`, `reschedule_appointment` and `cancel_appointment` are writes: they return the
+`ScheduledAppointment` and `CancelledAppointment` objects below in every mode.
 
 ### `get_scheduling_options`
 
@@ -129,21 +159,27 @@ object below in every mode.
 `VisitTypeName`, `PrimaryProviderName`, `DurationInMinutes`, `CanReschedule`, `CanDirectlyCancel`),
 and on a reschedule `originalStillListed`.
 
+### `CancelledAppointment`
+
+`csn`, `cancelled` (what the cancel page listed in `AppointmentsToBeCanceled`) and
+`linkedAppointments` (what it listed in `LinkedAppointments`, left booked), each cut to `Csn`,
+`Date`, `Time`, `VisitTypeName`, `PrimaryProviderName`.
+
 ## Error codes
 
 | Code | When |
 | --- | --- |
-| `MYCHART_NO_SCHEDULING_SELECTION` | Provider or reason missing, ambiguous or not bookable; the visit cannot be rescheduled online; `slot_start_utc` is not a time |
+| `MYCHART_NO_SCHEDULING_SELECTION` | Provider or reason missing, ambiguous or not bookable; the visit cannot be rescheduled or cancelled online, or is already cancelled; `slot_start_utc` is not a time |
 | `MYCHART_SCHEDULING_QUESTIONS_REQUIRED` | The visit type's decision tree asks a question |
-| `MYCHART_SCHEDULING_REFUSED` | `StopScheduling`, or review / schedule answered `Success: false` |
+| `MYCHART_SCHEDULING_REFUSED` | `StopScheduling`, or review / schedule / cancel answered `Success: false` |
 | `MYCHART_SLOT_UNAVAILABLE` | The slot is not in a fresh search, or MyChart would not hold it |
-| `MYCHART_SCHEDULING_DETAILS_REQUIRED` | Comments or a reschedule reason the instance requires are missing or too long |
-| `MYCHART_WRITE_NOT_CONFIRMED` | Booked per MyChart, but not in Upcoming Visits |
+| `MYCHART_SCHEDULING_DETAILS_REQUIRED` | Comments, a reschedule reason or a cancel reason the instance requires are missing, not offered or too long |
+| `MYCHART_WRITE_NOT_CONFIRMED` | Booked per MyChart but not in Upcoming Visits, or cancelled per MyChart but still there |
 
 ## Not implemented
 
-- **Cancelling.** The Visits page cancels at `/app/visits/cancel?csn=` (`CanDirectlyCancel`); not
-  built.
+- **Cancel by request** (`CanRequestCancel`, `IsRequestCancelEnabled`), which sends the clinic a
+  message instead; it was off on the instance captured.
 - **The new-provider, ticket, request and on-demand workflows** (types 2, 4, 5, 8). Only types 1
   and 6 were captured signed in.
 - **A tree that asks questions**, and a booking that needs a reschedule reason, were not met live;
@@ -153,5 +189,7 @@ and on a reschedule `originalStillListed`.
 
 - [`__tests__/scheduling.unit.test.ts`](__tests__/scheduling.unit.test.ts) — the wire shape of
   every call and every refusal, on a routed mock transport.
-- [`__tests__/scheduling.integration.test.ts`](__tests__/scheduling.integration.test.ts) — book and
-  reschedule end to end against fake-mychart, Upcoming Visits as the receipt.
+- [`__tests__/cancelAppointment.unit.test.ts`](__tests__/cancelAppointment.unit.test.ts) — the cancel
+  page's inline data, the posted `datList`, and every refusal.
+- [`__tests__/scheduling.integration.test.ts`](__tests__/scheduling.integration.test.ts) — book,
+  reschedule and cancel end to end against fake-mychart, Upcoming Visits as the receipt.
