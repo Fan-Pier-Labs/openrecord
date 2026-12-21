@@ -291,6 +291,7 @@ Every method returns the capability's **standard object**, which is the same thi
 | `getAppointmentSlots({ providerId?, reasonForVisitId?, startDate?, rescheduleCsn?, maxPages? })` | `AppointmentSlotsStandard`: `{ provider, reasonForVisit, slots[] }` | `get_appointment_slots` |
 | `scheduleAppointment({ providerId, slotStartUtc, reasonForVisitId?, departmentId?, comments? })` | `ScheduledAppointment`, once Upcoming Visits lists it | `schedule_appointment` (**writes**) |
 | `rescheduleAppointment({ rescheduleCsn, slotStartUtc, comments?, rescheduleReason? })` | `ScheduledAppointment` with `originalStillListed` | `reschedule_appointment` (**writes**) |
+| `cancelAppointment({ csn, comments?, reason? })` | `CancelledAppointment`, once Upcoming Visits no longer lists it | `cancel_appointment` (**writes**) |
 
 **Messages**
 
@@ -615,7 +616,7 @@ const meds = await getMedications(req);
 | Chart reads | `getHealthSummary`, `getVitals`, `getMedications`, `getAllergies`, `getHealthIssues`, `getMedicalHistory`, `getImmunizations`, `listLabResults`, `getImagingResults`, `upcomingVisits`, `pastVisits`, `getVisitNotes`, `getNoteContent`, `getVisitAVS`, `getBillingHistory`, `getCareTeam`, `getReferrals`, `getInsurance`, `getInsuranceBenefits`, `getInsurancePayers`, `getDocuments`, `getGoals`, `getCareJourneys`, `getUpcomingOrders`, `getPreventiveCare`, `getEducationMaterials`, `getQuestionnaires`, `getActivityFeed`, `getLetters`, `getLetterDetails`, `getEmergencyContacts`, `getNotificationPreferences`, `getAccountSettings`, `getLinkedMyChartAccounts`, `getEhiExportTemplates`, `getSchedulingOptions`, `getAppointmentSlots(request, { providerId, reasonForVisitId?, startDate?, rescheduleCsn?, maxPages?, mode? })` |
 | Messages | `listConversations`, `getConversationMessages`, `downloadMessageAttachment`, `getVerificationToken`, `getMessageRecipients`, `getMessageTopics`, `listMessageRecipients`, `listMessageTopics`, `sendNewMessage`, `sendReply`, `deleteMessage` |
 | Files | `downloadDocument`, `downloadBillingStatement`, `downloadImagingStudyDirect` |
-| Writes | `addEmergencyContact`, `updateEmergencyContact`, `removeEmergencyContact`, `scheduleAppointment(request, { providerId, slotStartUtc, comments, … })` (with `rescheduleCsn`, a reschedule) |
+| Writes | `addEmergencyContact`, `updateEmergencyContact`, `removeEmergencyContact`, `scheduleAppointment(request, { providerId, slotStartUtc, comments, … })` (with `rescheduleCsn`, a reschedule), `cancelAppointment(request, { csn, comments? })` |
 
 Two rules carry over from the client:
 

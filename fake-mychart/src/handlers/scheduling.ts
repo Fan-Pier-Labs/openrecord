@@ -9,9 +9,13 @@
  * schedule. A reschedule is the same calls opened with `workflow=reschedule`
  * and a CSN, posting workflow type 6 and the original's DAT.
  *
- * What a booking changes lives in `state.schedulingByRecord`, which
- * `LoadUpcoming` lays over the record's seeded visits — so the scraper's
- * read-back of Upcoming Visits sees exactly what was booked.
+ * Cancelling is the legacy cancel page, `GET /Visits/Cancel?csn=`, carrying
+ * the visit inline, then `POST /Visits/Cancel/CancelAppointmentDirect` with its
+ * `Dat` — captured on the same instance.
+ *
+ * What a booking or cancellation changes lives in `state.schedulingByRecord`,
+ * which `LoadUpcoming` lays over the record's seeded visits — so the scraper's
+ * read-back of Upcoming Visits sees exactly what was booked or cancelled.
  *
  * Refusals the capture never showed (a taken slot, an unknown hold, a CSN
  * that cannot be moved) are modelled as the nearest behaviour that was seen,
@@ -23,7 +27,7 @@ import { conformToShape } from '@/lib/shape';
 import * as shapes from '@/data/realShapes';
 import { CLINIC_TIME_ZONE, scheduledVisitRow, visitTiming } from '@/data/homer';
 import type { PatientDataset } from '@/lib/dataset';
-import { genericTokenPage } from '@/lib/html';
+import { cancelAppointmentPage, genericTokenPage } from '@/lib/html';
 import { state, type SchedulingChanges } from '@/lib/state';
 import { EPIC_EPOCH_UTC, fromEpicDte, toEpicDte } from '@shared/epicDate';
 import { aspNetFailure, html, json } from './respond';
@@ -73,14 +77,15 @@ function postifyField(form: URLSearchParams, ...path: string[]): string | null {
 
 function changesFor(request: NextRequest): SchedulingChanges {
   const recordId = activeRecordId(request);
-  return (state.schedulingByRecord[recordId] ??= { booked: [], movedAwayCsns: [], holds: {} });
+  return (state.schedulingByRecord[recordId] ??= { booked: [], movedAwayCsns: [], cancelledCsns: [], cancelPageCsn: null, holds: {} });
 }
 
 /** Upcoming visits with what `Scheduling/*` booked and moved laid over the seeded ones. */
 export function upcomingVisitsWithBookings(request: NextRequest, ds: PatientDataset): PatientDataset['upcomingVisits'] {
   const changes = state.schedulingByRecord[activeRecordId(request)];
   if (!changes) return ds.upcomingVisits;
-  const kept = <T extends Json>(rows: readonly T[]) => rows.filter((v) => !changes.movedAwayCsns.includes(String(v.Csn)));
+  const gone = new Set([...changes.movedAwayCsns, ...changes.cancelledCsns]);
+  const kept = <T extends Json>(rows: readonly T[]) => rows.filter((v) => !gone.has(String(v.Csn)));
   const later = [...kept(ds.upcomingVisits.LaterVisitsList), ...kept(changes.booked)].sort(
     (a, b) => (instantMs(a.Instant) ?? 0) - (instantMs(b.Instant) ?? 0),
   ) as PatientDataset['upcomingVisits']['LaterVisitsList'];
@@ -324,9 +329,52 @@ function refused(flag: 'IsSuccess' | 'Success') {
     : json(conformToShape(shapes.scheduleAppointmentResult, { Success: false, Warnings: [], Error: ALWAYS_PRESENT_ERROR, Appointments: [] }));
 }
 
+// ── Cancelling ───────────────────────────────────────────────────────────────
+
+/** "‪555-0100‬": the captured page wraps the department phone in LTR embedding marks. */
+function embeddedPhone(visit: Json): string | null {
+  const phone = (visit.PrimaryDepartment as Json | undefined)?.PhoneNumber;
+  return typeof phone === 'string' && phone ? `\u202a${phone}\u202c` : null;
+}
+
+/** The visit-details view model the cancel page lists: the visit's own fields that model shares, plus its encrypted twins. */
+function cancelPageAppointment(visit: Json): Json {
+  const appointmentShape = shapes.cancelAppointmentPage.AppointmentsToBeCanceled[0] as Json;
+  const shared = Object.fromEntries(Object.entries(visit).filter(([k]) => k in appointmentShape));
+  return { ...shared, EncryptedCsn: visit.Csn, EncryptedDat: visit.Dat, Id: visit.Csn };
+}
+
 export const schedulingGet: ExactRoutes = {
   // The "Schedule an Appointment" activity; the scraper reads its antiforgery token.
   'scheduling': () => html(genericTokenPage('Schedule an Appointment')),
+
+  /**
+   * The cancel page for one upcoming visit, as captured: no reasons, comments
+   * allowed, no linked appointments. A CSN that is not upcoming was not
+   * captured; the release's error surface stands in.
+   */
+  'visits/cancel': ({ request, path, ds }) => {
+    const csn = request.nextUrl.searchParams.get('csn');
+    const visit = upcomingRows(request, ds).find((v) => v.Csn === csn);
+    if (!visit) return aspNetFailure(request, 'fivehundred', path);
+    changesFor(request).cancelPageCsn = String(visit.Csn);
+    return html(cancelAppointmentPage(conformToShape(shapes.cancelAppointmentPage, {
+      Dat: null,
+      Appointment: null,
+      AppointmentsToBeCanceled: [cancelPageAppointment(visit)],
+      LinkedAppointments: null,
+      CancelReasons: [],
+      CancelReasonRequired: false,
+      AllowComments: true,
+      IsAlreadyCanceled: false,
+      Copay: null,
+      EdDat: '',
+      Error: null,
+      AllowCancelSequentialAppointments: true,
+      IsDirectLink: false,
+      DepartmentPhone: embeddedPhone(visit),
+    })));
+  },
 };
 
 export const schedulingPost: ExactRoutes = {
@@ -460,6 +508,32 @@ export const schedulingPost: ExactRoutes = {
     const held = postedHold(request, form);
     if (!held) return refused('Success');
     return json(reviewBody(visitType, held.hold.instantMs, ''));
+  },
+
+  /**
+   * Cancel what the posted `datList` names. A real `Dat` is encrypted and says
+   * which appointment it is; this fake's `Dat` is the visit's day number, which
+   * two visits on one day share, so it is matched against the visit whose cancel
+   * page was opened last — the order the page itself makes the calls in. The
+   * capture's success answered `DepartmentPhone: null`. A Dat that names
+   * nothing cancellable was never captured: the success shape with the flag down.
+   */
+  'visits/cancel/cancelappointmentdirect': async ({ request, path, ds }) => {
+    let posted: Json;
+    try {
+      posted = JSON.parse(await request.text()) as Json;
+    } catch {
+      return aspNetFailure(request, 'fivehundred', path);
+    }
+    const dats = String(posted.datList ?? '').split('^');
+    const changes = changesFor(request);
+    const visit = upcomingRows(request, ds).find((v) => v.Csn === changes.cancelPageCsn);
+    if (!visit || visit.CanDirectlyCancel !== true || !dats.includes(String(visit.Dat))) {
+      return json(conformToShape(shapes.cancelAppointmentDirect, { Success: false, DepartmentPhone: embeddedPhone(visit ?? {}), Error: null }));
+    }
+    changes.cancelledCsns.push(String(visit.Csn));
+    changes.cancelPageCsn = null;
+    return json(conformToShape(shapes.cancelAppointmentDirect, { Success: true, DepartmentPhone: null, Error: null }));
   },
 
   /** Book the held slot; on a reschedule, the original leaves the calendar in the same step. */

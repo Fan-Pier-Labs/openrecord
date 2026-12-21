@@ -22,5 +22,5 @@ Account/UI actions rather than health-record data — writing a scraper for thes
 decision, not a backlog item: Symptom Checker, Ask a
 Question, specialty-referral/PCP request questionnaires, Sharing Hub / Share Everywhere,
 personalization, linked apps (OAuth review), and organ-donor registration. Account settings are read
-(`get_notification_preferences`, `get_account_settings`) but never written. Booking and rescheduling
-with a provider already seen is built ([`chart/scheduling/`](chart/scheduling/)); cancelling is not.
+(`get_notification_preferences`, `get_account_settings`) but never written. Booking, rescheduling and
+cancelling with a provider already seen are built ([`chart/scheduling/`](chart/scheduling/)).

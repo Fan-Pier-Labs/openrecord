@@ -331,6 +331,14 @@ describe('resolveWriteDetails', () => {
     expect(resolveWriteDetails(session, 'reschedule_appointment', { csn: 'nope', slot_start_utc: '2026-04-02T09:00:00Z' })[0]!.label).toBe('Warning');
   });
 
+  test('a cancel dialog says which visit is going, and warns on an unknown csn', () => {
+    const session = createSession();
+    const visit = session.upcomingVisits[0]!;
+    const details = resolveWriteDetails(session, 'cancel_appointment', { csn: visit.csn });
+    expect(details[0]).toEqual({ label: 'Cancelling', value: `${visit.type} on ${visit.date} at ${visit.time}` });
+    expect(resolveWriteDetails(session, 'cancel_appointment', { csn: 'nope' })[0]!.label).toBe('Warning');
+  });
+
   test('non-booking writes add nothing — their args are already readable', () => {
     const session = createSession();
     expect(resolveWriteDetails(session, 'send_message', { recipient_name: 'Dr. Hibbert' })).toEqual([]);

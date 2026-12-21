@@ -461,6 +461,21 @@ export const TOOL_SPECS: ToolSpec[] = [
     },
   },
   {
+    name: 'cancel_appointment',
+    group: 'Actions',
+    write: {
+      title: 'Cancel Appointment',
+      description: 'Cancels this appointment. This cannot be undone.',
+      verb: 'Cancel',
+    },
+    description: 'Cancel an upcoming visit whose canDirectlyCancel is true. Confirm with the user first.',
+    args: {
+      csn: "the visit's csn from get_upcoming_visits",
+      comments: 'optional note for the clinic',
+      instance: 'optional',
+    },
+  },
+  {
     name: 'add_emergency_contact',
     group: 'Actions',
     write: {
@@ -1101,7 +1116,8 @@ const HANDLERS: Record<string, Handler> = {
   get_upcoming_orders: (s) => clone(record(s).upcomingOrders),
 
   // ── Visits ──
-  get_upcoming_visits: (s) => clone(s.upcomingVisits).map((visit) => ({ ...visit, canReschedule: canReschedule(s, visit) })),
+  get_upcoming_visits: (s) =>
+    clone(s.upcomingVisits).map((visit) => ({ ...visit, canReschedule: canReschedule(s, visit), canDirectlyCancel: visit.status === 'Scheduled' })),
   get_past_visits: (s, args) => {
     const visits = record(s).pastVisits;
     const yearsBack = num(args, 'years_back', 0);
@@ -1452,6 +1468,24 @@ const HANDLERS: Record<string, Handler> = {
       ...booked,
       previous: { csn: original.csn, date: original.date, time: original.time },
       message: `Moved to ${booked.date} at ${booked.time} with ${booked.provider}.`,
+    };
+  },
+
+  cancel_appointment: (s, args) => {
+    const csn = str(args, 'csn');
+    const index = s.upcomingVisits.findIndex((v) => v.csn === csn);
+    if (index === -1) return fail(`No upcoming visit has csn "${csn}". Call get_upcoming_visits for it.`);
+    const visit = s.upcomingVisits[index]!;
+    if (visit.status !== 'Scheduled') {
+      return fail(`${visit.type} on ${visit.date} cannot be cancelled online. The patient can call ${visit.department}. Nothing was changed.`);
+    }
+    s.upcomingVisits.splice(index, 1);
+    logActivity(s, 'appointment', `Cancelled ${visit.type} with ${visit.provider} on ${visit.date} at ${visit.time}`);
+    return {
+      success: true,
+      csn: visit.csn,
+      cancelled: { visitType: visit.type, provider: visit.provider, date: visit.date, time: visit.time },
+      message: `Cancelled ${visit.type} with ${visit.provider} on ${visit.date} at ${visit.time}.`,
     };
   },
 
