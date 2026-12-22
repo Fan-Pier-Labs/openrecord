@@ -622,6 +622,11 @@ describe('npm library', () => {
       add_emergency_contact: 'addEmergencyContact',
       update_emergency_contact: 'updateEmergencyContact',
       remove_emergency_contact: 'removeEmergencyContact',
+      get_scheduling_options: 'getSchedulingOptions',
+      get_appointment_slots: 'getAppointmentSlots',
+      schedule_appointment: 'scheduleAppointment',
+      reschedule_appointment: 'rescheduleAppointment',
+      cancel_appointment: 'cancelAppointment',
       list_proxy_targets: 'listProxyTargets',
       switch_proxy_target: 'switchToPatient',
       register_passkey: 'setupPasskey',
@@ -723,12 +728,11 @@ describe('the browser demo', () => {
     }
   });
 
-  it('adds only the account and scheduling tools the registry has no id for', async () => {
+  it('adds only the account tools the registry has no id for', async () => {
     const { TOOL_SPECS, resolveToolName } = await import('../../../openrecord-splash/demo/src/tools');
     const extra = TOOL_SPECS.map((t) => resolveToolName(t.name)).filter((name) => !CAPABILITY_IDS.includes(name));
     // Account setup mirrors the extension's meta tools, which are per-machine
-    // and deliberately outside the registry. Scheduling is demo-only until the
-    // real thing ships. `search_mycharts` is no longer here — it became a
+    // and deliberately outside the registry. `search_mycharts` is no longer here — it became a
     // `public` capability, so the demo's copy is now checked against the
     // registry like any other tool. Anything else appearing here is drift.
     expect(extra.sort()).toEqual(
@@ -739,8 +743,6 @@ describe('the browser demo', () => {
         'disconnect_account',
         'list_accounts',
         'setup_account',
-        'get_available_appointments',
-        'book_appointment',
       ].sort(),
     );
   });

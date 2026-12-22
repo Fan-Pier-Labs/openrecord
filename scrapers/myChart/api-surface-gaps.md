@@ -384,7 +384,8 @@ an insurance card, and `ProxySwitch/ProxyPhotoUpload/ConvertToJpegRemoveExif`. A
 
 - **Telemedicine lifecycle** — `TelemedicineHome/IsPatientInActiveVideoVisit`, `EnqueuePatient`,
   `StartTelemedSession`, `GetOnDemandCallToAction`, `GetOrganizationAndVerifyVisit`.
-- **Scheduling depth** — `Scheduling/GetOneClickTicketSlots`, `SetTicketWaitListPreferences`,
+- **Scheduling depth** — booking, rescheduling and cancelling (`Visits/Cancel/CancelAppointmentDirect`) are built ([`chart/scheduling/`](chart/scheduling/));
+  not: `Scheduling/GetOneClickTicketSlots`, `SetTicketWaitListPreferences`,
   `CancelSchedulingAppointment`, `RequestAppointment`, `DetermineProxyWorkflow`, plus the
   `Scheduling/Anonymous/*` set (`GetAnonymousSchedulingSettings`, `GetQuickScheduleSlots`) that the
   pre-login work already partly covers.

@@ -170,8 +170,8 @@ pages too hard and says so rather than returning junk.
   not in the capability registry (refitting the prelogin scrapers to `fetch…Raw` +
   processor is its own piece of work).
 - 2 of 577 hosts still refuse, cause undiagnosed.
-- Post-login scheduling is untested — likely the same shapes through the same helper, but
-  there is no real account to check against.
+- Post-login scheduling is its own package, [`chart/scheduling/`](../chart/scheduling/): the same
+  action names without `Anonymous/`, the same form encoding, and a different slot cursor.
 
 ## The two error surfaces
 

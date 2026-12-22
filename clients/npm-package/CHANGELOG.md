@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased — billing that redirects to Home is an error, not "nothing owed"
+
+On an instance that redirects `/Billing/Summary` to its Home page, `getBillingHistory` returned
+`{ totalDue: 0, accounts: [] }` and `getInsuranceBenefits` an empty list, because Home has no
+billing cards to parse. Both now throw the new code `MYCHART_ACTIVITY_NOT_SERVED`: the account or
+organization does not offer the activity, and nothing was read.
+
+## Unreleased — cancelling appointments
+
+`cancel_appointment`, everywhere: cancels an upcoming appointment MyChart lets the patient cancel
+online, through the same cancel page and request MyChart's Cancel button uses, and reads Upcoming
+Visits back to confirm it is gone. Appointments MyChart links to it are left booked and listed. In
+the library: `cancelAppointment` and `client.cancelAppointment`. `get_upcoming_visits` now carries
+each visit's `CanDirectlyCancel`.
+
+## Unreleased — booking and rescheduling appointments
+
+Four capabilities, everywhere: `get_scheduling_options` (who the patient can book online, and for
+what), `get_appointment_slots` (open times, or with `reschedule_csn` the times an appointment can
+move to), and the writes `schedule_appointment` and `reschedule_appointment`. Both writes re-find
+the slot, hold it, have MyChart review it, book it, and read Upcoming Visits back as the receipt.
+In the library: `getSchedulingOptions`, `getAppointmentSlots` (each with `fetch…Raw` and
+`process…`) and `scheduleAppointment`. New codes: `MYCHART_SLOT_UNAVAILABLE`,
+`MYCHART_SCHEDULING_REFUSED`, `MYCHART_SCHEDULING_QUESTIONS_REQUIRED`,
+`MYCHART_SCHEDULING_DETAILS_REQUIRED`. `get_upcoming_visits` now carries each visit's
+`CanReschedule`.
+
 ## Unreleased — every read is `fetchXRaw`, `processX` and `getX({ mode })`
 
 Each read now has a pure `processX(raw, mode = 'json')`, such as `processMedications`. It turns an

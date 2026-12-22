@@ -57,7 +57,7 @@ import { profileGet, profilePostPatterns } from './profile';
 import { questionnairesPost } from './questionnaires';
 import { referralsGet, referralsPost } from './referrals';
 import { requestedRecordsGet, requestedRecordsPost } from './requestedRecords';
-import { schedulingPost } from './scheduling';
+import { schedulingGet, schedulingPost } from './scheduling';
 import { secondaryValidationPost } from './secondaryValidation';
 import { sessionGet, sessionGetPatterns, sessionGetPublic } from './session';
 import { upcomingOrdersPost } from './upcomingOrders';
@@ -93,6 +93,7 @@ export const GET_PRIVATE: ExactRoutes = mergeExact(
   profileGet,
   referralsGet,
   requestedRecordsGet,
+  schedulingGet,
   visitsGet,
   vitalsGet,
   genericGet,
