@@ -8,8 +8,8 @@
  * For 8-bit, uses sharp's optimized pipeline.
  */
 
-import sharp from "sharp";
 import { writeFileSync } from "fs";
+import { loadSharp } from "./load_sharp";
 import type { Bitmap16 } from "../clo_to_bitmap";
 import { to8bit } from "../clo_to_bitmap";
 import { encode16bitPng } from "./png16";
@@ -35,9 +35,11 @@ export async function convertBitmap16ToPng(
     buffer = encode16bitPng(bitmap.pixels, bitmap.width, bitmap.height);
     if (compressionLevel !== 6) {
       // Re-encode with requested compression level via sharp
+      const sharp = await loadSharp();
       buffer = await sharp(buffer).png({ compressionLevel }).toBuffer();
     }
   } else {
+    const sharp = await loadSharp();
     const pixels8 = to8bit(bitmap.pixels, false);
     buffer = await sharp(Buffer.from(pixels8.buffer, pixels8.byteOffset, pixels8.byteLength), {
       raw: { width: bitmap.width, height: bitmap.height, channels: 1 },

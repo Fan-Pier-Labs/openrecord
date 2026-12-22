@@ -2,6 +2,7 @@
 
 import * as cheerio from 'cheerio';
 import { logger } from '../../../shared/logger';
+import type { MyChartErrorCode } from '../../../shared/errorCodes';
 
 
 export function getRequestVerificationTokenFromBody(html: string): string | undefined {
@@ -27,6 +28,8 @@ export function getRequestVerificationTokenFromBody(html: string): string | unde
  * session died" used to read as "this patient has no allergies".
  */
 export class MissingVerificationTokenError extends Error {
+  readonly code: MyChartErrorCode = 'MYCHART_NO_VERIFICATION_TOKEN';
+
   constructor(pagePath: string) {
     super(
       `No request verification token on ${pagePath}. The session may have expired, or this ` +

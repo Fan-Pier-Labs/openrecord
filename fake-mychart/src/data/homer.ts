@@ -1053,7 +1053,7 @@ export const immunizations = {
  * (in `visitTiming`) are the same fact, and a fixture where they drift apart
  * is exactly the bug this file is meant to make impossible.
  */
-const CLINIC_TIME_ZONE = 'America/New_York';
+export const CLINIC_TIME_ZONE = 'America/New_York';
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'] as const;
@@ -1108,7 +1108,7 @@ function utcMsForZonedWallClock(zone: string, naiveUtcMs: number): number {
  * Every other field here stays on the wall clock read as UTC, because they are
  * renderings of the clinic's calendar date rather than of an instant.
  */
-function visitTiming(primaryDate: string, timeZone: string = CLINIC_TIME_ZONE) {
+export function visitTiming(primaryDate: string, timeZone: string = CLINIC_TIME_ZONE) {
   const parts = /^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2}):(\d{2}) (AM|PM)$/.exec(primaryDate);
   if (!parts) throw new Error(`fixture PrimaryDate is not 'MM/DD/YYYY hh:mm:ss AM': ${primaryDate}`);
   const [, mm, dd, yyyy, hh, min, , meridiem] = parts as unknown as string[];
@@ -1237,6 +1237,9 @@ const UPCOMING_LATER_VISITS = [
       ...visitWhere('DEP-SGH-PRIMARY', 'Springfield General Hospital', SPRINGFIELD_GENERAL),
       VisitTypeName: 'Annual Physical',
       IsUsingFallbackVisitTypeName: false,
+      // What decides whether the reschedule workflow will open for this visit.
+      CanReschedule: true,
+      CanDirectlyCancel: true,
   },
 ];
 
@@ -1998,6 +2001,51 @@ export const billingVisits = {
         AgencyInformation: { Name: null, PhoneNumber: null, AgencyID: 0 },
         AgencyInformationDescription: null,
       },
+      // No entry in `billingHydratedVisits`: MyChart answers this stub's
+      // GetMoreVisits with `Success: true` and an empty list, every time. One
+      // live instance did that for 2 of its 15 stubs, and Epic's own "load
+      // all" could not load them either. The rows that do load must still
+      // reach the caller, with this one reported as unloaded.
+      {
+        GroupType: 0,
+        Index: 3,
+        BillingSystem: 2,
+        IsSBO: false,
+        BillingSystemDisplay: 'Hospital Services',
+        DateRangeDisplay: null,
+        StartDate: 66900,
+        StartDayOfMonth: 1,
+        StartMonth: 3,
+        StartYear: 2024,
+        StartDateDisplay: 'Mar 1, 2024',
+        StartDateAccessibleText: 'March 1, 2024',
+        Description: 'Visit at ',
+        Patient: null,
+        Provider: null,
+        ProviderId: '',
+        HospitalAccountDisplay: null,
+        HospitalAccountId: 'WP-24cK5nT6yS9rP2zQxD3wW4eG-3D-3D-24mR8pA1xB7hF0qN3tY6uZ9dC2oS5vK8gE1jL4iM7-3D',
+        PrimaryPayer: null,
+        ChargeAmount: '$0.00',
+        InsuranceAmountDue: null,
+        InsuranceAmountDueRaw: 0,
+        SelfAmountDue: '$0.00',
+        SelfAmountDueRaw: 0,
+        InsurancePaymentAmount: '$0.00',
+        SelfPaymentAmount: null,
+        ProcedureList: null,
+        ProcedureGroupList: null,
+        CoverageInfoList: null,
+        ShowCoverageHelp: true,
+        LevelOfDetailLoaded: 0,
+        PatFriendlyAccountStatus: 0,
+        PatFriendlyAccountStatusAccessibleText: '',
+        VisitStatusesEqualToClosed: [8, 9],
+        IsOnPaymentPlan: false,
+        IsNotOnPaymentPlan: false,
+        AgencyInformation: { Name: null, PhoneNumber: null, AgencyID: 0 },
+        AgencyInformationDescription: null,
+      },
     ],
     NoBalanceVisitList: [],
     AdjustmentVisitList: [],
@@ -2026,7 +2074,7 @@ export const billingVisits = {
 };
 
 /**
- * What `GetMoreVisits` returns for the two stubs in `billingVisits`: the same
+ * What `GetMoreVisits` returns for the first two stubs in `billingVisits`: the same
  * rows, populated — real description, real amounts, `LevelOfDetailLoaded: 2`,
  * and the line items with the procedure code MyChart buries in markup
  * (`<span class='subtlecolor'>`), exactly as a live instance sends it.
@@ -2195,9 +2243,11 @@ export const billingStatements = {
         LinkDescription: 'View the statement sent on January 15, 2026 (PDF).',
         IsRead: false,
         ImagePath: 'HOMER-STMT-001',
-        Token: 'HOMER-TOKEN-001',
+        // Null on a live instance's web API; only the mobile app's download uses it.
+        Token: null,
         IsPaperless: false,
         PrintID: 'HOMER-PRINT-001',
+        MagicId: 'HOMER-MAGIC-001',
         StatementAmountDisplay: '$350.00',
         IsEB: false,
         Format: 1,
@@ -2766,6 +2816,66 @@ export const ehiExport = {
   ],
 };
 
+// ─── Requested Records ───────────────────────────────
+// `/api/requested-records/GetReleaseRecords`. **Modelled from Epic's shipped
+// client, not from a capture** — no capture archive holds a response for this
+// endpoint, so the field set here is what
+// `epic.px.client.requested-records.js` destructures off the payload, read on
+// 171 real instances. See `scrapers/myChart/chart/requestedRecords/README.md`.
+//
+// One released EHI export, encrypted and downloadable, and one expired VDT
+// package. `pendingReleases` starts empty so a submitted export has somewhere
+// to land.
+export const requestedRecords = {
+  pendingReleases: [] as Array<Record<string, unknown>>,
+  currentReleases: [
+    {
+      releaseId: 'REL-EHI-001',
+      documentId: 'DOC-EHI-001',
+      packageName: 'EHI Export.zip',
+      title: null,
+      description: 'Complete export of all health information',
+      type: 'EHI',
+      status: '2',
+      requestDate: '01/14/2026',
+      requester: 'Homer Simpson',
+      recipient: '',
+      expireDateAndTime: '02/13/2026 11:59 PM',
+      isEncrypted: true,
+      password: 'KX7F2QJ9',
+      // Real MyChart reports null here even on a package that downloads; the
+      // documentId above is what says there is a file.
+      isDownloadable: null,
+    },
+  ],
+  pastReleases: [
+    {
+      releaseId: 'REL-VDT-001',
+      documentId: 'DOC-VDT-001',
+      packageName: 'Visit Records.zip',
+      title: '',
+      description: 'Download my record',
+      type: 'VDT',
+      status: '4',
+      requestDate: '09/02/2025',
+      requester: 'Homer Simpson',
+      recipient: '',
+      expireDateAndTime: '10/02/2025 11:59 PM',
+      isEncrypted: false,
+      password: '',
+      isDownloadable: false,
+    },
+  ],
+  isNotify: false,
+  hideDownloadWarning: false,
+};
+
+// The bytes behind a downloadable release, keyed by `releaseId`. Read directly
+// rather than through the per-record dataset, like `documentFiles`.
+export const releasePackages: Record<string, { mimeType: string; fileName: string; base64: string }> = {
+  'REL-EHI-001': { mimeType: 'application/zip', fileName: 'EHI Export.zip', base64: 'UEsDBBQAAAAAAAAAAAB4Bvb0JgAAACYAAAAVAAAAZWhpLWV4cG9ydC9yZWFkbWUudHh0RWxlY3Ryb25pYyBIZWFsdGggSW5mb3JtYXRpb24gZXhwb3J0LgpQSwECFAAUAAAAAAAAAAAAeAb29CYAAAAmAAAAFQAAAAAAAAAAAAAAAAAAAAAAZWhpLWV4cG9ydC9yZWFkbWUudHh0UEsFBgAAAAABAAEAQwAAAFkAAAAAAA==' },
+};
+
 // ─── Upcoming Orders ────────────────────────────────────────────────
 // Real GetUpcomingOrders responses are keyed MAPS (orderList, orderGroupList,
 // providerList) plus a settings object — never a bare `orders` array. Every
@@ -3130,41 +3240,127 @@ export const passkeyCreationOptions = {
   },
 };
 
-// ─── Available Appointments ─────────────────────────────────────────
-export const availableAppointments = [
-  {
-    provider: 'Dr. Julius Hibbert',
-    department: 'Internal Medicine',
-    location: 'Springfield General Hospital, Suite 200',
-    visitType: 'Office Visit',
-    slots: [
-      { date: '2026-04-10', time: '9:00 AM', slotId: 'slot-001' },
-      { date: '2026-04-10', time: '10:30 AM', slotId: 'slot-002' },
-      { date: '2026-04-11', time: '2:00 PM', slotId: 'slot-003' },
-    ],
+// ─── Self-scheduling (Scheduling/GetSchedulingWorkflowData) ────────
+// Who Homer can book online and for what, as the signed-in "Schedule an
+// Appointment" page opens with it. Ids are the fake's own; a real instance
+// sends opaque encrypted ones. Hibbert books for three reasons, so a caller
+// has to say which; the follow-up's visit type sits behind a decision tree
+// that, as on the instance captured, completes without asking anything.
+const SCHEDULING_PAIR_ID = 'PROV-HIBBERT^DEP-SGH-PRIMARY';
+
+function schedulingReason(id: string, categoryValue: string, title: string, visitTypeId: string) {
+  return {
+    Id: id,
+    CategoryValue: categoryValue,
+    Title: title,
+    DisplayName: title,
+    CanDirectSchedule: true,
+    DefaultVisitTypeId: visitTypeId,
+    AllowProviderSelect: true,
+    ReasonForVisitFirst: true,
+    DirectProviderDepartmentPairIDs: [SCHEDULING_PAIR_ID],
+    RequestProviderDepartmentPairIDs: [],
+    QuickScheduleProviderDepartmentPairIDs: [],
+  };
+}
+
+function schedulingVisitType(id: string, displayName: string, telehealthMode: number, decisionTreeId: string) {
+  return {
+    ID: id,
+    DisplayName: displayName,
+    AllowProviderSelect: true,
+    DefaultTelehealthMode: telehealthMode,
+    AllowedTelehealthModes: [telehealthMode],
+    TelehealthModeDisplayNames: { [String(telehealthMode)]: displayName },
+    DecisionTreeId: decisionTreeId,
+  };
+}
+
+export const schedulingWorkflowData = {
+  WorkflowSettings: {
+    WorkflowType: 0,
+    FromDaysOffset: 0,
+    ToDaysOffset: 180,
+    Csn: null,
+    ShowInsuranceVerificationStep: true,
+    RequireRescheduleReason: false,
+    RescheduleReasons: [],
   },
-  {
-    provider: 'Dr. Nick Riviera',
-    department: 'General Surgery',
-    location: 'Dr. Nick\'s Walk-In Clinic, 123 Main St',
-    visitType: 'Follow-Up',
-    slots: [
-      { date: '2026-04-09', time: '8:00 AM', slotId: 'slot-004' },
-      { date: '2026-04-12', time: '11:00 AM', slotId: 'slot-005' },
-    ],
+  Providers: [
+    {
+      ID: 'PROV-HIBBERT',
+      Name: 'Julius Hibbert, MD',
+      NameLastFirst: 'Hibbert, Julius, MD',
+      Specialties: [{ Title: 'Internal Medicine', Abbreviation: 'IM' }],
+      IsPCP: true,
+      IsStandardProvider: true,
+      Credentials: 'MD',
+    },
+  ],
+  Departments: [
+    {
+      ID: 'DEP-SGH-PRIMARY',
+      Name: 'Springfield General Hospital',
+      Address: SPRINGFIELD_GENERAL,
+      PhoneNumber: '555-0100',
+      TimeZone: { DisplayName: 'Eastern Time' },
+      ToDaysOffset: 180,
+    },
+  ],
+  ProviderDepartmentPairs: [{ ProviderId: 'PROV-HIBBERT', DepartmentId: 'DEP-SGH-PRIMARY', IsTeamMember: false }],
+  ReasonsForVisit: [
+    schedulingReason('RFV-FOLLOW-UP', '10', 'Follow-up visit', 'VT-FOLLOW-UP'),
+    schedulingReason('RFV-VIDEO', '50', 'Video visit', 'VT-VIDEO'),
+    schedulingReason('RFV-PHYSICAL', '2', 'Annual physical exam', 'VT-PHYSICAL'),
+  ],
+  VisitTypes: [
+    schedulingVisitType('VT-FOLLOW-UP', 'Follow Up Appointment', 1, 'TREE-FOLLOW-UP'),
+    schedulingVisitType('VT-VIDEO', 'Video Visit', 2, ''),
+    schedulingVisitType('VT-PHYSICAL', 'Annual Physical', 1, ''),
+  ],
+  // Present and empty outside a reschedule, exactly as captured.
+  OriginalAppointmentInfo: {
+    BundleId: null,
+    FromDte: null,
+    ToDte: null,
+    Dat: null,
+    SingleReasonForVisitId: null,
+    BundleReasonForVisitId: null,
+    OriginalAppointments: null,
+    IsForceSameDay: false,
   },
-  {
-    provider: 'Dr. Julius Hibbert',
-    department: 'Lab Services',
-    location: 'Springfield General Hospital, Lab Wing',
-    visitType: 'Lab Work',
-    slots: [
-      { date: '2026-04-08', time: '7:30 AM', slotId: 'slot-006' },
-      { date: '2026-04-09', time: '8:30 AM', slotId: 'slot-007' },
-      { date: '2026-04-10', time: '7:00 AM', slotId: 'slot-008' },
-    ],
-  },
-];
+};
+
+/**
+ * An upcoming-visit row for an appointment booked through `Scheduling/*`,
+ * built the same way as the fixture's own rows so every derived field agrees.
+ */
+export function scheduledVisitRow(v: {
+  csn: string;
+  primaryDate: string;
+  visitTypeName: string;
+  durationMinutes: number;
+  arrivalTime: string;
+  providerName: string;
+  providerId: string;
+  departmentId: string;
+  departmentName: string;
+}): Record<string, unknown> {
+  return {
+    ...UPCOMING_LATER_VISITS[0],
+    ...visitTiming(v.primaryDate),
+    Csn: v.csn,
+    CsnForECheckIn: v.csn,
+    Id: `VISIT-${v.csn}`,
+    ...visitWho(v.providerName, v.providerId),
+    ...visitWhere(v.departmentId, v.departmentName, SPRINGFIELD_GENERAL),
+    VisitTypeName: v.visitTypeName,
+    DurationInMinutes: v.durationMinutes,
+    ArrivalTime: v.arrivalTime,
+    CanReschedule: true,
+    CanDirectlyCancel: true,
+  };
+}
 
 // ─── CT Imaging (multi-slice) ──────────────────────────────────────
 // Homer had a CT of his head to see how many crayons are in there.
@@ -3239,6 +3435,15 @@ export const ctImaging = {
       instanceUIDs: ['1.3.51.0.7.300000003.44444.55555.66666.77777.88888.99999.1'],
       seriesDescription: 'SCOUT',
       cloPrefix: 'diagonal_510x510',
+    },
+    {
+      // An 8-bit image (bitsStored 8). A real eUnity serves these with one
+      // byte plane per subband — no MSB blocks — and the overflow bits at
+      // bit 8, a layout the decoder once rejected outright.
+      seriesUID: '1.3.51.0.7.400000004.12121.23232.34343.45454.56565.67676',
+      instanceUIDs: ['1.3.51.0.7.400000004.12121.23232.34343.45454.56565.67676.1'],
+      seriesDescription: 'SCREEN SAVE',
+      cloPrefix: 'checkerboard_8bit_512x512',
     },
   ],
 };
@@ -3479,4 +3684,207 @@ export const avsByCsn: Record<string, { reportContent: string; reportCss: string
     reportContent: '<div class="avs-body"><h2>After Visit Summary</h2><p><strong>Patient:</strong> Homer J. Simpson</p><p><strong>Visit Date:</strong> August 5, 2025</p><p><strong>Provider:</strong> Julius Hibbert, MD</p><p><strong>Reason for Visit:</strong> Radiation Exposure Screening (occupational)</p><h3>Findings</h3><p>Routine screening for Springfield Nuclear Power Plant Sector 7G employee. No acute findings. CBC within normal limits.</p><h3>Follow Up</h3><p>Next annual screening due August 2026.</p></div>',
     reportCss: '',
   },
+};
+
+// ─── Account settings ───────────────────────────────────────────────
+// Modelled on five captured instances (November 2026). Real
+// `GetPreferences` normalises this tree into four maps keyed by opaque ids;
+// the handler does that, so the fixture can stay a readable list. Channel
+// `type` and `toggleStatus` use the bundle's own codes: type 1 Email, 3 Mail,
+// 4 Phone, 6 Push, 100 Text; toggleStatus 0 Off, 1 On, 3 LockedOn.
+//
+// Homer has an email address and no mobile number on file and never agreed
+// to text messages, so every Text toggle is off and his text-consent map is
+// empty — the same story `GetContactInformation` and `GetConsentData` tell.
+const EMAIL = '1', MAIL = '3', PUSH = '6', TEXT = '100';
+const OFF = 0, ON = 1, LOCKED_ON = 3;
+
+export type FakeNotificationConcept = {
+  title: string;
+  description: string;
+  medias: Array<{ type: string; toggleStatus: number }>;
+  requiredForPaperlessBilling?: boolean;
+  additionalItemSection?: {
+    sectionType: string;
+    sectionDescription: string;
+    options: Array<{ description: string; selected: boolean }>;
+  };
+};
+
+export const notificationPreferences: {
+  groupers: Array<{ title: string; description: string; otherPreferencesLinkPath?: string; otherPreferencesLinkText?: string; concepts: FakeNotificationConcept[] }>;
+  smsFlagOn: boolean;
+  userAcceptsSms: boolean;
+  canApplyToAll: boolean;
+  showContactInformation: boolean;
+} = {
+  groupers: [
+    {
+      title: 'Appointments',
+      description: 'Reminders and updates about upcoming appointments',
+      concepts: [
+        {
+          title: 'Status Updates',
+          description: 'Receive a notification when an appointment changes.',
+          medias: [{ type: EMAIL, toggleStatus: ON }, { type: TEXT, toggleStatus: OFF }, { type: PUSH, toggleStatus: ON }],
+          additionalItemSection: {
+            sectionType: 'Checkbox',
+            sectionDescription: 'Receive reminders when your appointment has been: ',
+            options: [
+              { description: 'Scheduled', selected: true },
+              { description: 'Changed', selected: true },
+              { description: 'Canceled', selected: true },
+              { description: 'Missed', selected: false },
+            ],
+          },
+        },
+        {
+          title: 'Wait List Offer',
+          description: 'Receive a notification when an earlier appointment opens up.',
+          medias: [{ type: EMAIL, toggleStatus: ON }, { type: TEXT, toggleStatus: OFF }],
+          additionalItemSection: {
+            sectionType: 'Checkbox',
+            sectionDescription: '',
+            options: [{ description: 'Automatically sign up my appointments for earlier offers', selected: true }],
+          },
+        },
+      ],
+    },
+    {
+      title: 'Messages',
+      description: 'New messages and letters',
+      concepts: [
+        { title: 'New Message', description: 'Receive a notification when you have a new message.', medias: [{ type: EMAIL, toggleStatus: ON }, { type: TEXT, toggleStatus: OFF }, { type: PUSH, toggleStatus: ON }] },
+        { title: 'Letters', description: 'Receive a notification when a new letter is available.', medias: [{ type: EMAIL, toggleStatus: OFF }, { type: PUSH, toggleStatus: OFF }] },
+      ],
+    },
+    {
+      title: 'Health',
+      description: 'Test results and prescriptions',
+      concepts: [
+        { title: 'Test Result', description: 'Receive a notification when a new test result is available.', medias: [{ type: EMAIL, toggleStatus: ON }, { type: TEXT, toggleStatus: OFF }, { type: PUSH, toggleStatus: ON }] },
+        { title: 'Prescription', description: 'Receive a notification when a prescription is ready.', medias: [{ type: EMAIL, toggleStatus: OFF }, { type: TEXT, toggleStatus: OFF }] },
+      ],
+    },
+    {
+      title: 'Billing',
+      description: 'Statements and payment reminders',
+      concepts: [
+        { title: 'Statement', description: 'Receive a notification when a new statement is available.', medias: [{ type: EMAIL, toggleStatus: ON }, { type: MAIL, toggleStatus: OFF }], requiredForPaperlessBilling: true },
+      ],
+    },
+    {
+      title: 'Account Management',
+      description: 'Changes to your account',
+      concepts: [
+        { title: 'Password Changed', description: 'Receive a notification when your password is changed.', medias: [{ type: EMAIL, toggleStatus: LOCKED_ON }, { type: TEXT, toggleStatus: OFF }] },
+      ],
+    },
+    {
+      title: 'Care Companion',
+      description: 'Tasks in your care plan',
+      otherPreferencesLinkPath: '/app/care-companion/settings',
+      otherPreferencesLinkText: 'Care Companion Settings',
+      concepts: [
+        { title: 'New Task', description: 'Receive a notification when a new task is assigned.', medias: [{ type: PUSH, toggleStatus: ON }] },
+      ],
+    },
+  ],
+  smsFlagOn: true,
+  userAcceptsSms: false,
+  canApplyToAll: false,
+  showContactInformation: true,
+};
+
+export const notificationContactInformation = {
+  email: 'homer.simpson@springfieldnuclear.example.com',
+  mobilePhone: '',
+  emailPending: false,
+  mobilePending: false,
+  showLinkToContactInfo: true,
+  mediaTypesMissingContactMethod: [],
+  proxyContextName: '',
+  mobileIsVerified: false,
+};
+
+// Paperless status codes, from `epic.px.client.paperless-settings`:
+// -1 NotEligible, 1 SignedUp, 2 Declined, 3 NoResponse, 4 Mixed.
+export const paperlessSettings = {
+  billingInfo: { isLTCEnabled: false, hasAnAuthUser: false, status: 1, allowSignup: true, showNoNotifsPopup: false, allowCancel: true },
+  eobInfo: { status: -1, allowSignup: false, showNoNotifsPopup: false, allowCancel: false },
+  invoiceInfo: { status: -1, allowSignup: false, showNoNotifsPopup: false, allowCancel: false },
+  avsInfo: { status: 3, allowSignup: true, showNoNotifsPopup: false, allowCancel: false },
+  showContactInfo: true,
+  expandID: '',
+};
+
+// All five captured instances offered these two options and sent "" for the
+// choice — the patient never picked, so the org's default applies.
+export const resultsReleasePreferences = {
+  options: [
+    { value: '1', titleUtf8: 'Show me test results as soon as possible' },
+    { value: '2', titleUtf8: 'Wait to show me test results' },
+  ],
+  chosenRRPreference: '',
+};
+
+// `twoFactorTOTPOn` is not here: the handler reads the session user's live
+// TOTP state, so it agrees with `GetTwoFactorInfo` after a setup or opt-out.
+export const securitySettings = {
+  passwordLastUpdated: 'Jan 10, 2026',
+  twoFactorEmailSmsOn: false,
+  twoFactorRequired: false,
+  rememberWebDevices: false,
+  rememberWebDevicesAllowed: false,
+  isUserOptedIntoPreviewFeatures: false,
+  arePreviewFeaturesEnabled: true,
+  nativeLoginAllowed: true,
+  passwordChangeAvailable: true,
+  commPrefAvailable: true,
+  passkeyLoginAvailable: true,
+  systemMethodsList: [1, 2, 3],
+  allowEmailSmsToggle: true,
+  allowTotpToggle: true,
+  isMyChartCentral: false,
+  isUserDoubleActivated: false,
+  deactivateAccountAllowed: true,
+  hasPersonalInformationSecurity: true,
+};
+
+export const textOptInConsent = {
+  consentData: { phone: '', shortCodesConsent: {} as Record<string, boolean> },
+  primarySender: {
+    callToAction: 'Text messages about your care at Springfield General will be sent to the phone number above. Message and data rates may apply. Text STOP to opt out.',
+    termsAndConditionsURL: '',
+    privacyPolicyURL: '',
+    shortCode: '55555',
+    displayName: '',
+    hasRcsSender: false,
+  },
+  secondarySenders: [],
+};
+
+export const careEverywhereConfiguration = {
+  dxtId: 1001,
+  isPatientOptedIn: true,
+  doesPatientReqConsent: false,
+  authorizationRequirements: 3,
+  canSignAllOrgAuthorizations: true,
+  hasNonStandardProspectiveAuth: false,
+  hasAuthsOnFile: false,
+  authNotReqReason: 0,
+  authReqReason: 0,
+  canAuthOverride: false,
+  mcesAccessLevel: 0,
+  hideMCESEduVideo: false,
+  isThresholdMet: false,
+  userLocale: 'en-US',
+  canChangeCeStatus: true,
+  hasPatientRequiredAuth: false,
+  isPayerOnly: false,
+  orgLogo: '',
+  orgAuthPreferences: false,
+  needsAuthorization: false,
+  authorizationMnemonic: false,
+  allowToggleDXT234: true,
 };

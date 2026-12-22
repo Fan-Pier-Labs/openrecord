@@ -3,6 +3,7 @@
 import type { MyChartRequest } from '../../core/myChartRequest';
 import { RawCollector, type RawResponse } from '../../core/rawResponse';
 import { insurancePayersProcessor, type InsurancePayersStandard } from './insurancePayers.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type { InsurancePayersStandard, InsurancePayerStandard } from './insurancePayers.processor';
 export { insurancePayersProcessor, GET_PAYORS_PATH } from './insurancePayers.processor';
@@ -56,11 +57,14 @@ export async function fetchInsurancePayersRaw(mychartRequest: MyChartRequest): P
   return collector.toRaw();
 }
 
+/** What `fetchInsurancePayersRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processInsurancePayers = processorFor(insurancePayersProcessor, 'fetchInsurancePayersRaw');
+
 /**
  * The standard object — what `mode: 'json'` returns. Throws rather than
  * reporting an empty catalogue when the endpoint did not answer with a
  * recognizable envelope.
  */
-export async function getInsurancePayers(mychartRequest: MyChartRequest): Promise<InsurancePayersStandard> {
-  return insurancePayersProcessor.standard(await fetchInsurancePayersRaw(mychartRequest));
+export async function getInsurancePayers<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, { mode }: ModeOption<M> = {}): Promise<ModeOutput<InsurancePayersStandard, M>> {
+  return processInsurancePayers(await fetchInsurancePayersRaw(mychartRequest), mode);
 }
