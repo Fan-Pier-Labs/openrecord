@@ -5,6 +5,7 @@ import * as shapes from '@/data/realShapes';
 import { visitsPage } from '@/lib/html';
 import type { PatientDataset } from '@/lib/dataset';
 import { html, json } from './respond';
+import { upcomingVisitsWithBookings } from './scheduling';
 import { prefix, type ExactRoutes, type PatternRoute } from './types';
 
 // How many past visits MyChart's LoadPast endpoint returns per page. This MUST
@@ -62,8 +63,8 @@ export const visitsGet: ExactRoutes = {
 };
 
 export const visitsPostPatterns: readonly PatternRoute[] = [
-  prefix('visits/visitslist/loadupcoming', ({ ds }) =>
-    json(conformToShape(shapes.visitsLoadUpcoming, ds.upcomingVisits))),
+  prefix('visits/visitslist/loadupcoming', ({ request, ds }) =>
+    json(conformToShape(shapes.visitsLoadUpcoming, upcomingVisitsWithBookings(request, ds)))),
   prefix('visits/visitslist/loadpast', ({ request, ds }) => {
     const serializedIndex = new URL(request.url).searchParams.get('serializedIndex');
     return json(conformToShape(shapes.visitsLoadPast, buildPastVisitsPage(ds, serializedIndex)));

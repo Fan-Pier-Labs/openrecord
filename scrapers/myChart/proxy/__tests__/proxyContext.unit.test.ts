@@ -4,6 +4,8 @@ import { afterAll, beforeAll, describe, it, expect, mock } from 'bun:test'
 import { MyChartRequest } from '../../core/myChartRequest'
 import {
   checkProxyContext,
+  isOnAccountHolder,
+  ensureAccountOwnerIsSelected,
   compareProfileNames,
   discoverProxyTargets,
   findProxyTarget,
@@ -1057,5 +1059,83 @@ describe('checkProxyContext', () => {
     const check = await checkProxyContext(r)
     expect(check.active).toBe(true)
     expect(check.wanted).toBeNull()
+  })
+
+  describe('isOnAccountHolder', () => {
+    it('true on the account holder\'s own record', async () => {
+      expect(await isOnAccountHolder(req(SELF_ID))).toBe(true)
+    })
+
+    it('false on a family member\'s record', async () => {
+      expect(await isOnAccountHolder(req(CHILD_ID))).toBe(false)
+    })
+
+    it('true by the profile name when the portal reports no selection', async () => {
+      expect(await isOnAccountHolder(req(SELF_ID, { reportSelection: false }))).toBe(true)
+    })
+
+    it('null when the portal can\'t tell which record is active', async () => {
+      expect(await isOnAccountHolder(req(CHILD_ID, { reportSelection: false, profileName: 'Someone Unrelated' }))).toBeNull()
+    })
+
+    it('true on an account that reaches no other record', async () => {
+      const r = requestWithMockedResponses((config) => {
+        if (config.path?.startsWith('/ProxySwitch')) return jsonResponse({ ProxySubjectList: [] })
+        if (config.path === '/Home') return htmlResponse(profileHtml('Solo Patient'))
+        throw new Error(`Unexpected request ${JSON.stringify(config)}`)
+      })
+      expect(await isOnAccountHolder(r)).toBe(true)
+    })
+  })
+})
+
+describe('ensureAccountOwnerIsSelected', () => {
+  /** A family account whose /ProxySwitch and /Home both follow the active record, as a real portal's do. */
+  function family(start: string, opts?: { switchLandsOn?: string }) {
+    let activeId = start
+    const switched: string[] = []
+    const req = requestWithMockedResponses((config) => {
+      if (config.path?.startsWith('/ProxySwitch')) return jsonResponse(proxySwitchPayload(activeId))
+      if (config.url?.includes('/MyChart/inside.asp')) {
+        switched.push(config.url)
+        activeId = opts?.switchLandsOn ?? SELF_ID
+        return new Response('', { status: 302, headers: { Location: '/MyChart/Home' } })
+      }
+      if (config.url?.endsWith('/MyChart/Home')) return htmlResponse('ok')
+      if (config.path === '/Home') {
+        const name = proxySwitchPayload(activeId).ProxySubjectList.find((t) => t.Id === activeId)!.DisplayName
+        return htmlResponse(profileHtml(name, '1/1/1980'))
+      }
+      throw new Error(`Unexpected request ${JSON.stringify(config)}`)
+    })
+    return { req, switched }
+  }
+
+  it('returns without switching when the account holder\'s record is active', async () => {
+    const { req, switched } = family(SELF_ID)
+    await ensureAccountOwnerIsSelected(req)
+    expect(switched).toEqual([])
+  })
+
+  it('switches back to the account holder when a family member\'s record is active', async () => {
+    const { req, switched } = family(CHILD_ID)
+    await ensureAccountOwnerIsSelected(req)
+    expect(switched).toEqual(['https://mychart.example.org/MyChart/inside.asp'])
+    expect(await isOnAccountHolder(req)).toBe(true)
+  })
+
+  it('throws MYCHART_ACCOUNT_OWNER_NOT_SELECTED when the switch back lands elsewhere', async () => {
+    const { req } = family(CHILD_ID, { switchLandsOn: CHILD_ID })
+    const err = (await ensureAccountOwnerIsSelected(req).then(() => null, (e: unknown) => e)) as { code?: string } | null
+    expect(err?.code).toBe('MYCHART_ACCOUNT_OWNER_NOT_SELECTED')
+  })
+
+  it('returns on an account that reaches no other record', async () => {
+    const req = requestWithMockedResponses((config) => {
+      if (config.path?.startsWith('/ProxySwitch')) return jsonResponse({ ProxySubjectList: [] })
+      if (config.path === '/Home') return htmlResponse(profileHtml('Solo Patient'))
+      throw new Error(`Unexpected request ${JSON.stringify(config)}`)
+    })
+    await ensureAccountOwnerIsSelected(req)
   })
 })

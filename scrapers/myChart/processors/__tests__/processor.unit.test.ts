@@ -5,7 +5,8 @@ import { fetchBillingRaw } from '../../chart/bills/bills';
 import { fetchInsuranceBenefitsRaw } from '../../chart/insuranceBenefits/insuranceBenefits';
 import { MyChartRequest } from '../../core/myChartRequest';
 import { RawCollector, MyChartResponseError, unwrapRaw, findRequest, findRequests, bodyOf, okBodyOf, answered, displayPath } from '../../core/rawResponse';
-import { renderOutput, passthroughProcessor, isOutputMode, OUTPUT_MODES, type Processor } from '../processor';
+import { renderOutput, passthroughProcessor, processorFor, isOutputMode, OUTPUT_MODES, type Processor } from '../processor';
+import { resetLogSink, setLogSink } from '../../../../shared/logger';
 import { rec, list, text, textOrNull, bool, num, strings, epicInstantMs, isoFromMs } from '../read';
 
 type MockReply = { body: string; status?: number; contentType?: string; url?: string; location?: string };
@@ -437,5 +438,33 @@ describe('unwrapRaw and token pages', () => {
   it('throws MissingVerificationTokenError from pageToken when the page has none', async () => {
     const req = mockRequest([{ body: '<html></html>', contentType: 'text/html' }]);
     await expect(new RawCollector(req).pageToken('/x')).rejects.toThrow(/No request verification token on \/x/);
+  });
+});
+
+describe('processorFor', () => {
+  const processor: Processor<{ name: string }> = {
+    standard: (raw) => ({ name: text(rec(unwrapRaw(raw)).name) }),
+    concise: (s) => s,
+  };
+  const raw = {
+    requests: [{ path: '/x', method: 'GET' as const, status: 200, contentType: 'json', body: { name: 'A' } }],
+  };
+  const processX = processorFor(processor, 'fetchXRaw');
+
+  it('renders the processed modes as renderOutput does, json by default', () => {
+    expect(processX(raw)).toEqual({ name: 'A' });
+    for (const mode of ['json', 'standard', 'concise'] as const) expect(processX(raw, mode) as unknown).toEqual(renderOutput(processor, raw, mode));
+  });
+
+  it('hands the envelope back in the deprecated raw mode, and says what to call instead', () => {
+    const warnings: unknown[][] = [];
+    setLogSink((level, args) => { if (level === 'warn') warnings.push(args); });
+    try {
+      expect(processX(raw, 'raw')).toBe(raw);
+      expect(processX(raw, 'json')).toEqual({ name: 'A' });
+    } finally {
+      resetLogSink();
+    }
+    expect(warnings).toEqual([["mode 'raw' is deprecated: fetchXRaw returns the envelope."]]);
   });
 });

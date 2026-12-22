@@ -46,7 +46,7 @@ OpenRecord ships as three clients, all built on the same scraper core:
 | [iOS simulator](docs/ios-simulator.md) | Driving the simulator, `maestro-cli`, testID rules |
 | [Infrastructure](docs/infrastructure.md) | AWS, deployments, the splash site and demo, lambdas, secrets |
 | [Splash site and demo](openrecord-splash/README.md), [demo](docs/demo.md) | The website and in-browser demo |
-| [Browser password import](clients/shared/read-local-passwords/README.md) | Reading saved MyChart logins from Chromium and Firefox |
+| [Browser password import](clients/claude-desktop-extension/src/read-local-passwords/README.md) | Reading saved MyChart logins from Chromium and Firefox |
 
 ## What It Does
 
@@ -119,7 +119,6 @@ openrecord/
   clients/claude-desktop-extension/  # Claude Desktop .mcpb extension
   clients/expo-app/                  # Expo/React Native mobile app
   clients/npm-package/               # mychart-cli npm package (CLI + library)
-  clients/shared/read-local-passwords/      # Browser password store extraction (used by the CLI)
   fake-mychart/              # Fake MyChart server for development and CI
   openrecord-splash/         # Static splash site + in-browser interactive demo
   openrecord-demo-lambda/    # AI proxy behind the demo and the mobile app's free tier

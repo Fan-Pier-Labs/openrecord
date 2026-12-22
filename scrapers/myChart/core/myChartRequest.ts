@@ -148,6 +148,25 @@ export class MyChartRequest {
     };
   }
 
+  /**
+   * The earliest expiry among this session's dated cookies, as an ISO string,
+   * or null when there are none — including on platforms that own the cookie
+   * store natively, where this jar stays empty. This is the cookie bound
+   * only: MyChart's server-side session may end sooner, so treat it as the
+   * latest a caller can rely on, never a promise the session lives that long.
+   */
+  sessionCookieExpiresAt(): string | null {
+    if (PLATFORM_OWNS_COOKIES) return null;
+    let earliest: number | null = null;
+    for (const cookie of this.cookieJar.getCookiesSync(`${this.protocol}://${this.hostname}/`)) {
+      if (cookie.expires instanceof Date) {
+        const ms = cookie.expires.getTime();
+        if (earliest === null || ms < earliest) earliest = ms;
+      }
+    }
+    return earliest === null ? null : new Date(earliest).toISOString();
+  }
+
   // Promise-typed for API stability (clients/npm-package exposes it); the work is synchronous.
   serialize(): Promise<string> {
     return Promise.resolve(JSON.stringify({

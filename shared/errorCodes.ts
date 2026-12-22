@@ -53,11 +53,6 @@ export const MYCHART_ERROR_CODES = [
   'MYCHART_MOUNT_NOT_FOUND',
 
   // --- Signing in ----------------------------------------------------------
-  /**
-   * MyChart is holding the account behind new Terms & Conditions and this login
-   * was told not to accept them (`acceptTerms: false`). A person has to read them.
-   */
-  'MYCHART_TERMS_NOT_ACCEPTED',
   /** Terms & Conditions blocked the sign-in and the attempt to accept them failed. */
   'MYCHART_TERMS_ACCEPT_FAILED',
   /** The instance does not offer passkey sign-in. Permanent for this host. */
@@ -99,6 +94,8 @@ export const MYCHART_ERROR_CODES = [
    * session is on the account holder's own chart.
    */
   'MYCHART_PROXY_DISCOVERY_FAILED',
+  /** The account holder's own record could not be made the active one, or the portal can't tell whether it is. */
+  'MYCHART_ACCOUNT_OWNER_NOT_SELECTED',
 
   // --- Documents and files -------------------------------------------------
   /** No such document on this record: MyChart answered the lookup with a literal `null`. */
@@ -122,8 +119,9 @@ export const MYCHART_ERROR_CODES = [
   /** The template asked for is not one this instance offers, or it offers several and none was named. Fixable by the caller. */
   'MYCHART_NO_SUCH_EHI_TEMPLATE',
   /**
-   * A write answered with a success and the read-back after it does not list
-   * what it created. The write is the thing to treat as not done.
+   * A write answered with a success and the read-back after it does not show
+   * it: what it created is not listed, or what it removed still is. The write
+   * is the thing to treat as not done.
    */
   'MYCHART_WRITE_NOT_CONFIRMED',
   /** MyChart already holds an EHI export request for this record, so a second was not submitted. */
@@ -132,13 +130,35 @@ export const MYCHART_ERROR_CODES = [
   // --- Before login --------------------------------------------------------
   /** A pre-login endpoint (discovery, open scheduling) did not answer with its data. */
   'MYCHART_PRELOGIN_ENDPOINT_FAILED',
-  /** The instance does not offer the specialty or reason-for-visit that was asked for. */
+  /** The instance does not offer the specialty, provider, reason for visit, reschedule or cancellation that was asked for. */
   'MYCHART_NO_SCHEDULING_SELECTION',
+
+  // --- Scheduling ----------------------------------------------------------
+  /** The appointment time is no longer open, or MyChart would not hold it. Pick another. */
+  'MYCHART_SLOT_UNAVAILABLE',
+  /** MyChart refused the booking or cancellation itself (its own message is in the detail). Nothing was changed. */
+  'MYCHART_SCHEDULING_REFUSED',
+  /** The visit type asks screening questions first, and this library does not answer clinical questions. */
+  'MYCHART_SCHEDULING_QUESTIONS_REQUIRED',
+  /** MyChart requires something the call did not pass — comments, a reschedule or cancel reason. Fixable by the caller. */
+  'MYCHART_SCHEDULING_DETAILS_REQUIRED',
   /** A shape this library cannot handle yet. Not the instance's fault. */
   'MYCHART_NOT_IMPLEMENTED',
 ] as const;
 
 export type MyChartErrorCode = (typeof MYCHART_ERROR_CODES)[number];
+
+type CodeName<C> = C extends `MYCHART_${infer Name}` ? Name : never;
+
+/**
+ * Each code by its name without the prefix: `MyChartErrors.UNSUPPORTED_HOST`
+ * is `'MYCHART_UNSUPPORTED_HOST'`. For a consumer that branches on a code, so
+ * TypeScript checks the name rather than leaving a string literal to be
+ * misspelled.
+ */
+export const MyChartErrors = Object.freeze(
+  Object.fromEntries(MYCHART_ERROR_CODES.map((code) => [code.slice('MYCHART_'.length), code])),
+) as { readonly [C in MyChartErrorCode as CodeName<C>]: C };
 
 const CODES: ReadonlySet<string> = new Set(MYCHART_ERROR_CODES);
 

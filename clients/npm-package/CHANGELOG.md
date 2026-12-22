@@ -7,6 +7,111 @@ On an instance that redirects `/Billing/Summary` to its Home page, `getBillingHi
 billing cards to parse. Both now throw the new code `MYCHART_ACTIVITY_NOT_SERVED`: the account or
 organization does not offer the activity, and nothing was read.
 
+## Unreleased — cancelling appointments
+
+`cancel_appointment`, everywhere: cancels an upcoming appointment MyChart lets the patient cancel
+online, through the same cancel page and request MyChart's Cancel button uses, and reads Upcoming
+Visits back to confirm it is gone. Appointments MyChart links to it are left booked and listed. In
+the library: `cancelAppointment` and `client.cancelAppointment`. `get_upcoming_visits` now carries
+each visit's `CanDirectlyCancel`.
+
+## Unreleased — booking and rescheduling appointments
+
+Four capabilities, everywhere: `get_scheduling_options` (who the patient can book online, and for
+what), `get_appointment_slots` (open times, or with `reschedule_csn` the times an appointment can
+move to), and the writes `schedule_appointment` and `reschedule_appointment`. Both writes re-find
+the slot, hold it, have MyChart review it, book it, and read Upcoming Visits back as the receipt.
+In the library: `getSchedulingOptions`, `getAppointmentSlots` (each with `fetch…Raw` and
+`process…`) and `scheduleAppointment`. New codes: `MYCHART_SLOT_UNAVAILABLE`,
+`MYCHART_SCHEDULING_REFUSED`, `MYCHART_SCHEDULING_QUESTIONS_REQUIRED`,
+`MYCHART_SCHEDULING_DETAILS_REQUIRED`. `get_upcoming_visits` now carries each visit's
+`CanReschedule`.
+
+## Unreleased — every read is `fetchXRaw`, `processX` and `getX({ mode })`
+
+Each read now has a pure `processX(raw, mode = 'json')`, such as `processMedications`. It turns an
+envelope from `fetchXRaw` into `json`, `standard` or `concise` with no session, so an envelope
+stored earlier can be processed later. Each getter (`getMedications`, `pastVisits`, …) takes a
+`mode` and is `fetchXRaw` then `processX`. `mode: 'raw'` is deprecated: it returns the envelope and
+logs a warning; call `fetchXRaw` instead. With no `mode`, getters return the standard object as
+before. `ModeOption`, `ModeOutput`, `OUTPUT_MODES` and `OutputMode` are exported.
+
+## Unreleased — `downloadDocument(request, documentId)`
+
+Downloads a Document Center document from a signed-in `MyChartRequest`, like
+`downloadMessageAttachment`, so a caller that signed in with `machineLogin` or `humanLogin` no
+longer has to serialize the session into a `MyChartClient` just to call `client.downloadDocument`.
+`DocumentFile`, its return type, is exported too.
+
+## Unreleased — `setTelemetry('enabled' | 'disabled')`
+
+Turns the library's usage events off (or back to the default) for the current process, without
+writing `~/.openrecord.json`. `'enabled'` doesn't override `MYCHART_CLI_TELEMETRY_DISABLED` or a
+saved opt-out.
+
+## Unreleased — `ensureAccountOwnerIsSelected(request)`
+
+Makes the account holder's own record the active one, for a caller that must only ever read their
+chart. It returns when that record is active (or the account reaches no other), switches back to
+it when a family member's is, and throws the new `MYCHART_ACCOUNT_OWNER_NOT_SELECTED` when the
+switch didn't land or the portal can't tell. An error that already has a code
+(`MYCHART_PROXY_DISCOVERY_FAILED`, `MYCHART_SESSION_EXPIRED`) passes through. Also
+`client.ensureAccountOwnerIsSelected()`.
+
+## Unreleased — `acceptTerms` is gone (breaking)
+
+Every login accepts MyChart's Terms & Conditions again, with no opt-out. The `acceptTerms` option
+on `MyChartClient.connect*`, the login functions, `machineLogin` and `humanLogin` is removed, along
+with the `terms_not_accepted` state, the `termsPresented` flag and the `MYCHART_TERMS_NOT_ACCEPTED`
+code.
+
+## Unreleased — `setupPasskey` confirms an unclear registration
+
+When `CreatePasskey` answered 200 with no sign it worked, `setupPasskey` logged "may have failed"
+and returned the credential anyway. It now reads the passkey list back and throws a
+`CredentialSetupError` with `MYCHART_WRITE_NOT_CONFIRMED` when the list doesn't show the new
+passkey. A list that can't be read still returns the credential, as before.
+
+## Unreleased — `MyChartErrors`: each error code by name
+
+`MyChartErrors.UNSUPPORTED_HOST` is `'MYCHART_UNSUPPORTED_HOST'`, and so on for every code in
+`MYCHART_ERROR_CODES`. A consumer that branches on a code compares against it instead of a string
+literal, so TypeScript catches a misspelled name. Frozen; built from the same list.
+
+## Unreleased — `downloadDocument` failures carry their codes
+
+`downloadDocument` rethrew a document lookup's failure without its code, so a caller could only
+tell a view-only document from a missing one by its message. Each now carries the code of the
+failure it caught: `MYCHART_NO_SUCH_DOCUMENT`, `MYCHART_DOCUMENT_NOT_RELEASED` or
+`MYCHART_DOWNLOAD_FAILED`, as `docs/error-codes.md` lists them. Messages are unchanged.
+
+## Unreleased — `isOnAccountHolder(request)` says whose chart a session is on
+
+`true` on the account holder's own record (and on an account that reaches no other), `false` on a
+family member's, `null` when the portal can't tell. It settles what a login's
+`activePatient.isAccountHolder` leaves null, which on most instances is every login, without a
+caller combining `checkProxyContext`'s `targets`, `active` and `determinedBy` itself. Also on the
+client as `client.isOnAccountHolder()`. Read-only; throws `ProxyDiscoveryFailedError` when no
+surface answered.
+
+## Unreleased — `setKeepAlive(false)` turns the keepalive off for the process
+
+The shared keepalive enrolls every session after its first successful request, including a session
+returned by `machineLogin` or `humanLogin`, and pings it every 30 seconds until the hospital ends
+it. A server that signs in, reads and leaves had no way to opt out short of building every session
+through `MyChartClient` with `keepalive: false`. `setKeepAlive(false)` stops the interval, drops
+the sessions the keepalive enrolled on its own, and enrolls nothing after. Sessions a client stored
+itself stay stored. It is off only when you call it; the default is unchanged.
+
+## Unreleased — the CLI no longer reads browser saved passwords (breaking)
+
+`--read-login-from-browser` is gone, and so is the browser scan behind `--host` with no other
+credentials and the interactive "scan browsers" choice. `--host` alone now signs in with the saved
+passkey and otherwise asks for `--user`/`--pass`. npm's publish-time malware scan blocks a package
+that decrypts browser password stores, so that code now ships only in the Claude Desktop extension,
+which is also the only place `import_browser_passwords` and `connect_imported_account` remain:
+`mychart-cli mcp` no longer offers them. The `node-sqlite3-wasm.wasm` file left the package with it.
+
 ## Unreleased — `MyChartClient` says which chart it connected to
 
 `connect` and `connectWithPasskey` report `activePatient` on a `connected` result — the active

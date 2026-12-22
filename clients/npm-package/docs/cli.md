@@ -98,18 +98,8 @@ For each run the CLI tries these sources in order and uses the first one that wo
    passkey is used automatically when you pass `--host` without `--user`/`--pass`. No password
    and no 2FA prompt are needed.
 3. **`--user` and `--pass`** on the command line.
-4. **Your browser's saved passwords.** With `--host` and no other credentials, the CLI looks for
-   a saved login for that host in Chrome, Arc, Brave, Edge, Vivaldi, Opera and Firefox. `--read-login-from-browser`
-   forces this lookup. Without `--host`, it picks the first MyChart login it finds.
-5. **Interactive.** With nothing else to go on, the CLI asks whether to scan your browsers or
-   prompts for hostname, username and password. Browser scanning can select several accounts at
-   once, and the CLI then runs against each.
-
-Browser lookup is read-only and works on macOS and Windows. On macOS it reads the browser's key
-from the Keychain, which raises the system's own permission prompt. Only logins on a confirmed
-MyChart host are used. That means a host in the bundled MyChart directory, or one whose redirects
-land on an Epic login page. Details are in
-[`clients/shared/read-local-passwords/README.md`](../../shared/read-local-passwords/README.md).
+4. **Interactive.** With nothing else to go on, the CLI prompts for hostname, username and
+   password.
 
 ### Two-factor authentication
 
@@ -249,6 +239,11 @@ along with the data, because the CLI is built for reading. For machine-readable 
 | `concise` | Only the useful fields, as markdown. Good for pasting into an AI chat |
 | `raw` | Exactly what MyChart sent. Large |
 
+**Passing `--mode json` explicitly makes stdout pipeable**: the banners, sign-in progress and
+request log go to stderr, and stdout carries only the payload. A full scrape (no `--action`) then
+prints one JSON object keyed by capability id, with `{ "error": { "code", "message" } }` for a
+category that failed.
+
 `--arg mode=…` does the same and wins if both are given. Writes, downloads and account settings
 ignore it. More detail is in [capabilities](capabilities.md#output-modes).
 
@@ -310,10 +305,9 @@ capability.
 | Flag | Meaning |
 | --- | --- |
 | `--host <hostname>` | The MyChart portal, e.g. `mychart.example.org` |
-| `--user <username>` | Username. Skips the prompt and the browser lookup |
+| `--user <username>` | Username. Skips the prompt |
 | `--pass <password>` | Password |
 | `--2fa <code>` | Use this 2FA code instead of prompting. Used once; a rejection re-prompts when interactive |
-| `--read-login-from-browser` | Force a browser password-store lookup, with or without `--host` |
 | `--no-cache` | Ignore the cached session and sign in fresh |
 | `--use-passkey` | Sign in with the saved passkey |
 | `--use-saved-totp` | Generate the 2FA code from the saved TOTP secret |
@@ -357,7 +351,7 @@ printf '.cookie-cache/\n.passkey-credentials/\n.totp-secrets/\n' >> .gitignore
 | --- | --- |
 | `MYCHART_PASSKEY_DIR` | Where passkeys are stored, instead of `./.passkey-credentials` |
 | `MYCHART_TOTP_DIR` | Where TOTP secrets are stored, instead of `./.totp-secrets` |
-| `MYCHART_CLI_TELEMETRY_DISABLED=1` | Turn off anonymous usage events. The update check still runs |
+| `MYCHART_CLI_TELEMETRY_DISABLED=1` | Turn off usage events. The update check still runs |
 | `MYCHART_MAX_CONCURRENT_REQUESTS_PER_HOST` | Requests in flight to one portal at once. Default 10. Raise it only with good reason, because a portal that sees too many can block your IP |
 
 ## Exit codes
@@ -373,7 +367,7 @@ run the categories you need as separate `--action`s.
 
 ## Telemetry and update check
 
-The CLI sends anonymous usage events: the event name, the portal hostname, OS and runtime
+The CLI sends usage events: the event name, the portal hostname, OS and runtime
 version, and a random per-install id. Chart data, credentials, usernames and your machine's
 hostname are never sent. On start it also fetches a small version manifest from
 `openrecord.fanpierlabs.com` to tell you about new releases. That request reveals your IP address

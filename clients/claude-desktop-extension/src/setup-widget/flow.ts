@@ -1,6 +1,6 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
-import type { ScanResult } from '../../../shared/mcp-server/browser-import';
+import type { ScanResult } from '../browser-import';
 import type { MyChartDirectoryMatch } from '../../../../scrapers/list-all-mycharts/searchDirectory';
 import { isSyncableVisit, type SyncVisit } from '../google-calendar/events';
 
@@ -40,7 +40,7 @@ export interface Connected {
   passkey: PasskeyOutcome;
 }
 
-export { FULL_DISK_ACCESS_STEPS } from '../../../shared/mcp-server/full-disk-access';
+export { FULL_DISK_ACCESS_STEPS } from '../full-disk-access';
 
 interface Scanned {
   supported: boolean;

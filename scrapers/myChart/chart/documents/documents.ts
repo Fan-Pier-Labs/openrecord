@@ -6,6 +6,7 @@ import { list, rec } from '../../processors/read';
 import type { LoadOtherDocuments } from './mychart.types';
 import { logger } from '../../../../shared/logger';
 import { documentsProcessor, type DocumentsStandard } from './documents.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type { DocumentsStandard, DocumentStandard } from './documents.processor';
 export { documentsProcessor } from './documents.processor';
@@ -54,7 +55,10 @@ export async function fetchDocumentsRaw(mychartRequest: MyChartRequest): Promise
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function getDocuments(mychartRequest: MyChartRequest): Promise<DocumentsStandard> {
-  return documentsProcessor.standard(await fetchDocumentsRaw(mychartRequest));
+/** What `fetchDocumentsRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processDocuments = processorFor(documentsProcessor, 'fetchDocumentsRaw');
+
+/** `fetchDocumentsRaw`, then `processDocuments` in `mode` (default `json`). */
+export async function getDocuments<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, { mode }: ModeOption<M> = {}): Promise<ModeOutput<DocumentsStandard, M>> {
+  return processDocuments(await fetchDocumentsRaw(mychartRequest), mode);
 }

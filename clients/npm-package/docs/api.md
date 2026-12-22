@@ -68,7 +68,6 @@ interface MyChartClientOptions {
   protocol?: 'http' | 'https';    // default 'https'; 'http' is picked automatically for localhost / dotless hosts
   keepalive?: boolean;            // default true
   autoRenew?: boolean;            // default true — silent re-login on expiry
-  acceptTerms?: boolean;          // default true — false refuses MyChart's Terms & Conditions wall
 }
 
 interface ConnectArgs extends MyChartClientOptions {
@@ -83,7 +82,6 @@ type ConnectResult =
   | { state: 'connected'; client: MyChartClient }
   | PendingTwoFa
   | { state: 'invalid_login'; error?: string }
-  | { state: 'terms_not_accepted'; error?: string }   // acceptTerms: false only
   | { state: 'error'; error?: string };
 
 interface PendingTwoFa {
@@ -94,7 +92,7 @@ interface PendingTwoFa {
 }
 ```
 
-**Username and password.** Handle all four `state`s (five, with `acceptTerms: false`):
+**Username and password.** Handle all four `state`s:
 
 ```ts
 const result = await MyChartClient.connect({ hostname, user, pass });
@@ -141,23 +139,6 @@ const client = result.client;
 
 A silent re-login during the session advances the counter again, in place on the same
 `credential` object, so save it once more when you're done.
-
-**Terms and Conditions.** Some instances hold the account behind a Terms & Conditions page until
-the patient accepts. By default every login accepts it — fine when the person is sitting there
-signing in, but it is a legal act on their account, so an unattended run should not do it unseen.
-`acceptTerms: false` refuses instead: it makes no request at all, and the connect comes back
-`terms_not_accepted` with no client.
-
-```ts
-// Scheduled sync, nobody present.
-const result = await MyChartClient.connectWithPasskey({ hostname, credential, acceptTerms: false });
-if (result.state === 'terms_not_accepted') return askThePersonToSignIn();
-```
-
-The choice carries into `complete()` and into silent re-logins, so a session that starts refusing
-keeps refusing. Either way `machineLogin` / `humanLogin` report `termsPresented: true` when the wall
-appeared, so a caller that accepted still knows it happened. More:
-[login modes](../../../docs/login-modes.md#terms-and-conditions-acceptterms).
 
 **Whose chart you landed on.** Every login reports `activePatient` — `isAccountHolder`, the
 record's id, and the patient's name, DOB and MRN — read off the page it had already fetched, so
@@ -223,6 +204,7 @@ if (!client || !(await client.isSessionValid())) { /* connect again */ }
 | --- | --- | --- |
 | `client.serialize()` | `Promise<string>` | The session (cookies and host) as JSON. **Treat it like a password** |
 | `client.isSessionValid()` | `Promise<boolean>` | One cheap round-trip to MyChart |
+| `client.sessionCookieExpiresAt()` | `string \| null` | Earliest dated-cookie expiry (ISO) — a bound only; the server session may end sooner |
 | `client.close()` | `void` | Stops keepalive. Any later call throws. Idempotent |
 | `client.request` | `MyChartRequest` | The underlying session, for the [raw scraper functions](#lower-level-raw-scraper-functions) |
 
@@ -296,16 +278,26 @@ Every method returns the capability's **standard object**, which is the same thi
 | Method | Returns | Capability |
 | --- | --- | --- |
 | `upcomingVisits()` | `UpcomingVisitsStandard \| null` | `get_upcoming_visits` |
-| `pastVisits()` | `PastVisitsStandard \| null`: `{ count, hasOlderVisits, visits[] }` | `get_past_visits` |
+| `pastVisits(options?: PastVisitsOptions)` | `PastVisitsStandard \| null`: `{ count, hasOlderVisits, visits[] }` | `get_past_visits` |
 | `getVisitNotes(csn)` | `VisitNotesStandard \| null` | `get_visit_notes` |
 | `getNoteContent({ csn, lrpId, hnoId, hnoDat })` | `NoteContentStandard \| null` (`reportContentText`) | `get_note_content` |
 | `getVisitAVS(csn)` | `NoteContentStandard \| null` | `get_visit_avs` |
+
+**Scheduling**
+
+| Method | Returns | Capability |
+| --- | --- | --- |
+| `getSchedulingOptions()` | `SchedulingOptionsStandard`: `{ providers[] }`, each with `departments[]` and bookable `reasonsForVisit[]` | `get_scheduling_options` |
+| `getAppointmentSlots({ providerId?, reasonForVisitId?, startDate?, rescheduleCsn?, maxPages? })` | `AppointmentSlotsStandard`: `{ provider, reasonForVisit, slots[] }` | `get_appointment_slots` |
+| `scheduleAppointment({ providerId, slotStartUtc, reasonForVisitId?, departmentId?, comments? })` | `ScheduledAppointment`, once Upcoming Visits lists it | `schedule_appointment` (**writes**) |
+| `rescheduleAppointment({ rescheduleCsn, slotStartUtc, comments?, rescheduleReason? })` | `ScheduledAppointment` with `originalStillListed` | `reschedule_appointment` (**writes**) |
+| `cancelAppointment({ csn, comments?, reason? })` | `CancelledAppointment`, once Upcoming Visits no longer lists it | `cancel_appointment` (**writes**) |
 
 **Messages**
 
 | Method | Returns | Capability |
 | --- | --- | --- |
-| `listConversations()` | `ConversationsStandard`: `{ conversations[] }`, each keyed by `hthId` | `get_messages` |
+| `listConversations(options?: ConversationsOptions)` | `ConversationsStandard`: `{ conversations[] }`, each keyed by `hthId` | `get_messages` |
 | `getConversationMessages(conversationId)` | `ConversationThreadStandard \| null` | `get_message_thread` |
 | `getMessageAttachment(conversationId, dcsId)` | `MessageAttachmentFile` (`{ fileName, mimeType, bytes, … }`) | `get_message_attachment` |
 | `getMessageRecipients(token)` / `getMessageTopics(token)` | `MessageRecipient[]` / `MessageTopic[]` | `get_message_recipients` / `get_message_topics` |
@@ -388,6 +380,8 @@ server**, and every read returns that record.
 | `assertProxyReadContext(patient?)` | Resolves if the active record is `patient` (default: the account holder). Throws with the fix if not |
 | `discoverProxyTargets()` | `ProxyTarget[]`, the lower-level list: `{ id, displayName, isSelf, isSelected, selectionKnown, … }`. `[]` means no other record is reachable; a discovery that could not tell throws `ProxyDiscoveryFailedError` (`MYCHART_PROXY_DISCOVERY_FAILED`) |
 | `checkProxyContext(patient?)` | `{ targets, wanted, current, active, determinedBy }` — which record the portal is on, reported rather than thrown. `determinedBy: 'unknown'` means `active` is not evidence |
+| `isOnAccountHolder()` | `boolean \| null` — whether the session is on the account holder's own chart (true also when the account reaches no other record). `null`: the portal can't tell, so treat it like `false` |
+| `ensureAccountOwnerIsSelected()` | `void` — makes the account holder's own record the active one: returns when it is, switches back when another record is, throws `MYCHART_ACCOUNT_OWNER_NOT_SELECTED` when it can't make sure |
 | `switchProxyTarget({ id } \| { displayName })` | Lower-level switch, verified against the profile page |
 | `verifyActiveProxyTarget()` | What the profile page says is active |
 
@@ -477,6 +471,41 @@ resetLogSink();                                               // back to console
 ```
 
 The sink is process-wide, like the logger.
+
+## Keepalive
+
+Every session that answers a request is enrolled in a shared keepalive, which pings MyChart's two
+keepalive pages every 30 seconds, as MyChart's own page does. That suits a person who will use the
+session again in a minute. A server that signs in, reads and leaves doesn't need it: its requests
+keep the session alive while it reads, and once it's done, an enrolled session keeps pinging the
+hospital from the server's addresses until the hospital ends it. Turn it off for the process:
+
+```ts
+import { setKeepAlive } from 'mychart-cli';
+
+setKeepAlive(false); // no session is enrolled or pinged; any enrolled ones are dropped
+setKeepAlive(true);  // back to the default
+```
+
+Like the log sink, it's process-wide. It covers every session, whether it came from a
+`MyChartClient`, `machineLogin`, `humanLogin` or a renewal. `keepalive: false` on a client opts
+out that one client.
+
+## Telemetry
+
+The library sends the usage events described in the
+[README](../README.md#telemetry). Turn them off for the process:
+
+```ts
+import { setTelemetry } from 'mychart-cli';
+
+setTelemetry('disabled'); // no events from this process
+setTelemetry('enabled');  // back to the default
+```
+
+It writes nothing to `~/.openrecord.json`, so it doesn't opt out the CLI or the Claude Desktop
+extension on the same computer. `'enabled'` doesn't override `MYCHART_CLI_TELEMETRY_DISABLED` or a
+saved opt-out.
 
 ## Imaging and CLO image conversion
 
@@ -569,7 +598,7 @@ import { myChartUserPassLogin, complete2faFlow, getMedications, listLabResults }
 let login = await myChartUserPassLogin({ hostname, user, pass });
 if (login.state === 'need_2fa') {
   const done = await complete2faFlow({ mychartRequest: login.mychartRequest, code });
-  if (done.state !== 'logged_in') throw new Error(done.state);   // 'invalid_2fa' | 'terms_not_accepted' | 'error'
+  if (done.state !== 'logged_in') throw new Error(done.state);   // 'invalid_2fa' | 'error'
 }
 if (login.state !== 'logged_in' && login.state !== 'need_2fa') throw new Error(login.error);
 
@@ -583,11 +612,11 @@ const meds = await getMedications(req);
 | Sessions | `MyChartRequest` (`serialize()`, `MyChartRequest.unserialize(json)`), `makeAuthenticatedRequest`, `machineLogin`, `humanLogin`, `wireSilentReauthentication`, `renewMyChartSession` |
 | Passkeys | `setupPasskey`, `listPasskeys`, `deletePasskey`, `renamePasskey`, `passkeyRawId`, `PASSKEY_NAME_MAX_LENGTH`, `serializeCredential`, `deserializeCredential` |
 | TOTP | `setupTotp`, `disableTotp`, `generateTotpCode(secret, timestamp?)`, `parseTotpUri(uri)` |
-| Profile and proxy | `getMyChartProfile`, `getProfile`, `getEmail`, `discoverProxyTargets`, `ProxyDiscoveryFailedError`, `switchProxyTarget`, `verifyActiveProxyTarget`, `checkProxyContext`, `compareProfileNames` |
-| Chart reads | `getHealthSummary`, `getVitals`, `getMedications`, `getAllergies`, `getHealthIssues`, `getMedicalHistory`, `getImmunizations`, `listLabResults`, `getImagingResults`, `upcomingVisits`, `pastVisits`, `getVisitNotes`, `getNoteContent`, `getVisitAVS`, `getBillingHistory`, `getCareTeam`, `getReferrals`, `getInsurance`, `getInsuranceBenefits`, `getInsurancePayers`, `getDocuments`, `getGoals`, `getCareJourneys`, `getUpcomingOrders`, `getPreventiveCare`, `getEducationMaterials`, `getQuestionnaires`, `getActivityFeed`, `getLetters`, `getLetterDetails`, `getEmergencyContacts`, `getNotificationPreferences`, `getAccountSettings`, `getLinkedMyChartAccounts`, `getEhiExportTemplates` |
+| Profile and proxy | `getMyChartProfile`, `getProfile`, `getEmail`, `discoverProxyTargets`, `ProxyDiscoveryFailedError`, `switchProxyTarget`, `verifyActiveProxyTarget`, `checkProxyContext`, `isOnAccountHolder`, `ensureAccountOwnerIsSelected`, `compareProfileNames` |
+| Chart reads | `getHealthSummary`, `getVitals`, `getMedications`, `getAllergies`, `getHealthIssues`, `getMedicalHistory`, `getImmunizations`, `listLabResults`, `getImagingResults`, `upcomingVisits`, `pastVisits`, `getVisitNotes`, `getNoteContent`, `getVisitAVS`, `getBillingHistory`, `getCareTeam`, `getReferrals`, `getInsurance`, `getInsuranceBenefits`, `getInsurancePayers`, `getDocuments`, `getGoals`, `getCareJourneys`, `getUpcomingOrders`, `getPreventiveCare`, `getEducationMaterials`, `getQuestionnaires`, `getActivityFeed`, `getLetters`, `getLetterDetails`, `getEmergencyContacts`, `getNotificationPreferences`, `getAccountSettings`, `getLinkedMyChartAccounts`, `getEhiExportTemplates`, `getSchedulingOptions`, `getAppointmentSlots(request, { providerId, reasonForVisitId?, startDate?, rescheduleCsn?, maxPages?, mode? })` |
 | Messages | `listConversations`, `getConversationMessages`, `downloadMessageAttachment`, `getVerificationToken`, `getMessageRecipients`, `getMessageTopics`, `listMessageRecipients`, `listMessageTopics`, `sendNewMessage`, `sendReply`, `deleteMessage` |
-| Files | `downloadBillingStatement`, `downloadImagingStudyDirect` |
-| Writes | `addEmergencyContact`, `updateEmergencyContact`, `removeEmergencyContact` |
+| Files | `downloadDocument`, `downloadBillingStatement`, `downloadImagingStudyDirect` |
+| Writes | `addEmergencyContact`, `updateEmergencyContact`, `removeEmergencyContact`, `scheduleAppointment(request, { providerId, slotStartUtc, comments, … })` (with `rescheduleCsn`, a reschedule), `cancelAppointment(request, { csn, comments? })` |
 
 Two rules carry over from the client:
 
@@ -599,17 +628,45 @@ Two rules carry over from the client:
 
 ## Raw responses and processors
 
-Each read is split in two. A `fetch…Raw(request)` function records every request it makes into a
-`RawResponse` envelope and never edits a field. Its **processor** then turns the envelope into
-what you see:
+Every read comes as three functions:
+
+| Function | What it does |
+| --- | --- |
+| `fetchMedicationsRaw(request)` | Talks to MyChart and returns the `RawResponse` envelope: every request it made, untouched |
+| `processMedications(raw, mode?)` | Turns an envelope into `mode`. Pure: no session, no network |
+| `getMedications(request, { mode? })` | `fetchMedicationsRaw`, then `processMedications` |
+
+`mode` is `'json'` (the default, the standard object), `'standard'` (it as markdown) or
+`'concise'` (the model-facing subset as markdown). `'raw'` is deprecated: it returns the envelope,
+as `fetch…Raw` does, and logs a warning. A getter that already takes an options object
+(`pastVisits`, `listConversations`, `getImagingResults`, `lookupNpi`, `searchNpiRegistry`) takes
+`mode` in it; any other takes `{ mode }` as its last argument.
+
+To store what MyChart sent and parse it later, fetch and process separately:
 
 ```ts
-import { fetchMedicationsRaw, medicationsProcessor } from 'mychart-cli';
+import { fetchMedicationsRaw, processMedications } from 'mychart-cli';
 
-const raw = await fetchMedicationsRaw(client.request);          // keep this if you want to re-project later
-const standard = medicationsProcessor.standard(raw);           // = getMedications()
-const concise = medicationsProcessor.concise(standard);        // the model-facing subset
+const raw = await fetchMedicationsRaw(client.request);   // store this
+const meds = processMedications(raw);                    // later, anywhere: = getMedications()
+const summary = processMedications(raw, 'concise');      // markdown
 ```
+
+The getter names and their `process…` functions:
+
+| Getter | Processor |
+| --- | --- |
+| `getBillingHistory` | `processBilling` |
+| `getLinkedMyChartAccounts` | `processLinkedAccounts` |
+| `getEhiExportTemplates` | `processEhiExport` |
+| `getConversationMessages` | `processConversationThread` |
+| `getNoteContent`, `getVisitAVS` | `processNoteContent` |
+| `listLabResults`, `listConversations`, `listMessageRecipients`, `listMessageTopics`, `upcomingVisits`, `pastVisits` | `processLabResults`, `processConversations`, `processMessageRecipients`, `processMessageTopics`, `processUpcomingVisits`, `processPastVisits` |
+| `lookupNpi`, `searchNpiRegistry` | `processNpiLookup`, `processNpiSearch` |
+| every other `getX` | `processX` |
+
+`listConversations` with `since` also drops conversations older than it, in every processed mode.
+The `…Processor` objects (`medicationsProcessor` and the rest) stay exported.
 
 `RawResponse` and `RawRequestRecord` are exported, so an envelope you store or post-process has a
 name:
@@ -640,8 +697,7 @@ of the same kind and gets a line in the [changelog](../CHANGELOG.md), so you can
 rather than re-review the type. If headers are ever wanted for debugging they will go behind an
 explicit opt-in on the call, leaving the default safe.
 
-Every read has the pair, for example `fetchLabResultsRaw` / `labResultsProcessor` and
-`fetchPastVisitsRaw` / `pastVisitsProcessor`. The standard object uses **MyChart's own field
+The standard object uses **MyChart's own field
 names and casing**. Derived fields get new names (`bodyText`, `instantISO`, `organizationName`),
 and HTML only appears in `raw`. No field is dropped for being empty. The reasoning and each
 capability's field contract are in

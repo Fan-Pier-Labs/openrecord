@@ -10,6 +10,7 @@ import {
   insuranceBenefitsProcessor,
   type InsuranceBenefitsStandard,
 } from './insuranceBenefits.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type {
   InsuranceBenefitsStandard,
@@ -79,7 +80,10 @@ export async function fetchInsuranceBenefitsRaw(mychartRequest: MyChartRequest):
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function getInsuranceBenefits(mychartRequest: MyChartRequest): Promise<InsuranceBenefitsStandard> {
-  return insuranceBenefitsProcessor.standard(await fetchInsuranceBenefitsRaw(mychartRequest));
+/** What `fetchInsuranceBenefitsRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processInsuranceBenefits = processorFor(insuranceBenefitsProcessor, 'fetchInsuranceBenefitsRaw');
+
+/** `fetchInsuranceBenefitsRaw`, then `processInsuranceBenefits` in `mode` (default `json`). */
+export async function getInsuranceBenefits<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, { mode }: ModeOption<M> = {}): Promise<ModeOutput<InsuranceBenefitsStandard, M>> {
+  return processInsuranceBenefits(await fetchInsuranceBenefitsRaw(mychartRequest), mode);
 }

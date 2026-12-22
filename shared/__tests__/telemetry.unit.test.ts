@@ -17,6 +17,7 @@ const {
   getAnonymousId,
   isTelemetryDisabled,
   sendTelemetryEvent,
+  setTelemetry,
   setTelemetryApp,
   setTelemetryDisabled,
 } = await import('../telemetry');
@@ -392,6 +393,28 @@ describe('telemetry', () => {
       setTelemetryDisabled(true);
       const fresh = getAnonymousId();
       expect(JSON.parse(fs.readFileSync(idFile, 'utf8'))).toEqual({ telemetryDisabled: true, deviceId: fresh });
+    });
+
+    test("setTelemetry('disabled') stops events for this process without saving anything", async () => {
+      setTelemetry('disabled');
+      try {
+        expect(isTelemetryDisabled()).toBe(true);
+        sendTelemetryEvent('test_event');
+        await drainSend(fetchMock, 1);
+        expect(fetchMock.mock.calls).toHaveLength(0);
+        expect(fs.existsSync(idFile)).toBe(false);
+      } finally {
+        setTelemetry('enabled');
+      }
+      sendTelemetryEvent('test_event');
+      await drainSend(fetchMock, 2);
+      expect(fetchMock.mock.calls).toHaveLength(2);
+    });
+
+    test("setTelemetry('enabled') does not override a saved opt-out", () => {
+      setTelemetryDisabled(true);
+      setTelemetry('enabled');
+      expect(isTelemetryDisabled()).toBe(true);
     });
 
     test('a file that cannot be parsed counts as opted out, until a saved choice replaces it', () => {

@@ -28,6 +28,9 @@ arrived. Before these codes the only signals were `err.message` and `err.name`:
 | `MachineLoginOutcome`, `HumanLoginOutcome` | `code` on `failed`, `needs_human`, `invalid_login` |
 | Our own telemetry | `ErrorReport.code` |
 
+To branch on a code, compare against `MyChartErrors`, each code by its name without the prefix,
+so TypeScript checks the name: `if (code === MyChartErrors.UNSUPPORTED_HOST)`.
+
 `myChartErrorCode(err)` returns `null` when this library did not classify the failure — a bug of
 ours, a platform error, a consumer's own throw. **Null is the honest answer**: map it to your own
 "unknown" rather than take a neighbouring code that means something specific.
@@ -96,7 +99,6 @@ place that can still see the cause, so it is the only place that names it; the p
 | `MYCHART_2FA_REQUIRED` | A code is wanted and nothing stored can answer it | No — a person must sign in |
 | `MYCHART_TOTP_REJECTED` | MyChart rejected the code from a TOTP secret, stored or just issued | No |
 | `MYCHART_INVALID_2FA_CODE` | MyChart rejected the 2FA code it was given | No — ask for it again |
-| `MYCHART_TERMS_NOT_ACCEPTED` | Terms & Conditions are up and this login was told not to accept them | No — a person must read them |
 | `MYCHART_TERMS_ACCEPT_FAILED` | Terms blocked the sign-in and the attempt to accept them failed | Yes |
 | `MYCHART_PASSKEY_UNAVAILABLE` | The instance does not offer passkey sign-in | Never for this host |
 | `MYCHART_PASSKEY_CHALLENGE_FAILED` | MyChart would not issue a WebAuthn challenge — signing in, or registering | Yes |
@@ -149,6 +151,7 @@ the message, where a consumer shows it and does not branch on it.
 | Code | Means | Retry? |
 | --- | --- | --- |
 | `MYCHART_PROXY_DISCOVERY_FAILED` | Which records this account can reach could not be determined | Yes |
+| `MYCHART_ACCOUNT_OWNER_NOT_SELECTED` | `ensureAccountOwnerIsSelected` could not make the account holder's own record the active one, or the portal can't tell whether it is | Not usefully |
 
 Not the same as reaching none, which is an empty list and no error. Whether the session is on the
 account holder's own chart is unknown, so nothing may be read on the assumption that it is — see
@@ -171,7 +174,7 @@ account holder's own chart is unknown, so nothing may be read on the assumption 
 | `MYCHART_EHI_EXPORT_UNAVAILABLE` | This instance serves the activity but publishes no EHI export template | Never |
 | `MYCHART_NO_SUCH_EHI_TEMPLATE` | The template named is not offered, or several are and none was named | No — name one it offers |
 | `MYCHART_EHI_EXPORT_EXISTS` | A request is already on file, so a second was not submitted | Never |
-| `MYCHART_WRITE_NOT_CONFIRMED` | A write answered success and the read-back does not list what it created | Not usefully |
+| `MYCHART_WRITE_NOT_CONFIRMED` | A write answered success and the read-back does not show it: what it created is not listed, or what it removed still is | Not usefully |
 
 `MYCHART_WRITE_NOT_CONFIRMED` is the code for what makes an unwatched write dangerous: an endpoint
 that ignored the body still answers 200. `request_ehi_export` reads Requested Records before and
@@ -182,8 +185,21 @@ after submitting, and raises this rather than reporting an export that is not co
 | Code | Means | Retry? |
 | --- | --- | --- |
 | `MYCHART_PRELOGIN_ENDPOINT_FAILED` | A pre-login endpoint did not answer with its data | Yes |
-| `MYCHART_NO_SCHEDULING_SELECTION` | The instance does not offer that specialty or reason for visit | Never |
+| `MYCHART_NO_SCHEDULING_SELECTION` | The instance does not offer that specialty, provider, reason for visit, reschedule or cancellation — or more than one fits and none was named | No — name one it offers |
 | `MYCHART_NOT_IMPLEMENTED` | A shape this library cannot handle yet; not the instance's fault | No |
+
+### Scheduling
+
+| Code | Means | Retry? |
+| --- | --- | --- |
+| `MYCHART_SLOT_UNAVAILABLE` | The time is not in a fresh search, or MyChart would not hold it | No — search again and pick another |
+| `MYCHART_SCHEDULING_REFUSED` | MyChart refused the booking or cancellation itself: `StopScheduling`, or `Success: false` on review, booking or cancel (quoted) | Not usefully |
+| `MYCHART_SCHEDULING_QUESTIONS_REQUIRED` | The visit type asks screening questions, which this library does not answer | Never — book in MyChart |
+| `MYCHART_SCHEDULING_DETAILS_REQUIRED` | The instance requires comments, a reschedule reason or a cancel reason that was missing, not offered or too long | Yes, with them |
+
+All four leave nothing booked or cancelled. A booking MyChart accepted but Upcoming Visits does not
+list, or a cancellation it accepted but Upcoming Visits still lists, is `MYCHART_WRITE_NOT_CONFIRMED`,
+above.
 
 ## Adding one
 

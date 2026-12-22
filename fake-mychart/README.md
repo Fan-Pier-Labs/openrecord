@@ -220,7 +220,8 @@ curl -X POST http://localhost:4000/mode -H 'Content-Type: application/json' -d '
 curl -X POST http://localhost:4000/mode -H 'Content-Type: application/json' -d '{"epicVersion":"August 2025"}'
 curl -X POST http://localhost:4000/mode -H 'Content-Type: application/json' -d '{"failingEndpoints":["api/allergies/LoadAllergies"]}'
 curl -X POST http://localhost:4000/mode -H 'Content-Type: application/json' -d '{"responseDelaySeconds":110}'
-curl http://localhost:4000/mode   # {"mode":"prefixed","discovery":"redirect","movedHost":null,"proxyDiscovery":"json","requireTerms":false,"epicVersion":"November 2025","failingEndpoints":[],"responseDelaySeconds":0}
+curl -X POST http://localhost:4000/mode -H 'Content-Type: application/json' -d '{"createPasskeyAnswer":"silent-not-kept"}'
+curl http://localhost:4000/mode   # {"mode":"prefixed","discovery":"redirect","movedHost":null,"proxyDiscovery":"json","requireTerms":false,"epicVersion":"November 2025","failingEndpoints":[],"responseDelaySeconds":0,"createPasskeyAnswer":"confirms"}
 ```
 
 - `mode` — **where MyChart is mounted.** `prefixed` (default, under `/MyChart`) or `root` (served from the domain root, the Cleveland Clinic shape). Requires re-login: the session discovered its path prefix at login time.
@@ -238,6 +239,7 @@ curl http://localhost:4000/mode   # {"mode":"prefixed","discovery":"redirect","m
 - `failingEndpoints` — **which endpoints are down.** An array of paths below the mount (`api/allergies/LoadAllergies`; case and query string ignored, whole path only). Each one answers with the active release's server-error surface instead of its data — the FiveHundred → `/Home/Error?code=14` redirect dance ending in a **200** HTML page on November 2025, a bare 500 on August 2025 — exactly what an unhandled exception in that action produces on a real instance. Applied after the antiforgery and session gates, where a real action runs. `[]` restores everything. This is how `scrapers/myChart/__tests__/fake-mychart/serverErrors.integration.test.ts` proves a capability reports an outage instead of an empty chart in every output mode. No re-login needed.
 
 - `responseDelaySeconds` — **how slow the instance is.** Every post-login request is held that many seconds before it is answered; login itself stays quick. For exercising a client's handling of a tool call that outruns its host's limit — the Claude Desktop extension's `check_pending_call` — by hand in Claude Desktop. Keep it under 120, the scrapers' per-request deadline, or every request fails instead; a chart read makes at least two gated requests, so `110` pushes any data tool past the extension's 2.5-minute deadline. `0` restores it. No re-login needed.
+- `createPasskeyAnswer` — **how `CreatePasskey` answers a registration.** `confirms` (default: the new passkey, which is stored), `silent` (a bare `{}`, the passkey stored) or `silent-not-kept` (a bare `{}`, nothing stored). No instance has been seen answering `{}`; the two silent shapes reach the client's read-back of `LoadPasskeyInfo`, which returns a passkey MyChart kept and throws `MYCHART_WRITE_NOT_CONFIRMED` for one it didn't. See `src/lib/passkeyRegistration.ts`.
 
 `mode` and `discovery` are orthogonal — every combination works, and whichever
 mount is active serves MyChart from exactly one prefix while the other 404s. A
@@ -571,7 +573,8 @@ All fake data is shaped to exactly match the JSON/HTML structures that the scrap
 | **Account Settings** | `accountSettings.ts` | Paperless billing signed up, results-release never chosen, no text consent, Care Everywhere opted in. `twoFactorTOTPOn` reads the session user's live TOTP state |
 | **Medical History** | `medicalHistory.ts` | Diagnoses, surgeries (triple bypass, crayon removal), family history |
 | **Lab Results** | `labResults.ts` | CMP, Lipid Panel, CBC — cholesterol and triglycerides high |
-| **Visits** | `visits.ts` | Upcoming: annual physical. Past: ER donut incident, radiation screening |
+| **Visits** | `visits.ts` | Upcoming: annual physical (`CanReschedule`). Past: ER donut incident, radiation screening. Anything booked or moved through `Scheduling/*` shows up here, and anything cancelled through `Visits/Cancel/*` leaves |
+| **Scheduling** | `scheduling.ts` | Dr. Hibbert at Springfield General, bookable online for a follow-up (behind a decision tree that completes without a question), a video visit and an annual physical. See [Self-Scheduling](#self-scheduling-mutable-state) |
 | **Messages** | `conversations.ts` | Threads with Dr. Hibbert (weight mgmt), Dr. Nick (discount surgery, with a PDF and a PNG attached to one message), an 8-message back-pain thread that spans pages, and 48 appointment reminders so the inbox itself spans pages |
 | **Billing** | `bills.ts` | Multiple billing accounts with charges |
 | **Letters** | `letters.ts` | After-visit summaries from Dr. Hibbert |
@@ -586,6 +589,43 @@ All fake data is shaped to exactly match the JSON/HTML structures that the scrap
 | **EHI Export** | `ehiExport.ts` | Full Health Record template |
 | **Upcoming Orders** | `upcomingOrders.ts` | Lipid Panel, HbA1c |
 | **Linked Accounts** | `linkedAccounts.ts` | Shelbyville Medical Center |
+
+## Self-Scheduling (Mutable State)
+
+The signed-in "Schedule an Appointment" exchange, as captured on one instance (December 2026),
+for `scrapers/myChart/chart/scheduling`: `GET /Scheduling` for the token, then
+`Scheduling/GetSchedulingWorkflowData` → `DecisionTrees/DecisionTree/NextStep` →
+`Scheduling/EvaluateQuestionnaireAnswers` → `Scheduling/GetSlots` → `ReserveAppointment` →
+`ReviewAppointment` → `ScheduleAppointment`. Responses are conformed to skeletons from that capture
+(`schedulingWorkflowData`, `schedulingGetSlots`, …, in `realShapes.ts`).
+
+- **Openings** are generated, not stored: Tuesdays and Thursdays at six clinic times, none in the
+  next three weeks, up to `WorkflowSettings.ToDaysOffset` (180 days), less anything on the record's
+  calendar. The clinic's zone is the fixture's `America/New_York`.
+- **`GetSlots` pages by weekly window**, as captured: the first 7-day window with openings on or
+  after where the call starts, one slot per `Solution`, `ContinueInfo` naming that window.
+- **Every reserve, review and schedule answer carries the generic "Oops" error block**, on success
+  too, as the capture did. `ReviewAppointment` asks for comments (`AreCommentsRequired: true`).
+- **A booking lands in Upcoming Visits**, and the slot stops being offered. **A reschedule**
+  (`?workflow=reschedule&csn=…`, then workflow type 6 with the original's `Dat` as `RescheduleDat`)
+  books the new time under a new CSN and takes the original off the list. Only a visit with
+  `CanReschedule` opens the workflow.
+- **A cancellation** is the legacy cancel page, `GET /Visits/Cancel?csn=…`, which hands its data to
+  `CancelAppointmentDirectController` inline (conformed to `cancelAppointmentPage`: no reasons,
+  comments allowed, no linked appointments, as captured), then `POST
+  /Visits/Cancel/CancelAppointmentDirect` with the visit's `Dat` in `datList`, answered
+  `{ Success: true, DepartmentPhone: null, Error: null }`. The visit leaves Upcoming Visits and its
+  time is offered again. This fake's `Dat` is a day number two visits can share, where a real one is
+  encrypted and unique, so the POST is matched to the visit whose cancel page was opened last.
+- Bookings and cancellations are per record, kept in `state.schedulingByRecord`, and `/reset` clears them.
+
+Not captured, so modelled as the nearest thing that was: a slot that is no longer open answers
+`IsSuccess: false`, an unknown hold `Success: false`, a CSN the workflow won't open for the error
+surface, and running past the booking horizon the anonymous search's `IsStopSearch`. A cancel page
+for a CSN that is not upcoming answers the error surface, and a cancel whose `Dat` does not match
+`Success: false`.
+`ScheduleAppointment` does not enforce the comments review asked for — the page never lets you
+try, so what a real instance does is unknown.
 
 ## Messaging (Mutable State)
 
@@ -751,7 +791,7 @@ The two imaging studies deliberately advertise their viewer differently, matchin
 Pre-generated CLO files for each Homer study live in `src/data/clo-images/`:
 
 - **X-ray skull** — `skull_ap_*.clo`, `skull_lateral_*.clo`
-- **CT head** — `checkerboard_512x512_*.clo`, `circle_512x512_*.clo`, `gradient_h_512x512_*.clo`, `gradient_v_512x512_*.clo`, `diagonal_510x510_*.clo` (one per series/instance)
+- **CT head** — `checkerboard_512x512_*.clo`, `circle_512x512_*.clo`, `gradient_h_512x512_*.clo`, `gradient_v_512x512_*.clo`, `diagonal_510x510_*.clo` (one per series/instance), and `checkerboard_8bit_512x512_*.clo` — an 8-bit image in eUnity's single-plane layout (no MSB blocks, overflow bits at bit 8)
 
 Each image is a wrapper + pixel pair. The pixel encoder lives at
 `scrapers/myChart/clo-image-parser/generate_clo.ts` if you need to add more synthetic test

@@ -126,7 +126,7 @@ Or skip typing a password entirely, if your browser already has one saved:
 Anything it cannot confirm is left out rather than guessed at — use
 `setup_account` for those, or run the import again later if a portal was
 temporarily unreachable. See
-[`clients/shared/read-local-passwords/README.md`](../shared/read-local-passwords/README.md) for what is
+[`src/read-local-passwords/README.md`](src/read-local-passwords/README.md) for what is
 read and how confirmation works.
 3. **`complete_2fa(pending_id, code)`** — if MyChart requires 2FA, Claude
    asks you for the 6-digit code.
