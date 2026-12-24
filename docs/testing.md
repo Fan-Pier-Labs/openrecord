@@ -143,12 +143,14 @@ a paths filter (`clients/expo-app/**` plus the workflow itself). Two tiers, spli
 - **`emulator` (~15-40 min), weekly cron + `workflow_dispatch` only — never on PRs**: full
   `gradlew assembleRelease`, boot a headless API 34 emulator (KVM-accelerated, AVD snapshot
   cached), install the APK, run the Maestro flow `clients/expo-app/e2e/android-smoke.yaml`: cold boot →
-  onboarding welcome screen renders → tap Get Started → the Google sign-in step appears. The only
+  onboarding welcome screen renders → tap Get Started → the Google sign-in step appears → open the
+  smoke-only `share-smoke` route and share a made-up file through the system share sheet. The only
   tier that proves native modules (quick-crypto, nitro-modules, reanimated, screens, secure-store,
   sqlite) actually initialize and expo-router navigates on device.
 
 **No AI/LLM call can happen in either tier, by construction at three layers:** the Maestro flow
-stops at the Google sign-in gate and never opens a chat; the release build strips the `__DEV__`-only
+never passes the Google sign-in gate or opens a chat (`share-smoke` renders one fixed bubble, and
+only in a build with `EXPO_PUBLIC_SHARE_SMOKE=1`); the release build strips the `__DEV__`-only
 skip button, so nothing past that gate is even reachable; and the workflow bakes
 `EXPO_PUBLIC_BACKEND_URL=http://127.0.0.1:9` into the build, so it physically cannot reach the real
 AI Lambda. Keep all three when extending the flow — a deeper Android E2E that signs in or chats

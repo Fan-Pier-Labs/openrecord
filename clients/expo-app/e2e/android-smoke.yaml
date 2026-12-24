@@ -5,11 +5,11 @@
 # What it proves: the Android build compiles, the app cold-boots on a real
 # emulator without a native crash (Hermes, quick-crypto/nitro-modules,
 # reanimated, screens, secure-store, sqlite all initialize), the JS bundle
-# loads, the onboarding welcome screen renders, and expo-router navigation
-# works.
+# loads, the onboarding welcome screen renders, expo-router navigation works,
+# and a saved file reaches the system share sheet.
 #
 # What it deliberately never does: sign in, connect an account, or send a chat
-# message. NO AI/LLM CALL CAN HAPPEN IN THIS FLOW — the flow stops at the
+# message. NO AI/LLM CALL CAN HAPPEN IN THIS FLOW — it never passes the
 # Google sign-in gate (the release build strips the __DEV__ skip button, so
 # everything past it is unreachable), no API keys exist on the emulator, and
 # the CI job additionally bakes EXPO_PUBLIC_BACKEND_URL to a dead localhost
@@ -27,8 +27,8 @@ appId: com.fanpierlabs.openrecord
 - assertVisible: "OpenRecord"
 - takeScreenshot: e2e-welcome
 
-# Navigate: welcome -> Google sign-in step. This is the last screen reachable
-# without real credentials; the flow asserts it and stops.
+# Navigate: welcome -> Google sign-in step, the last onboarding screen reachable
+# without real credentials.
 - tapOn:
     id: "welcome-get-started"
 - extendedWaitUntil:
@@ -37,3 +37,21 @@ appId: com.fanpierlabs.openrecord
 - assertVisible:
     id: "google-continue"
 - takeScreenshot: e2e-google-step
+
+# File sharing. The share-smoke route exists only in this workflow's build
+# (EXPO_PUBLIC_SHARE_SMOKE) and holds one made-up file in a real chat bubble.
+# The last assertion reads the system share sheet's own preview, which names the
+# file only if Android was handed the file and not just text.
+- openLink: "openrecord://share-smoke"
+- extendedWaitUntil:
+    visible:
+      id: "file-share-.*"
+    timeout: 15000
+- tapOn:
+    id: "file-share-.*"
+- extendedWaitUntil:
+    visible:
+      id: ".*content_preview_filename"
+      text: "share-smoke.txt"
+    timeout: 15000
+- takeScreenshot: e2e-share-sheet

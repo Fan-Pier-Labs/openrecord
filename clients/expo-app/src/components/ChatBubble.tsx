@@ -5,6 +5,7 @@ import Markdown from "react-native-markdown-display";
 import { getImageAttachment, extractImageIds } from "@/lib/imaging/attachment-store";
 import { getFile, shareFile } from "@/lib/files/file-store";
 import { extractFileIds } from "@/lib/files/file-tokens";
+import { fireAndForget } from "@/lib/fire-and-forget";
 
 type Props = {
   role: "user" | "assistant" | "system";
@@ -68,7 +69,7 @@ export function ChatBubble({ role, content, isStreaming }: Props) {
               testID={`file-share-${id}`}
               accessibilityRole="button"
               accessibilityLabel={`Share ${file.fileName}`}
-              onPress={() => void shareFile(id)}
+              onPress={() => fireAndForget(shareFile(id), "files:share")}
               style={styles.fileButton}
             >
               <Text style={styles.fileName} numberOfLines={1}>{file.fileName}</Text>

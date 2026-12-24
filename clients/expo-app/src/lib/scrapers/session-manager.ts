@@ -30,7 +30,7 @@ import {
 import { Image } from "react-native";
 import { convertBitmapToJpgPureJs } from "../../../../../scrapers/myChart/clo-image-parser/exporters/to_jpg_purejs";
 import { hasStudyImage, studyImageToBitmap } from "../../../../../scrapers/myChart/clo-image-parser/studyImageToBitmap";
-import { CAN_SHARE_FILES, deleteAllFiles, putFile } from "@/lib/files/file-store";
+import { deleteAllFiles, putFile } from "@/lib/files/file-store";
 import { putImageAttachment } from "@/lib/imaging/attachment-store";
 
 import {
@@ -467,9 +467,6 @@ async function downloadFileForChat(
   }
   if (!CHAT_IMAGE_TYPES.has(file.mimeType)) {
     const { bytes, fileName, mimeType, ...rest } = file;
-    if (!CAN_SHARE_FILES) {
-      return { error: `${fileName} is a ${mimeType} file, which the app cannot show on this device yet.` };
-    }
     const fileId = putFile(bytes, fileName);
     return { ...rest, file_id: fileId, file_name: fileName, mime_type: mimeType, size_bytes: bytes.byteLength };
   }

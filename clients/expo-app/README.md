@@ -43,9 +43,10 @@ prompted to emit JSON objects, `{ "tool": "<name>", "args": { … } }`, so any c
 - Any other file — a PDF document, billing statement or message attachment, or an export the model
   writes with the app's own `save_file` tool (the desktop extension's tool of the same name) — is
   written to the cache directory and comes back as a `file_id`; the model writes `[file:ID]` and the
-  bubble shows a button that opens the iOS share sheet (`src/lib/files/file-store.ts`). The file
+  bubble shows a button that opens the system share sheet (`src/lib/files/file-store.ts`). The file
   stays in the cache under its id, so a saved chat keeps the button; removing an account deletes
-  them all. On Android, where React Native's share sheet cannot carry a file, the tools say so.
+  them all. React Native's share sheet cannot carry a file on Android, so there `expo-sharing`
+  shares it as a content URI.
 - A tool result over 200,000 characters is replaced with an error asking the model to narrow the
   call (`src/lib/ai/result-size.ts`) — every result is resent through the AI on each turn.
 
@@ -190,7 +191,8 @@ diff — Maestro targets by it on both platforms. Naming rules are in
 ### Maestro flows
 
 - `e2e/android-smoke.yaml` is the only flow CI runs. It cold-boots, checks the welcome screen, taps
-  Get Started and stops at the Google sign-in step.
+  Get Started, checks the Google sign-in step, then shares a made-up file from the smoke-only
+  `share-smoke` route.
 - `alerts.yaml`, `chat-tool-call.yaml`, `drawer.yaml`, `keyboard.yaml` and `signin.yaml` are
   hand-run against an already-authenticated app pointed at fake-mychart. They are not
   self-contained, and `chat-tool-call.yaml` sends a real chat message to a real model — keep it out
@@ -203,7 +205,7 @@ diff — Maestro targets by it on both platforms. Naming rules are in
 | `bundle` | Every PR / push touching `clients/expo-app/**` | `expo prebuild --platform android` + `expo export --platform android` (Metro → Hermes bytecode). Must stay under ~5 min |
 | `emulator` | Weekly cron + `workflow_dispatch` only | `gradlew assembleRelease`, API 34 emulator, then `e2e/android-smoke.yaml` |
 
-Neither tier may be able to reach a real model: the flow stops at the sign-in gate, release builds
+Neither tier may be able to reach a real model: the flow never passes the sign-in gate, release builds
 strip the dev skip button, and the workflow bakes `EXPO_PUBLIC_BACKEND_URL=http://127.0.0.1:9`.
 Keep all three — see [`docs/testing.md`](../../docs/testing.md#android-smoke-tests).
 

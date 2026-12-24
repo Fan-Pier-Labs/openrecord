@@ -137,7 +137,7 @@ const LOCAL_TOOLS: ToolSpec[] = [
   {
     name: SAVE_FILE_TOOL,
     description:
-      "Save text you have written as a file the user can keep — use it when the user asks to export, download or save something: a summary of their records, a CSV of lab results, a medication list, a timeline. Gather the data with the other tools first, then write the whole file content here. Any text format works (.md, .csv, .txt, .json, .html); without an extension the file is saved as Markdown. Returns { file_id } — put [file:FILE_ID] on its own line in your reply and the app shows a button that opens the share sheet (Save to Files, AirDrop, Mail).",
+      "Save text you have written as a file the user can keep — use it when the user asks to export, download or save something: a summary of their records, a CSV of lab results, a medication list, a timeline. Gather the data with the other tools first, then write the whole file content here. Any text format works (.md, .csv, .txt, .json, .html); without an extension the file is saved as Markdown. Returns { file_id } — put [file:FILE_ID] on its own line in your reply and the app shows a button that opens the system share sheet, to save it or send it to another app.",
     args: {
       file_name: argHint("string", true, 'File name with extension, e.g. "lab-history.csv". No folders.'),
       content: argHint("string", true, "The complete file content."),

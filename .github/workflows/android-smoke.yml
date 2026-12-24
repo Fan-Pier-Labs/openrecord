@@ -40,6 +40,9 @@ env:
   # real LLM calls from CI" a build-time guarantee rather than a property of
   # the flow.
   EXPO_PUBLIC_BACKEND_URL: http://127.0.0.1:9
+  # Turns on the app's share-smoke route, where the flow shares a made-up file
+  # without signing in. No shipped build sets it.
+  EXPO_PUBLIC_SHARE_SMOKE: "1"
 
 jobs:
   bundle:

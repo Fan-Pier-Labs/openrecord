@@ -263,7 +263,6 @@ capability — there is no `mode` — and it is `returnsFile`: `run` returns a `
 so a caller can label what it saved. Each client puts the bytes somewhere the user can open
 them: the Claude Desktop extension writes to the Downloads folder (never overwriting — a
 second copy is `Statement_20260115-2.pdf`) and answers with the path; the CLI writes to
-`--output <dir>` (default: the working directory) and prints the path; the mobile app runs
-the shared `returnsFile` path and, having no file surface, reports that a PDF cannot be shown
-there and names the two clients that save it. `fileName` is `Statement_<DateDisplay>.pdf`,
+`--output <dir>` (default: the working directory) and prints the path; the mobile app shows a
+button in the chat that opens the system share sheet. `fileName` is `Statement_<DateDisplay>.pdf`,
 the name MyChart's own download button uses, made safe by `safeFileName`.
