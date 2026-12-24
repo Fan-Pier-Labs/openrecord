@@ -115,11 +115,11 @@ organization, so the "one login, several charts" shape is exercisable:
 
 | Record        | `IsSelf` | Profile name             | DOB        | MRN |
 |---------------|----------|--------------------------|------------|-----|
-| Homer (self)  | `true`   | Homer Jay Simpson        | 05/12/1956 | 742 |
-| Bart          | `false`  | Bartholomew JoJo Simpson | 04/01/2014 | 744 |
-| Lisa          | `false`  | Lisa Marie Simpson       | 05/09/2016 | 745 |
-| Maggie        | `false`  | Margaret Evelyn Simpson  | 01/12/2024 | 746 |
-| Lisa (Shelbyville Clinic) | `false` | Lisa Marie Simpson | 05/09/2016 | 1745 |
+| Homer (self)  | `true`   | Homer Jay Simpson        | 5/12/1956  | 742 |
+| Bart          | `false`  | Bartholomew JoJo Simpson | 4/1/2014   | 744 |
+| Lisa          | `false`  | Lisa Marie Simpson       | 5/9/2016   | 745 |
+| Maggie        | `false`  | Margaret Evelyn Simpson  | 1/12/2024  | 746 |
+| Lisa (Shelbyville Clinic) | `false` | Lisa Marie Simpson | 5/9/2016 | 1745 |
 
 `marge` has no proxy access at all, covering the single-record account. Note
 that her `/ProxySwitch` still returns a **one-entry list containing herself** —
@@ -547,7 +547,7 @@ All fake data is shaped to exactly match the JSON/HTML structures that the scrap
 | Field | Value |
 |-------|-------|
 | Name | Homer Jay Simpson |
-| DOB | 05/12/1956 |
+| DOB | 5/12/1956 |
 | Age | 69 |
 | MRN | 742 |
 | PCP | Dr. Julius Hibbert, MD |
@@ -559,7 +559,7 @@ All fake data is shaped to exactly match the JSON/HTML structures that the scrap
 
 | Category | Scraper | Key Data |
 |----------|---------|----------|
-| **Profile** | `profile.ts` | Name, DOB, MRN, PCP, email |
+| **Profile** | `profile.ts` | Name, DOB, MRN, PCP, email. `/Home` and `/PersonalInformation` also carry the legal name and DOB as page variables, and end the print header with `Legal Name:`, as one live instance does |
 | **Health Summary** | `healthSummary.ts` | Age, blood type, vitals overview |
 | **Medications** | `medications.ts` | Duff Beer Extract 500mg, Donut Supplement, Lisinopril, Atorvastatin — each carries a `medicationKey` (`FAKE-MED-KEY-001`…`004`, and `101`/`102` for the kids), because real MyChart returns one and refill-by-name resolves the key from this list |
 | **Allergies** | `allergies.ts` | Vegetables (Severe), Exercise (Moderate) |

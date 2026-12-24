@@ -172,7 +172,7 @@ function seedUsers(): Record<string, FakeUser> {
       displayName: 'Marge Simpson',
       profile: {
         name: 'Marge Bouvier Simpson',
-        dob: '03/19/1956',
+        dob: '3/19/1956',
         mrn: '743',
         pcp: 'Dr. Julius Hibbert, MD',
       },

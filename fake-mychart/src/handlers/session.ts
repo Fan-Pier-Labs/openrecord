@@ -9,7 +9,7 @@ import { servesProxySwitchJson } from '@/lib/proxy';
 import { isLegacyEpicVersion } from '@/lib/epicVersion';
 import { ERROR_PAGE_HTML, html, json, redirectTo } from './respond';
 import { requireTermsRedirect } from './guards';
-import { currentUser } from './records';
+import { activeProfile, currentUser } from './records';
 import { prefix, type ExactRoutes, type PatternRoute } from './types';
 
 /**
@@ -189,20 +189,15 @@ export const sessionGet: ExactRoutes = {
   },
 
   'home': ({ request }) => {
-    const cookie = request.headers.get('cookie');
     const termsRedirect = requireTermsRedirect(request);
     if (termsRedirect) return termsRedirect;
-    const user = currentUser(request);
-    if (!user) {
-      return new NextResponse('Session is missing username', { status: 500 });
-    }
     // Home reflects whichever patient record the session is currently in, so
     // the profile scraper reads the proxy patient's details after a switch.
-    const active = resolveActiveRecord(user, getActiveProxyId(cookie)) ?? {
-      profile: user.profile,
-    };
-    const { profile } = active;
-    return html(homePage(profile.name, profile.dob, profile.mrn, profile.pcp));
+    const profile = activeProfile(request);
+    if (!profile) {
+      return new NextResponse('Session is missing username', { status: 500 });
+    }
+    return html(homePage(profile));
   },
 };
 

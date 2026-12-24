@@ -2,7 +2,7 @@
 
 import type { NextRequest } from 'next/server';
 import { getActiveProxyId, getSessionUsername } from '@/lib/session';
-import { findUser, resolveActiveRecord, state, type ConversationStore, type FakeUser } from '@/lib/state';
+import { findUser, resolveActiveRecord, state, type ConversationStore, type FakeUser, type FakeUserProfile } from '@/lib/state';
 import { selfDataset, type PatientDataset } from '@/lib/dataset';
 import type { ProxySelectorModel } from '@/lib/html';
 import * as homer from '@/data/homer';
@@ -22,6 +22,11 @@ function activeRecord(request: NextRequest) {
   const user = currentUser(request);
   if (!user) return null;
   return resolveActiveRecord(user, getActiveProxyId(request.headers.get('cookie')));
+}
+
+/** Whose identity a page prints: the active record's, or null before login. */
+export function activeProfile(request: NextRequest): FakeUserProfile | null {
+  return activeRecord(request)?.profile ?? currentUser(request)?.profile ?? null;
 }
 
 /**

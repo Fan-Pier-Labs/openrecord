@@ -1,13 +1,14 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
+import type { FakeUserProfile } from '@/lib/state';
 import { inlineScript } from './assets';
-import { MP, basePageShell, portalLayout } from './layout';
+import { MP, basePageShell, patientIdentity, portalLayout } from './layout';
 
 // ─── Home / Dashboard ──────────────────────────────────────────────────
-export function homePage(name: string, dob: string, mrn: string, pcp: string): string {
+export function homePage(profile: FakeUserProfile): string {
   return portalLayout('Home', 'Home', `
-    <div class="printheader">Name: ${name} | DOB: ${dob} | MRN: ${mrn} | PCP: ${pcp}</div>
-    <h1>Welcome, ${name.split(' ')[0]}</h1>
+    ${patientIdentity(profile)}
+    <h1>Welcome, ${profile.name.split(' ')[0]}</h1>
     <div class="card-grid" style="grid-template-columns: repeat(4, 1fr); margin-bottom: 24px;">
       <div class="dash-card">
         <div class="dash-icon">\u{1F4C5}</div>

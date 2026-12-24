@@ -9,7 +9,7 @@ import { toEpicDte } from '@shared/epicDate';
 // ─── Profile ─────────────────────────────────────────────────────────
 export const profile = {
   name: 'Homer Jay Simpson',
-  dob: '05/12/1956',
+  dob: '5/12/1956',
   mrn: '742',
   pcp: 'Dr. Julius Hibbert, MD',
 };

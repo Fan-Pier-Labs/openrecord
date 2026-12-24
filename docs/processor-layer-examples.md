@@ -86,7 +86,7 @@ Patient profile (name, date of birth, medical record number, primary care provid
 <summary><code>mode: standard</code> (1149 chars)</summary>
 
 - **name**: Homer Jay Simpson
-- **dob**: 05/12/1956
+- **dob**: 5/12/1956
 - **mrn**: 742
 - **pcp**: Dr. Julius Hibbert, MD
 
@@ -149,7 +149,7 @@ Patient profile (name, date of birth, medical record number, primary care provid
 <summary><code>mode: concise</code> (209 chars)</summary>
 
 - **name**: Homer Jay Simpson
-- **dob**: 05/12/1956
+- **dob**: 5/12/1956
 - **mrn**: 742
 - **pcp**: Dr. Julius Hibbert, MD
 - **EmailAddress**: homer.simpson@springfieldnuclear.example.com
@@ -163,7 +163,7 @@ Patient profile (name, date of birth, medical record number, primary care provid
 ```json
 {
   "name": "Homer Jay Simpson",
-  "dob": "05/12/1956",
+  "dob": "5/12/1956",
   "mrn": "742",
   "pcp": "Dr. Julius Hibbert, MD",
   "SecureCommunicationInfo": {
