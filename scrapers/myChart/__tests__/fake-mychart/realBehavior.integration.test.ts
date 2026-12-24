@@ -179,6 +179,17 @@ describe('test-results fidelity', () => {
     const lipid = orders.find(r => r.orderName === 'Lipid Panel')!
     expect(lipid.historicalResults['COMP-CHOL']).toBeDefined()
   })
+
+  it('prints a reference range as bare bounds, with the unit only in componentInfo', async () => {
+    const { orders } = await listLabResults(session)
+    const components = orders.flatMap(o => o.results).flatMap(r => r.resultComponents)
+    expect(components.length).toBeGreaterThan(0)
+    for (const c of components) {
+      const { displayLow, displayHigh, formattedReferenceRange } = c.componentResultInfo.referenceRange
+      expect(c.componentInfo.units).toBeTruthy()
+      expect(formattedReferenceRange).toBe(`${displayLow} - ${displayHigh}`)
+    }
+  })
 })
 
 describe('null answers for unknown ids', () => {

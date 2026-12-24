@@ -728,22 +728,22 @@ export const labResultsDetails = {
       resultComponents: [
         {
           componentInfo: { componentID: 'COMP-CHOL', name: 'Total Cholesterol', commonName: 'Total Cholesterol', units: 'mg/dL' },
-          componentResultInfo: { value: '280', isValueRtf: false, numericValue: 280, referenceRange: { low: 125, high: 200, displayLow: '125', displayHigh: '200', lowerBoundExclusive: false, upperBoundExclusive: false, formattedReferenceRange: '125 - 200 mg/dL' }, abnormalFlagCategoryValue: 'Unknown' },
+          componentResultInfo: { value: '280', isValueRtf: false, numericValue: 280, referenceRange: { low: 125, high: 200, displayLow: '125', displayHigh: '200', lowerBoundExclusive: false, upperBoundExclusive: false, formattedReferenceRange: '125 - 200' }, abnormalFlagCategoryValue: 'Unknown' },
           componentComments: { isRTF: false, hasContent: false, contentAsString: '', contentAsHtml: '' },
         },
         {
           componentInfo: { componentID: 'COMP-LDL', name: 'LDL Cholesterol', commonName: 'LDL Cholesterol', units: 'mg/dL' },
-          componentResultInfo: { value: '190', isValueRtf: false, numericValue: 190, referenceRange: { low: 0, high: 100, displayLow: '0', displayHigh: '100', lowerBoundExclusive: false, upperBoundExclusive: false, formattedReferenceRange: '0 - 100 mg/dL' }, abnormalFlagCategoryValue: 'Unknown' },
+          componentResultInfo: { value: '190', isValueRtf: false, numericValue: 190, referenceRange: { low: 0, high: 100, displayLow: '0', displayHigh: '100', lowerBoundExclusive: false, upperBoundExclusive: false, formattedReferenceRange: '0 - 100' }, abnormalFlagCategoryValue: 'Unknown' },
           componentComments: { isRTF: false, hasContent: false, contentAsString: '', contentAsHtml: '' },
         },
         {
           componentInfo: { componentID: 'COMP-HDL', name: 'HDL Cholesterol', commonName: 'HDL Cholesterol', units: 'mg/dL' },
-          componentResultInfo: { value: '35', isValueRtf: false, numericValue: 35, referenceRange: { low: 40, high: 60, displayLow: '40', displayHigh: '60', lowerBoundExclusive: false, upperBoundExclusive: false, formattedReferenceRange: '40 - 60 mg/dL' }, abnormalFlagCategoryValue: 'Unknown' },
+          componentResultInfo: { value: '35', isValueRtf: false, numericValue: 35, referenceRange: { low: 40, high: 60, displayLow: '40', displayHigh: '60', lowerBoundExclusive: false, upperBoundExclusive: false, formattedReferenceRange: '40 - 60' }, abnormalFlagCategoryValue: 'Unknown' },
           componentComments: { isRTF: false, hasContent: false, contentAsString: '', contentAsHtml: '' },
         },
         {
           componentInfo: { componentID: 'COMP-TRIG', name: 'Triglycerides', commonName: 'Triglycerides', units: 'mg/dL' },
-          componentResultInfo: { value: '350', isValueRtf: false, numericValue: 350, referenceRange: { low: 0, high: 150, displayLow: '0', displayHigh: '150', lowerBoundExclusive: false, upperBoundExclusive: false, formattedReferenceRange: '0 - 150 mg/dL' }, abnormalFlagCategoryValue: 'Unknown' },
+          componentResultInfo: { value: '350', isValueRtf: false, numericValue: 350, referenceRange: { low: 0, high: 150, displayLow: '0', displayHigh: '150', lowerBoundExclusive: false, upperBoundExclusive: false, formattedReferenceRange: '0 - 150' }, abnormalFlagCategoryValue: 'Unknown' },
           componentComments: { isRTF: false, hasContent: false, contentAsString: '', contentAsHtml: '' },
         },
       ],
@@ -813,27 +813,27 @@ export const cmpLabResultsDetails = {
       resultComponents: [
         {
           componentInfo: { componentID: 'COMP-GLU', name: 'Glucose', commonName: 'Glucose', units: 'mg/dL' },
-          componentResultInfo: { value: '92', isValueRtf: false, numericValue: 92, referenceRange: { low: 65, high: 99, displayLow: '65', displayHigh: '99', lowerBoundExclusive: false, upperBoundExclusive: false, formattedReferenceRange: '65 - 99 mg/dL' }, abnormalFlagCategoryValue: 'Unknown' },
+          componentResultInfo: { value: '92', isValueRtf: false, numericValue: 92, referenceRange: { low: 65, high: 99, displayLow: '65', displayHigh: '99', lowerBoundExclusive: false, upperBoundExclusive: false, formattedReferenceRange: '65 - 99' }, abnormalFlagCategoryValue: 'Unknown' },
           componentComments: { isRTF: false, hasContent: false, contentAsString: '', contentAsHtml: '' },
         },
         {
           componentInfo: { componentID: 'COMP-NA', name: 'Sodium', commonName: 'Sodium', units: 'mmol/L' },
-          componentResultInfo: { value: '140', isValueRtf: false, numericValue: 140, referenceRange: { low: 135, high: 145, displayLow: '135', displayHigh: '145', lowerBoundExclusive: false, upperBoundExclusive: false, formattedReferenceRange: '135 - 145 mmol/L' }, abnormalFlagCategoryValue: 'Unknown' },
+          componentResultInfo: { value: '140', isValueRtf: false, numericValue: 140, referenceRange: { low: 135, high: 145, displayLow: '135', displayHigh: '145', lowerBoundExclusive: false, upperBoundExclusive: false, formattedReferenceRange: '135 - 145' }, abnormalFlagCategoryValue: 'Unknown' },
           componentComments: { isRTF: false, hasContent: false, contentAsString: '', contentAsHtml: '' },
         },
         {
           componentInfo: { componentID: 'COMP-K', name: 'Potassium', commonName: 'Potassium', units: 'mmol/L' },
-          componentResultInfo: { value: '4.2', isValueRtf: false, numericValue: 4.2, referenceRange: { low: 3.5, high: 5.1, displayLow: '3.5', displayHigh: '5.1', lowerBoundExclusive: false, upperBoundExclusive: false, formattedReferenceRange: '3.5 - 5.1 mmol/L' }, abnormalFlagCategoryValue: 'Unknown' },
+          componentResultInfo: { value: '4.2', isValueRtf: false, numericValue: 4.2, referenceRange: { low: 3.5, high: 5.1, displayLow: '3.5', displayHigh: '5.1', lowerBoundExclusive: false, upperBoundExclusive: false, formattedReferenceRange: '3.5 - 5.1' }, abnormalFlagCategoryValue: 'Unknown' },
           componentComments: { isRTF: false, hasContent: false, contentAsString: '', contentAsHtml: '' },
         },
         {
           componentInfo: { componentID: 'COMP-CREAT', name: 'Creatinine', commonName: 'Creatinine', units: 'mg/dL' },
-          componentResultInfo: { value: '0.9', isValueRtf: false, numericValue: 0.9, referenceRange: { low: 0.6, high: 1.3, displayLow: '0.6', displayHigh: '1.3', lowerBoundExclusive: false, upperBoundExclusive: false, formattedReferenceRange: '0.6 - 1.3 mg/dL' }, abnormalFlagCategoryValue: 'Unknown' },
+          componentResultInfo: { value: '0.9', isValueRtf: false, numericValue: 0.9, referenceRange: { low: 0.6, high: 1.3, displayLow: '0.6', displayHigh: '1.3', lowerBoundExclusive: false, upperBoundExclusive: false, formattedReferenceRange: '0.6 - 1.3' }, abnormalFlagCategoryValue: 'Unknown' },
           componentComments: { isRTF: false, hasContent: false, contentAsString: '', contentAsHtml: '' },
         },
         {
           componentInfo: { componentID: 'COMP-ALT', name: 'ALT', commonName: 'ALT', units: 'U/L' },
-          componentResultInfo: { value: '30', isValueRtf: false, numericValue: 30, referenceRange: { low: 9, high: 46, displayLow: '9', displayHigh: '46', lowerBoundExclusive: false, upperBoundExclusive: false, formattedReferenceRange: '9 - 46 U/L' }, abnormalFlagCategoryValue: 'Unknown' },
+          componentResultInfo: { value: '30', isValueRtf: false, numericValue: 30, referenceRange: { low: 9, high: 46, displayLow: '9', displayHigh: '46', lowerBoundExclusive: false, upperBoundExclusive: false, formattedReferenceRange: '9 - 46' }, abnormalFlagCategoryValue: 'Unknown' },
           componentComments: { isRTF: false, hasContent: false, contentAsString: '', contentAsHtml: '' },
         },
       ],
@@ -903,27 +903,27 @@ export const cbcLabResultsDetails = {
       resultComponents: [
         {
           componentInfo: { componentID: 'COMP-WBC', name: 'White Blood Cell Count', commonName: 'WBC', units: 'K/uL' },
-          componentResultInfo: { value: '6.8', isValueRtf: false, numericValue: 6.8, referenceRange: { low: 4, high: 11, displayLow: '4.0', displayHigh: '11.0', lowerBoundExclusive: false, upperBoundExclusive: false, formattedReferenceRange: '4.0 - 11.0 K/uL' }, abnormalFlagCategoryValue: 'Unknown' },
+          componentResultInfo: { value: '6.8', isValueRtf: false, numericValue: 6.8, referenceRange: { low: 4, high: 11, displayLow: '4.0', displayHigh: '11.0', lowerBoundExclusive: false, upperBoundExclusive: false, formattedReferenceRange: '4.0 - 11.0' }, abnormalFlagCategoryValue: 'Unknown' },
           componentComments: { isRTF: false, hasContent: false, contentAsString: '', contentAsHtml: '' },
         },
         {
           componentInfo: { componentID: 'COMP-RBC', name: 'Red Blood Cell Count', commonName: 'RBC', units: 'M/uL' },
-          componentResultInfo: { value: '4.9', isValueRtf: false, numericValue: 4.9, referenceRange: { low: 4.2, high: 5.8, displayLow: '4.2', displayHigh: '5.8', lowerBoundExclusive: false, upperBoundExclusive: false, formattedReferenceRange: '4.2 - 5.8 M/uL' }, abnormalFlagCategoryValue: 'Unknown' },
+          componentResultInfo: { value: '4.9', isValueRtf: false, numericValue: 4.9, referenceRange: { low: 4.2, high: 5.8, displayLow: '4.2', displayHigh: '5.8', lowerBoundExclusive: false, upperBoundExclusive: false, formattedReferenceRange: '4.2 - 5.8' }, abnormalFlagCategoryValue: 'Unknown' },
           componentComments: { isRTF: false, hasContent: false, contentAsString: '', contentAsHtml: '' },
         },
         {
           componentInfo: { componentID: 'COMP-HGB', name: 'Hemoglobin', commonName: 'Hemoglobin', units: 'g/dL' },
-          componentResultInfo: { value: '14.8', isValueRtf: false, numericValue: 14.8, referenceRange: { low: 13.2, high: 17.1, displayLow: '13.2', displayHigh: '17.1', lowerBoundExclusive: false, upperBoundExclusive: false, formattedReferenceRange: '13.2 - 17.1 g/dL' }, abnormalFlagCategoryValue: 'Unknown' },
+          componentResultInfo: { value: '14.8', isValueRtf: false, numericValue: 14.8, referenceRange: { low: 13.2, high: 17.1, displayLow: '13.2', displayHigh: '17.1', lowerBoundExclusive: false, upperBoundExclusive: false, formattedReferenceRange: '13.2 - 17.1' }, abnormalFlagCategoryValue: 'Unknown' },
           componentComments: { isRTF: false, hasContent: false, contentAsString: '', contentAsHtml: '' },
         },
         {
           componentInfo: { componentID: 'COMP-HCT', name: 'Hematocrit', commonName: 'Hematocrit', units: '%' },
-          componentResultInfo: { value: '44.1', isValueRtf: false, numericValue: 44.1, referenceRange: { low: 38.5, high: 50, displayLow: '38.5', displayHigh: '50.0', lowerBoundExclusive: false, upperBoundExclusive: false, formattedReferenceRange: '38.5 - 50.0 %' }, abnormalFlagCategoryValue: 'Unknown' },
+          componentResultInfo: { value: '44.1', isValueRtf: false, numericValue: 44.1, referenceRange: { low: 38.5, high: 50, displayLow: '38.5', displayHigh: '50.0', lowerBoundExclusive: false, upperBoundExclusive: false, formattedReferenceRange: '38.5 - 50.0' }, abnormalFlagCategoryValue: 'Unknown' },
           componentComments: { isRTF: false, hasContent: false, contentAsString: '', contentAsHtml: '' },
         },
         {
           componentInfo: { componentID: 'COMP-PLT', name: 'Platelet Count', commonName: 'Platelets', units: 'K/uL' },
-          componentResultInfo: { value: '245', isValueRtf: false, numericValue: 245, referenceRange: { low: 140, high: 400, displayLow: '140', displayHigh: '400', lowerBoundExclusive: false, upperBoundExclusive: false, formattedReferenceRange: '140 - 400 K/uL' }, abnormalFlagCategoryValue: 'Unknown' },
+          componentResultInfo: { value: '245', isValueRtf: false, numericValue: 245, referenceRange: { low: 140, high: 400, displayLow: '140', displayHigh: '400', lowerBoundExclusive: false, upperBoundExclusive: false, formattedReferenceRange: '140 - 400' }, abnormalFlagCategoryValue: 'Unknown' },
           componentComments: { isRTF: false, hasContent: false, contentAsString: '', contentAsHtml: '' },
         },
       ],
@@ -988,9 +988,9 @@ export const historicalResultsByOrder: Record<string, {
         hideGraph: false,
         showAbnormalFlag: true,
         historicalResultData: [
-          trendPoint(255, 125, 200, '125 - 200 mg/dL', '2024-01-08T09:00:00'),
-          trendPoint(268, 125, 200, '125 - 200 mg/dL', '2025-01-06T09:00:00'),
-          trendPoint(280, 125, 200, '125 - 200 mg/dL', '2026-01-10T09:00:00'),
+          trendPoint(255, 125, 200, '125 - 200', '2024-01-08T09:00:00'),
+          trendPoint(268, 125, 200, '125 - 200', '2025-01-06T09:00:00'),
+          trendPoint(280, 125, 200, '125 - 200', '2026-01-10T09:00:00'),
         ],
         componentID: 'COMP-CHOL',
         name: 'Total Cholesterol',
@@ -1002,9 +1002,9 @@ export const historicalResultsByOrder: Record<string, {
         hideGraph: false,
         showAbnormalFlag: true,
         historicalResultData: [
-          trendPoint(170, 0, 100, '0 - 100 mg/dL', '2024-01-08T09:00:00'),
-          trendPoint(182, 0, 100, '0 - 100 mg/dL', '2025-01-06T09:00:00'),
-          trendPoint(190, 0, 100, '0 - 100 mg/dL', '2026-01-10T09:00:00'),
+          trendPoint(170, 0, 100, '0 - 100', '2024-01-08T09:00:00'),
+          trendPoint(182, 0, 100, '0 - 100', '2025-01-06T09:00:00'),
+          trendPoint(190, 0, 100, '0 - 100', '2026-01-10T09:00:00'),
         ],
         componentID: 'COMP-LDL',
         name: 'LDL Cholesterol',

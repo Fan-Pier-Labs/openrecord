@@ -31,8 +31,8 @@ so this script has nothing to run them against — see [`scrapers/npi/README.md`
 | `get_note_content` | 2714 | 482 | 497 | 497 |
 | `get_visit_avs` | 712 | 497 | 526 | 526 |
 | `get_scheduling_options` | 14306 | 526 | 540 | 293 |
-| `get_lab_results` | 42001 | 17190 | 21363 | 5440 |
-| `get_imaging_results` | 42725 | 5210 | 6090 | 2823 |
+| `get_lab_results` | 41889 | 17078 | 21251 | 5364 |
+| `get_imaging_results` | 42613 | 5210 | 6090 | 2823 |
 | `get_messages` | 67450 | 45421 | 55469 | 6390 |
 | `get_message_thread` | 3828 | 1489 | 1807 | 1140 |
 | `get_message_recipients` | 983 | 862 | 597 | 277 |
@@ -8808,7 +8808,7 @@ The providers this patient has seen before that MyChart lets them book online, w
 Lab results with reference ranges and prior values for trending.
 
 <details>
-<summary><code>mode: raw</code> (42001 chars)</summary>
+<summary><code>mode: raw</code> (41889 chars)</summary>
 
 ```json
 {
@@ -8912,7 +8912,7 @@ Lab results with reference ranges and prior values for trending.
                   "displayHigh": "200",
                   "lowerBoundExclusive": false,
                   "upperBoundExclusive": false,
-                  "formattedReferenceRange": "125 - 200 mg/dL"
+                  "formattedReferenceRange": "125 - 200"
                 },
                 "abnormalFlagCategoryValue": "Unknown",
                 "dateISO": "2024-01-08T09:00:00"
@@ -8928,7 +8928,7 @@ Lab results with reference ranges and prior values for trending.
                   "displayHigh": "200",
                   "lowerBoundExclusive": false,
                   "upperBoundExclusive": false,
-                  "formattedReferenceRange": "125 - 200 mg/dL"
+                  "formattedReferenceRange": "125 - 200"
                 },
                 "abnormalFlagCategoryValue": "Unknown",
                 "dateISO": "2025-01-06T09:00:00"
@@ -8944,7 +8944,7 @@ Lab results with reference ranges and prior values for trending.
                   "displayHigh": "200",
                   "lowerBoundExclusive": false,
                   "upperBoundExclusive": false,
-                  "formattedReferenceRange": "125 - 200 mg/dL"
+                  "formattedReferenceRange": "125 - 200"
                 },
                 "abnormalFlagCategoryValue": "Unknown",
                 "dateISO": "2026-01-10T09:00:00"
@@ -8971,7 +8971,7 @@ Lab results with reference ranges and prior values for trending.
                   "displayHigh": "100",
                   "lowerBoundExclusive": false,
                   "upperBoundExclusive": false,
-                  "formattedReferenceRange": "0 - 100 mg/dL"
+                  "formattedReferenceRange": "0 - 100"
                 },
                 "abnormalFlagCategoryValue": "Unknown",
                 "dateISO": "2024-01-08T09:00:00"
@@ -8987,7 +8987,7 @@ Lab results with reference ranges and prior values for trending.
                   "displayHigh": "100",
                   "lowerBoundExclusive": false,
                   "upperBoundExclusive": false,
-                  "formattedReferenceRange": "0 - 100 mg/dL"
+                  "formattedReferenceRange": "0 - 100"
                 },
                 "abnormalFlagCategoryValue": "Unknown",
                 "dateISO": "2025-01-06T09:00:00"
@@ -9003,7 +9003,7 @@ Lab results with reference ranges and prior values for trending.
                   "displayHigh": "100",
                   "lowerBoundExclusive": false,
                   "upperBoundExclusive": false,
-                  "formattedReferenceRange": "0 - 100 mg/dL"
+                  "formattedReferenceRange": "0 - 100"
                 },
                 "abnormalFlagCategoryValue": "Unknown",
                 "dateISO": "2026-01-10T09:00:00"
@@ -9155,7 +9155,7 @@ Lab results with reference ranges and prior values for trending.
                     "displayHigh": "11.0",
                     "lowerBoundExclusive": false,
                     "upperBoundExclusive": false,
-                    "formattedReferenceRange": "4.0 - 11.0 K/uL"
+                    "formattedReferenceRange": "4.0 - 11.0"
                   },
                   "abnormalFlagCategoryValue": "Unknown"
                 },
@@ -9169,14 +9169,15 @@ Lab results with reference ranges and prior values for trending.
               {
                 "componentInfo": {
                   "componentID": "COMP-RBC",
-                  "na
-… (truncated; 59451 more characters)
+                  "name": "Red Blood Cell Count",
+            
+… (truncated; 59339 more characters)
 ```
 
 </details>
 
 <details>
-<summary><code>mode: standard</code> (21363 chars)</summary>
+<summary><code>mode: standard</code> (21251 chars)</summary>
 
 ## orders (5)
 
@@ -9243,7 +9244,7 @@ Lab results with reference ranges and prior values for trending.
 
 ###### referenceRange
 
-- **formattedReferenceRange**: 65 - 99 mg/dL
+- **formattedReferenceRange**: 65 - 99
 - **low**: 65
 - **high**: 99
 - **displayLow**: 65
@@ -9272,7 +9273,7 @@ Lab results with reference ranges and prior values for trending.
 
 ###### referenceRange
 
-- **formattedReferenceRange**: 135 - 145 mmol/L
+- **formattedReferenceRange**: 135 - 145
 - **low**: 135
 - **high**: 145
 - **displayLow**: 135
@@ -9301,7 +9302,7 @@ Lab results with reference ranges and prior values for trending.
 
 ###### referenceRange
 
-- **formattedReferenceRange**: 3.5 - 5.1 mmol/L
+- **formattedReferenceRange**: 3.5 - 5.1
 - **low**: 3.5
 - **high**: 5.1
 - **displayLow**: 3.5
@@ -9330,7 +9331,7 @@ Lab results with reference ranges and prior values for trending.
 
 ###### referenceRange
 
-- **formattedReferenceRange**: 0.6 - 1.3 mg/dL
+- **formattedReferenceRange**: 0.6 - 1.3
 - **low**: 0.6
 - **high**: 1.3
 - **displayLow**: 0.6
@@ -9359,7 +9360,7 @@ Lab results with reference ranges and prior values for trending.
 
 ###### referenceRange
 
-- **formattedReferenceRange**: 9 - 46 U/L
+- **formattedReferenceRange**: 9 - 46
 - **low**: 9
 - **high**: 46
 - **displayLow**: 9
@@ -9479,7 +9480,7 @@ Lab results with reference ranges and prior values for trending.
 
 ###### referenceRange
 
-- **formattedReferenceRange**: 125 - 200 mg/dL
+- **formattedReferenceRange**: 125 - 200
 - **low**: 125
 - **high**: 200
 - **displayLow**: 125
@@ -9508,7 +9509,7 @@ Lab results with reference ranges and prior values for trending.
 
 ###### referenceRange
 
-- **formattedReferenceRange**: 0 - 100 mg/dL
+- **formattedReferenceRange**: 0 - 100
 - **low**: 0
 - **high**: 100
 - **displayLow**: 0
@@ -9537,7 +9538,7 @@ Lab results with reference ranges and prior values for trending.
 
 ###### referenceRange
 
-- **formattedReferenceRange**: 40 - 60 mg/dL
+- **formattedReferenceRange**: 40 - 60
 - **low**: 40
 - **high**: 60
 - **displayLow**: 40
@@ -9566,7 +9567,7 @@ Lab results with reference ranges and prior values for trending.
 
 ###### referenceRange
 
-- **formattedReferenceRange**: 0 - 150 mg/dL
+- **formattedReferenceRange**: 0 - 150
 - **low**: 0
 - **high**: 150
 - **displayLow**: 0
@@ -9639,7 +9640,7 @@ Lab results with reference ranges and prior values for trending.
 
 ###### referenceRange
 
-- **formattedReferenceRange**: 125 - 200 mg/dL
+- **formattedReferenceRange**: 125 - 200
 - **low**: 125
 - **high**: 200
 - **displayLow**: 125
@@ -9656,7 +9657,7 @@ Lab results with reference ranges and prior values for trending.
 
 ###### referenceRange
 
-- **formattedReferenceRange**: 125 - 200 mg/dL
+- **formattedReferenceRange**: 125 - 200
 - **low**: 125
 - **high**: 200
 - **displayLow**: 125
@@ -9673,7 +9674,7 @@ Lab results with reference ranges and prior values for trending.
 
 ###### referenceRange
 
-- **formattedReferenceRange**: 125 - 200 mg/dL
+- **formattedReferenceRange**: 125 - 200
 - **low**: 125
 - **high**: 200
 - **displayLow**: 125
@@ -9699,7 +9700,7 @@ Lab results with reference ranges and prior values for trending.
 
 ###### referenceRange
 
-- **formattedReferenceRange**: 0 - 100 mg/dL
+- **formattedReferenceRange**: 0 - 100
 - **low**: 0
 - **high**: 100
 - **displayLow**: 0
@@ -9716,7 +9717,7 @@ Lab results with reference ranges and prior values for trending.
 
 ###### referenceRange
 
-- **formattedReferenceRange**: 0 - 100 mg/dL
+- **formattedReferenceRange**: 0 - 100
 - **low**: 0
 - **high**: 100
 - **displayLow**: 0
@@ -9733,7 +9734,7 @@ Lab results with reference ranges and prior values for trending.
 
 ###### referenceRange
 
-- **formattedReferenceRange**: 0 - 100 mg/dL
+- **formattedReferenceRange**: 0 - 100
 - **low**: 0
 - **high**: 100
 - **displayLow**: 0
@@ -9804,7 +9805,7 @@ Lab results with reference ranges and prior values for trending.
 
 ###### referenceRange
 
-- **formattedReferenceRange**: 4.0 - 11.0 K/uL
+- **formattedReferenceRange**: 4.0 - 11.0
 - **low**: 4
 - **high**: 11
 - **displayLow**: 4.0
@@ -9833,7 +9834,7 @@ Lab results with reference ranges and prior values for trending.
 
 ###### referenceRange
 
-- **formattedReferenceRange**: 4.2 - 5.8 M/uL
+- **formattedReferenceRange**: 4.2 - 5.8
 - **low**: 4.2
 - **high**: 5.8
 - **displayLow**: 4.2
@@ -9862,7 +9863,7 @@ Lab results with reference ranges and prior values for trending.
 
 ###### referenceRange
 
-- **formattedReferenceRange**: 13.2 - 17.1 g/dL
+- **formattedReferenceRange**: 13.2 - 17.1
 - **low**: 13.2
 - **high**: 17.1
 - **displayLow**: 13.2
@@ -9891,7 +9892,7 @@ Lab results with reference ranges and prior values for trending.
 
 ###### referenceRange
 
-- **formattedReferenceRange**: 38.5 - 50.0 %
+- **formattedReferenceRange**: 38.5 - 50.0
 - **low**: 38.5
 - **high**: 50
 - **displayLow**: 38.5
@@ -9920,7 +9921,7 @@ Lab results with reference ranges and prior values for trending.
 
 ###### referenceRange
 
-- **formattedReferenceRange**: 140 - 400 K/uL
+- **formattedReferenceRange**: 140 - 400
 - **low**: 140
 - **high**: 400
 - **displayLow**: 140
@@ -10180,7 +10181,7 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
 </details>
 
 <details>
-<summary><code>mode: concise</code> (5440 chars)</summary>
+<summary><code>mode: concise</code> (5364 chars)</summary>
 
 ## orders (5)
 
@@ -10201,11 +10202,11 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
 
 | name | commonName | units | valueText | formattedReferenceRange | contentAsString |
 | - | - | - | - | - | - |
-| Glucose | Glucose | mg/dL | 92 | 65 - 99 mg/dL | (empty) |
-| Sodium | Sodium | mmol/L | 140 | 135 - 145 mmol/L | (empty) |
-| Potassium | Potassium | mmol/L | 4.2 | 3.5 - 5.1 mmol/L | (empty) |
-| Creatinine | Creatinine | mg/dL | 0.9 | 0.6 - 1.3 mg/dL | (empty) |
-| ALT | ALT | U/L | 30 | 9 - 46 U/L | (empty) |
+| Glucose | Glucose | mg/dL | 92 | 65 - 99 | (empty) |
+| Sodium | Sodium | mmol/L | 140 | 135 - 145 | (empty) |
+| Potassium | Potassium | mmol/L | 4.2 | 3.5 - 5.1 | (empty) |
+| Creatinine | Creatinine | mg/dL | 0.9 | 0.6 - 1.3 | (empty) |
+| ALT | ALT | U/L | 30 | 9 - 46 | (empty) |
 - **narrative**: (empty)
 - **impression**: (empty)
 - **addenda**: (none)
@@ -10235,10 +10236,10 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
 
 | name | commonName | units | valueText | formattedReferenceRange | contentAsString |
 | - | - | - | - | - | - |
-| Total Cholesterol | Total Cholesterol | mg/dL | 280 | 125 - 200 mg/dL | (empty) |
-| LDL Cholesterol | LDL Cholesterol | mg/dL | 190 | 0 - 100 mg/dL | (empty) |
-| HDL Cholesterol | HDL Cholesterol | mg/dL | 35 | 40 - 60 mg/dL | (empty) |
-| Triglycerides | Triglycerides | mg/dL | 350 | 0 - 150 mg/dL | (empty) |
+| Total Cholesterol | Total Cholesterol | mg/dL | 280 | 125 - 200 | (empty) |
+| LDL Cholesterol | LDL Cholesterol | mg/dL | 190 | 0 - 100 | (empty) |
+| HDL Cholesterol | HDL Cholesterol | mg/dL | 35 | 40 - 60 | (empty) |
+| Triglycerides | Triglycerides | mg/dL | 350 | 0 - 150 | (empty) |
 - **narrative**: (empty)
 - **impression**: (empty)
 - **addenda**: (none)
@@ -10290,11 +10291,11 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
 
 | name | commonName | units | valueText | formattedReferenceRange | contentAsString |
 | - | - | - | - | - | - |
-| White Blood Cell Count | WBC | K/uL | 6.8 | 4.0 - 11.0 K/uL | (empty) |
-| Red Blood Cell Count | RBC | M/uL | 4.9 | 4.2 - 5.8 M/uL | (empty) |
-| Hemoglobin | Hemoglobin | g/dL | 14.8 | 13.2 - 17.1 g/dL | (empty) |
-| Hematocrit | Hematocrit | % | 44.1 | 38.5 - 50.0 % | (empty) |
-| Platelet Count | Platelets | K/uL | 245 | 140 - 400 K/uL | (empty) |
+| White Blood Cell Count | WBC | K/uL | 6.8 | 4.0 - 11.0 | (empty) |
+| Red Blood Cell Count | RBC | M/uL | 4.9 | 4.2 - 5.8 | (empty) |
+| Hemoglobin | Hemoglobin | g/dL | 14.8 | 13.2 - 17.1 | (empty) |
+| Hematocrit | Hematocrit | % | 44.1 | 38.5 - 50.0 | (empty) |
+| Platelet Count | Platelets | K/uL | 245 | 140 - 400 | (empty) |
 - **narrative**: (empty)
 - **impression**: (empty)
 - **addenda**: (none)
@@ -10372,7 +10373,7 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
 </details>
 
 <details>
-<summary><code>mode: json</code> (17190 chars)</summary>
+<summary><code>mode: json</code> (17078 chars)</summary>
 
 ```json
 {
@@ -10430,7 +10431,7 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
                 "numericValue": 92,
                 "isValueRtf": false,
                 "referenceRange": {
-                  "formattedReferenceRange": "65 - 99 mg/dL",
+                  "formattedReferenceRange": "65 - 99",
                   "low": 65,
                   "high": 99,
                   "displayLow": "65",
@@ -10455,7 +10456,7 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
                 "numericValue": 140,
                 "isValueRtf": false,
                 "referenceRange": {
-                  "formattedReferenceRange": "135 - 145 mmol/L",
+                  "formattedReferenceRange": "135 - 145",
                   "low": 135,
                   "high": 145,
                   "displayLow": "135",
@@ -10480,7 +10481,7 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
                 "numericValue": 4.2,
                 "isValueRtf": false,
                 "referenceRange": {
-                  "formattedReferenceRange": "3.5 - 5.1 mmol/L",
+                  "formattedReferenceRange": "3.5 - 5.1",
                   "low": 3.5,
                   "high": 5.1,
                   "displayLow": "3.5",
@@ -10505,7 +10506,7 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
                 "numericValue": 0.9,
                 "isValueRtf": false,
                 "referenceRange": {
-                  "formattedReferenceRange": "0.6 - 1.3 mg/dL",
+                  "formattedReferenceRange": "0.6 - 1.3",
                   "low": 0.6,
                   "high": 1.3,
                   "displayLow": "0.6",
@@ -10530,7 +10531,7 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
                 "numericValue": 30,
                 "isValueRtf": false,
                 "referenceRange": {
-                  "formattedReferenceRange": "9 - 46 U/L",
+                  "formattedReferenceRange": "9 - 46",
                   "low": 9,
                   "high": 46,
                   "displayLow": "9",
@@ -10636,7 +10637,7 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
                 "numericValue": 280,
                 "isValueRtf": false,
                 "referenceRange": {
-                  "formattedReferenceRange": "125 - 200 mg/dL",
+                  "formattedReferenceRange": "125 - 200",
                   "low": 125,
                   "high": 200,
                   "displayLow": "125",
@@ -10661,7 +10662,7 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
                 "numericValue": 190,
                 "isValueRtf": false,
                 "referenceRange": {
-                  "formattedReferenceRange": "0 - 100 mg/dL",
+                  "formattedReferenceRange": "0 - 100",
                   "low": 0,
                   "high": 100,
                   "displayLow": "0",
@@ -10686,7 +10687,7 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
                 "numericValue": 35,
                 "isValueRtf": false,
                 "referenceRange": {
-                  "formattedReferenceRange": "40 - 60 mg/dL",
+                  "formattedReferenceRange": "40 - 60",
                   "low": 40,
                   "high": 60,
                   "displayLow": "40",
@@ -10711,7 +10712,7 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
                 "numericValue": 350,
                 "isValueRtf": false,
                 "referenceRange": {
-                  "formattedReferenceRange": "0 - 150 mg/dL",
+                  "formattedReferenceRange": "0 - 150",
                   "low": 0,
                   "high": 150,
                   "displayLow": "0",
@@ -10735,8 +10736,9 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
               "signingInstantTimestamp": ""
             },
             "addenda": [],
-
-… (truncated; 18279 more characters)
+            "transcriptions": [],
+            "ecgDiag
+… (truncated; 18167 more characters)
 ```
 
 </details>
@@ -10748,7 +10750,7 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
 Imaging result metadata (X-ray, MRI, CT, ultrasound, …) with reports. Entries that have viewable pictures carry an `image_id` — pass that to download_imaging_study to get the actual images.
 
 <details>
-<summary><code>mode: raw</code> (42725 chars)</summary>
+<summary><code>mode: raw</code> (42613 chars)</summary>
 
 ```json
 {
@@ -10852,7 +10854,7 @@ Imaging result metadata (X-ray, MRI, CT, ultrasound, …) with reports. Entries 
                   "displayHigh": "200",
                   "lowerBoundExclusive": false,
                   "upperBoundExclusive": false,
-                  "formattedReferenceRange": "125 - 200 mg/dL"
+                  "formattedReferenceRange": "125 - 200"
                 },
                 "abnormalFlagCategoryValue": "Unknown",
                 "dateISO": "2024-01-08T09:00:00"
@@ -10868,7 +10870,7 @@ Imaging result metadata (X-ray, MRI, CT, ultrasound, …) with reports. Entries 
                   "displayHigh": "200",
                   "lowerBoundExclusive": false,
                   "upperBoundExclusive": false,
-                  "formattedReferenceRange": "125 - 200 mg/dL"
+                  "formattedReferenceRange": "125 - 200"
                 },
                 "abnormalFlagCategoryValue": "Unknown",
                 "dateISO": "2025-01-06T09:00:00"
@@ -10884,7 +10886,7 @@ Imaging result metadata (X-ray, MRI, CT, ultrasound, …) with reports. Entries 
                   "displayHigh": "200",
                   "lowerBoundExclusive": false,
                   "upperBoundExclusive": false,
-                  "formattedReferenceRange": "125 - 200 mg/dL"
+                  "formattedReferenceRange": "125 - 200"
                 },
                 "abnormalFlagCategoryValue": "Unknown",
                 "dateISO": "2026-01-10T09:00:00"
@@ -10911,7 +10913,7 @@ Imaging result metadata (X-ray, MRI, CT, ultrasound, …) with reports. Entries 
                   "displayHigh": "100",
                   "lowerBoundExclusive": false,
                   "upperBoundExclusive": false,
-                  "formattedReferenceRange": "0 - 100 mg/dL"
+                  "formattedReferenceRange": "0 - 100"
                 },
                 "abnormalFlagCategoryValue": "Unknown",
                 "dateISO": "2024-01-08T09:00:00"
@@ -10927,7 +10929,7 @@ Imaging result metadata (X-ray, MRI, CT, ultrasound, …) with reports. Entries 
                   "displayHigh": "100",
                   "lowerBoundExclusive": false,
                   "upperBoundExclusive": false,
-                  "formattedReferenceRange": "0 - 100 mg/dL"
+                  "formattedReferenceRange": "0 - 100"
                 },
                 "abnormalFlagCategoryValue": "Unknown",
                 "dateISO": "2025-01-06T09:00:00"
@@ -10943,7 +10945,7 @@ Imaging result metadata (X-ray, MRI, CT, ultrasound, …) with reports. Entries 
                   "displayHigh": "100",
                   "lowerBoundExclusive": false,
                   "upperBoundExclusive": false,
-                  "formattedReferenceRange": "0 - 100 mg/dL"
+                  "formattedReferenceRange": "0 - 100"
                 },
                 "abnormalFlagCategoryValue": "Unknown",
                 "dateISO": "2026-01-10T09:00:00"
@@ -11095,7 +11097,7 @@ Imaging result metadata (X-ray, MRI, CT, ultrasound, …) with reports. Entries 
                     "displayHigh": "11.0",
                     "lowerBoundExclusive": false,
                     "upperBoundExclusive": false,
-                    "formattedReferenceRange": "4.0 - 11.0 K/uL"
+                    "formattedReferenceRange": "4.0 - 11.0"
                   },
                   "abnormalFlagCategoryValue": "Unknown"
                 },
@@ -11109,8 +11111,9 @@ Imaging result metadata (X-ray, MRI, CT, ultrasound, …) with reports. Entries 
               {
                 "componentInfo": {
                   "componentID": "COMP-RBC",
-                  "na
-… (truncated; 60365 more characters)
+                  "name": "Red Blood Cell Count",
+            
+… (truncated; 60253 more characters)
 ```
 
 </details>
