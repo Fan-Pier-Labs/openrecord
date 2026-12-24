@@ -50,6 +50,29 @@ export type Scan = {
   fileExtension?: string;
 };
 
+/**
+ * A provider's comment on a result. Not in the three captures; field names
+ * seen populated in live comparisons after them (#737).
+ */
+export type ProviderComment = {
+  author?: {
+    name?: string;
+    empId?: string;
+    providerId?: string;
+    organizationId?: string;
+    photoUrl?: string;
+    photoBlobFileName?: string;
+    remoteEncrypted?: boolean;
+  };
+  content?: {
+    body?: string;
+    deliveryInstantISO?: string;
+    isRTF?: boolean;
+    isUnread?: boolean;
+    wmgId?: string;
+  };
+};
+
 /** Never captured populated; shape from the original hand-written types. */
 export type ImageStudy = {
   studyId?: string;
@@ -187,7 +210,7 @@ export type TestResultDetails = {
     geneticProfileLink?: string;
     shareEverywhereLogin?: boolean;
     showProviderNotReviewed?: boolean;
-    providerComments?: unknown[];
+    providerComments?: ProviderComment[];
     resultLetter?: Narrative;
     warningType?: string;
     warningMessage?: string;
