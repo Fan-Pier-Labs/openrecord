@@ -3,7 +3,7 @@
 import { conformToShape } from '@/lib/shape';
 import * as shapes from '@/data/realShapes';
 import { testResultsPage } from '@/lib/html';
-import { isLegacyEpicVersion } from '@/lib/epicVersion';
+import { getEpicVersion, isLegacyEpicVersion } from '@/lib/epicVersion';
 import { html, json } from './respond';
 import type { ExactRoutes } from './types';
 
@@ -12,21 +12,56 @@ import type { ExactRoutes } from './types';
  * three extra fields to every test result: `canGenerateLLMSummary`,
  * `feedbackSubmitted` and `isBedsideTablet`. August 2025 omits them entirely,
  * so they ride on the epicVersion knob rather than living in the shape
- * templates.
+ * templates. August 2026 sends `isBedsideTablet` once per response instead.
  */
 function withModernResultFields(payload: unknown): unknown {
   if (isLegacyEpicVersion()) return payload;
-  const trio = { canGenerateLLMSummary: false, feedbackSubmitted: false, isBedsideTablet: false };
+  const extra = {
+    canGenerateLLMSummary: false,
+    feedbackSubmitted: false,
+    ...(getEpicVersion() === 'August 2026' ? {} : { isBedsideTablet: false }),
+  };
   const p = payload as Record<string, unknown>;
   if (Array.isArray(p?.results)) {
-    p.results = p.results.map((r: Record<string, unknown>) => ({ ...trio, ...r }));
+    p.results = p.results.map((r: Record<string, unknown>) => ({ ...extra, ...r }));
   }
   if (p?.newResults && typeof p.newResults === 'object') {
     for (const [k, v] of Object.entries(p.newResults as Record<string, unknown>)) {
-      (p.newResults as Record<string, unknown>)[k] = { ...trio, ...(v as Record<string, unknown>) };
+      (p.newResults as Record<string, unknown>)[k] = { ...extra, ...(v as Record<string, unknown>) };
     }
   }
   return p;
+}
+
+type Fields = Record<string, unknown>;
+
+/** `GetDetails` on August 2026: the authorizing provider joins the order metadata. */
+function detailsForRelease(payload: unknown): unknown {
+  if (getEpicVersion() !== 'August 2026') return payload;
+  const p = payload as Fields & { results: Array<Fields & { orderMetadata: Fields }> };
+  return {
+    ...p,
+    isBedsideTablet: false,
+    results: p.results.map((r) => ({
+      ...r,
+      orderMetadata: { authorizingProviderName: r.orderMetadata.orderProviderName, ...r.orderMetadata },
+    })),
+  };
+}
+
+/** `GetList` groups on August 2026: one encounter date in place of the admission fields. */
+function listForRelease(payload: unknown): unknown {
+  if (getEpicVersion() !== 'August 2026') return payload;
+  const p = payload as Fields & { newResultGroups: Fields[] };
+  const dropped = ['formattedAdmitDate', 'formattedDischargeDate', 'admitInstant', 'dischargeInstant'];
+  return {
+    ...p,
+    newResultGroups: p.newResultGroups.map((group) => ({
+      ...Object.fromEntries(Object.entries(group).filter(([field]) => !dropped.includes(field))),
+      formattedEncounterDate: group.formattedDate,
+      isFirstResultGroupFromAdmission: false,
+    })),
+  };
 }
 
 export const labsGet: ExactRoutes = {
@@ -62,7 +97,7 @@ export const labsPost: ExactRoutes = {
         ...ds.imagingLabResultsList.newProviderPhotoInfo,
       },
     };
-    return json(withModernResultFields(conformToShape(shapes.testResultList, combined)));
+    return json(listForRelease(withModernResultFields(conformToShape(shapes.testResultList, combined))));
   },
 
   'api/test-results/getdetails': async ({ request, ds }) => {
@@ -81,7 +116,7 @@ export const labsPost: ExactRoutes = {
     // fully formed but EMPTY — blank orderName/key, one result with no name,
     // no components — never an error and never someone else's order.
     const fixture = byKey[orderKey] ?? { orderName: '', key: '', results: [{}] };
-    return json(withModernResultFields(conformToShape(shapes.testResultDetails, fixture)));
+    return json(detailsForRelease(withModernResultFields(conformToShape(shapes.testResultDetails, fixture))));
   },
 
   'api/past-results/getmultiplehistoricalresultcomponents': async ({ request, ds }) => {
@@ -93,6 +128,7 @@ export const labsPost: ExactRoutes = {
     } catch { /* fall through */ }
     const data = ds.historicalResultsByOrder[orderID]
       ?? { historicalResults: {}, orderedComponentIDs: [], reportID: '', shouldShowBedsideActiveView: false };
-    return json(conformToShape(shapes.getMultipleHistoricalResultComponents, data));
+    const trend = conformToShape(shapes.getMultipleHistoricalResultComponents, data) as Fields;
+    return json(getEpicVersion() === 'August 2026' ? { ...trend, isBedsideTablet: false } : trend);
   },
 };

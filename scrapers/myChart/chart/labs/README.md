@@ -179,7 +179,7 @@ The `GetDetails` body, per order:
 | `results[].indicators[]`, `.variants[]`, `.tooManyVariants`, `.geneticProfileLink` | Genetic-result fields | — | — | — | Uncaptured and empty on every capture; revisit when a genetic result is captured. |
 | `results[].showName`, `.showDetails`, `.shouldHideHistoricalData`, `.shareEverywhereLogin`, `.showProviderNotReviewed`, `.hasAllDetails` | Rendering | — | — | — | UI flag. |
 | `results[].baseSingleMessageUrl`, `.fullMultipleMessagesUrl`, `.relatedConversationIds[]`, `.hiddenProxies` | Messaging links | — | — | — | Portal link / internal. |
-| `results[].canGenerateLLMSummary`, `.feedbackSubmitted`, `.isBedsideTablet` | November 2025 only | — | — | — | Release-only. |
+| `results[].canGenerateLLMSummary`, `.feedbackSubmitted`, `.isBedsideTablet` | November 2025 and later; August 2026 sends `isBedsideTablet` at the top level instead | — | — | — | Release-only. |
 | `orderLimitReached`, `ordersDeduplicated`, `isEnhancedAskAQuestionActive`, `hideEncInfo` | Page config | — | — | — | UI flag. |
 
 The trend body, joined onto the order as `historicalResults`:

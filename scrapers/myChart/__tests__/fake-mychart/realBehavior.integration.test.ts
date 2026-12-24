@@ -61,7 +61,7 @@ import { resetFakeMyChart } from './mountMode'
 
 const HOST = process.env.FAKE_MYCHART_HOST ?? 'localhost:4000'
 
-async function setEpicVersion(version: 'November 2025' | 'August 2025'): Promise<void> {
+async function setEpicVersion(version: 'August 2026' | 'November 2025' | 'August 2025'): Promise<void> {
   const res = await fetch(`http://${HOST}/mode`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -416,6 +416,32 @@ describe('epicVersion knob', () => {
     const modernBody = await modern.json() as { results: Array<Record<string, unknown>> }
     expect(modernBody.results[0]).toHaveProperty('canGenerateLLMSummary')
     expect(modernBody.results[0]).toHaveProperty('isBedsideTablet')
+  })
+
+  it('August 2026 reshapes the lab envelopes, and labs still read end-to-end', async () => {
+    await setEpicVersion('August 2026')
+
+    const details = await (await api('/api/test-results/GetDetails', { orderKey: 'GRP-LIPID', organizationID: '', PageNonce: '' })).json() as { results: Array<Record<string, unknown>> }
+    expect(details).toHaveProperty('isBedsideTablet', false)
+    expect(details.results[0]).not.toHaveProperty('isBedsideTablet')
+    expect(details.results[0]).toHaveProperty('canGenerateLLMSummary')
+    expect(details.results[0]).toHaveProperty('orderMetadata.authorizingProviderName', 'Julius Hibbert, MD')
+
+    const trend = await (await api('/api/past-results/GetMultipleHistoricalResultComponents', { orderID: 'GRP-LIPID' })).json()
+    expect(trend).toHaveProperty('isBedsideTablet', false)
+
+    const list = await (await api('/api/test-results/GetList', { groupType: 0 })).json() as { newResultGroups: Array<Record<string, unknown>> }
+    for (const group of list.newResultGroups) {
+      expect(group.formattedEncounterDate).toBe(group.formattedDate)
+      expect(group).toHaveProperty('isFirstResultGroupFromAdmission')
+      for (const gone of ['formattedAdmitDate', 'formattedDischargeDate', 'admitInstant', 'dischargeInstant']) {
+        expect(group).not.toHaveProperty(gone)
+      }
+    }
+
+    const { orders } = await listLabResults(session)
+    expect(orders.map(o => o.orderName)).toContain('Lipid Panel')
+    await setEpicVersion('November 2025')
   })
 })
 
