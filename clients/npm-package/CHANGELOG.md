@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — `RawResponse` says what captured it
+
+Every envelope now carries `version`, the library release that captured it, and `mychartBuild`,
+the MyChart web build that answered: the `core-4-header` bundle hash on its login page, which names
+no release but is the same for every instance on one build. Both are metadata beside `requests`;
+no record changed. Both are optional on the type, because an envelope stored by 2.4.0 or earlier
+has neither. A processor reads an envelope from any release; what it does when one lacks a request
+is in `docs/processor-layer-proposal.md`.
+
 ## Unreleased — billing that redirects to Home is an error, not "nothing owed"
 
 On an instance that redirects `/Billing/Summary` to its Home page, `getBillingHistory` returned

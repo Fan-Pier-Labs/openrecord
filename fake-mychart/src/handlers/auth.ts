@@ -33,6 +33,8 @@ export const authGet: ExactRoutes = {
 export const authGetPatterns: readonly PatternRoute[] = [
   pattern('*loginpagecontroller.min.js*', lower => lower.includes('loginpagecontroller.min.js'), () =>
     new NextResponse(loginPageControllerJs(), { headers: { 'Content-Type': 'application/javascript' } })),
+  prefix('bundles/core-4-header', () =>
+    new NextResponse('', { headers: { 'Content-Type': 'application/javascript' } })),
   prefix('authentication/secondaryvalidation/getsmsconsentstrings', () => html('OK')),
 ];
 

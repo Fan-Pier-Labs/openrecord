@@ -41,6 +41,7 @@
  */
 
 import { determineFirstPathPart } from '../../myChart/auth/login';
+import { parseBuildHash } from '../../myChart/core/util';
 import { platformFetch } from '../../http';
 import { timeBoundedRequest, type HostEntry } from './probe-mount-discovery';
 import { parseProbeArgs, runProbe } from './probeRunner';
@@ -88,19 +89,6 @@ export function parseSoftwareVersion(capabilityStatementPrefix: string): string 
   const software = /"software"\s*:\s*\{([^}]*)\}/.exec(capabilityStatementPrefix)?.[1];
   if (!software) return null;
   return /"version"\s*:\s*"([^"]+)"/.exec(software)?.[1] ?? null;
-}
-
-/**
- * The build fingerprint on a MyChart page.
- *
- * `core-4-header` is the bundle whose hash tracks the release most cleanly of
- * the ones every page carries: the per-file `?v=` hashes (`common.css`,
- * `override.css`) are near-unique per host because they compile in the org's
- * own theme, and the locale bundles (`core-2-en-us`) split the same release
- * across locales. This one is org-independent and locale-independent.
- */
-export function parseBuildHash(html: string): string | null {
-  return /\/bundles\/core-4-header\?v=([^"'&]+)/i.exec(html)?.[1] ?? null;
 }
 
 /**

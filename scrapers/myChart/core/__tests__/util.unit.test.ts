@@ -1,7 +1,7 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
 import { describe, it, expect } from 'bun:test'
-import { MISSING_DATE, getRequestVerificationTokenFromBody, parseMyChartDate, sortNewestFirstByDate } from '../util'
+import { MISSING_DATE, getRequestVerificationTokenFromBody, parseBuildHash, parseMyChartDate, sortNewestFirstByDate } from '../util'
 
 describe('getRequestVerificationTokenFromBody', () => {
   it('extracts token from a standard hidden input', () => {
@@ -205,5 +205,21 @@ describe('sortNewestFirstByDate', () => {
     ]
     sortNewestFirstByDate(items, x => x.t)
     expect(items.map(x => x.id)).toEqual(['a', 'b', 'c'])
+  })
+})
+
+describe('parseBuildHash', () => {
+  it('reads the header bundle hash, url-encoded as it arrives', () => {
+    const html = '<script src="/MyChart/bundles/core-4-header?v=9FrK4pDAQpeOOfTcn9mA%2fXQ1"></script>'
+    expect(parseBuildHash(html)).toBe('9FrK4pDAQpeOOfTcn9mA%2fXQ1')
+  })
+
+  it('stops at the query separator, not the end of the attribute', () => {
+    const html = '<script src="/mychart/bundles/core-4-header?v=abc123&amp;foo=bar"></script>'
+    expect(parseBuildHash(html)).toBe('abc123')
+  })
+
+  it('is null on a page that carries no bundle', () => {
+    expect(parseBuildHash('<html><body>Service unavailable</body></html>')).toBeNull()
   })
 })
