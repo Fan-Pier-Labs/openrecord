@@ -8,7 +8,7 @@ makes that visible at the call site.
 | | |
 | --- | --- |
 | **Capabilities** | `list_proxy_targets` (read) · `switch_proxy_target` (write — it mutates session state) |
-| **Source** | [`proxyContext.ts`](proxyContext.ts) · [`proxyTools.ts`](proxyTools.ts) |
+| **Source** | [`proxyContext.ts`](proxyContext.ts) · [`proxyTools.ts`](proxyTools.ts) · [`homeProxyHtml.ts`](homeProxyHtml.ts) |
 
 ## The invariant
 
@@ -19,6 +19,12 @@ call resolves it — rather than returning the wrong family member's record.
 
 This matters more than it looks: sessions are resumed from cached cookies, so a stale active
 patient can persist **across processes**.
+
+A library caller that must only ever read the account holder's own chart (an unattended pull)
+asks `isOnAccountHolder(request)`, which answers `null` when the portal can't tell, or calls
+`ensureAccountOwnerIsSelected(request)`. That one switches back to the account holder's record
+(`switchProxyTarget(req, { self: true })`, verified by profile name) when a family member's is
+active, and throws `MYCHART_ACCOUNT_OWNER_NOT_SELECTED` when it can't make sure.
 
 ## Endpoints
 
@@ -36,6 +42,25 @@ patient can persist **across processes**.
   every organization and meaningless outside the session that produced them. Confirmed on
   three instances ([#206](https://github.com/Fan-Pier-Labs/openrecord/pull/206), reviving
   [#194](https://github.com/Fan-Pier-Labs/openrecord/pull/194) by @rossenp).
+- **An empty discovery is a fact, not a shrug.** `discoverProxyTargets` returns `[]` only when a
+  surface answered and there is no other chart to reach; when none answered it throws
+  `ProxyDiscoveryFailedError`. The two call for opposite decisions, and while both were `[]` the
+  natural caller check (`targets.some(t => t.isSelected && !t.isSelf)`) read a failure as "not on a
+  family member's record" and carried on
+  ([#646](https://github.com/Fan-Pier-Labs/openrecord/issues/646)). A `/Home` page that comes back
+  healthy with no selector markup at all still answers `[]` — that is what a single-patient account
+  on an instance that does not serve `/ProxySwitch` looks like — but selector markup yielding no
+  record is a failed parse and answers nothing. Response-level failures are classified by
+  `describeResponseFailure` ([`../core/rawResponse.ts`](../core/rawResponse.ts)), which is what
+  catches Epic's 200-HTML error page.
+
+- **The `/Home` selector parsing is pure, and the login flow reuses it.**
+  [`homeProxyHtml.ts`](homeProxyHtml.ts) holds both HTML discovery surfaces — the
+  `.proxySubjectLink` anchors and the script-block payload — with no request machinery, so
+  [`../auth/activePatient.ts`](../auth/activePatient.ts) can read whose chart a login landed on
+  off the page the login already fetched. Neither surface has been captured live (the
+  `/ProxySwitch` JSON has), so an unrecognised page must read as "no opinion", never as "no
+  proxy access".
 - **`isSelected: false` means nothing on its own.** The `/Home` script-block discovery
   surface carries no selection flag at all, so targets recovered from it report
   `selectionKnown: false`. A consumer must check `selectionKnown` before reading

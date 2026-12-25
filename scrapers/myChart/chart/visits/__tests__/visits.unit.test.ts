@@ -317,6 +317,19 @@ describe('upcomingVisits', () => {
     expect(result).not.toHaveProperty('HighlightDays')
   })
 
+  it('keeps CanReschedule and CanDirectlyCancel, which say whether reschedule_appointment and cancel_appointment will open for the visit', () => {
+    const raw: RawResponse = {
+      requests: [{
+        path: '/Visits/VisitsList/LoadUpcoming', method: 'POST', status: 200, contentType: 'application/json',
+        body: { LaterVisitsList: [{ Csn: 'A', CanReschedule: true, CanDirectlyCancel: false }, { Csn: 'B', CanReschedule: false, CanDirectlyCancel: true }, { Csn: 'C' }], NextNDaysVisits: [], InProgressVisits: [] },
+      }],
+    }
+    const standard = upcomingVisitsProcessor.standard(raw)!
+    expect(standard.visits.map((v) => [v.Csn, v.CanReschedule, v.CanDirectlyCancel])).toEqual([['A', true, false], ['B', false, true], ['C', null, null]])
+    const concise = upcomingVisitsProcessor.concise(standard) as { visits: Array<{ CanReschedule: unknown; CanDirectlyCancel: unknown }> }
+    expect(concise.visits.map((v) => [v.CanReschedule, v.CanDirectlyCancel])).toEqual([[true, false], [false, true], [null, null]])
+  })
+
   it('sorts rows without a parseable instant last', () => {
     const raw: RawResponse = {
       requests: [{
@@ -352,7 +365,7 @@ describe('upcomingVisits', () => {
     expect(Object.keys(concise.visits[0]!)).toEqual([
       'Csn', 'PrimaryDate', 'IsTimeToBeDetermined', 'IsHideVisitTime', 'AdmissionDateRange', 'DischargeDate',
       'VisitTypeName', 'ChiefComplaint', 'Diagnoses', 'SurgicalProcedures', 'PrimaryProviderName', 'PrimaryDepartment',
-      'organizationName', 'status', 'IsClinicalNoteAvailable', 'IsVisitSummaryEnabled', 'bucket',
+      'organizationName', 'status', 'IsClinicalNoteAvailable', 'IsVisitSummaryEnabled', 'CanReschedule', 'CanDirectlyCancel', 'bucket',
     ])
     expect(renderOutput(upcomingVisitsProcessor, raw, 'standard')).toContain('Dr. Example')
     expect(renderOutput(upcomingVisitsProcessor, raw, 'concise')).toContain('Annual Physical')
@@ -548,5 +561,32 @@ describe('pastVisits', () => {
   it('throws a descriptive error when the session has expired and HTML comes back', async () => {
     const req = mockRequest([TOKEN, { body: '<html>login</html>', contentType: 'text/html' }])
     await expect(pastVisits(req)).rejects.toThrow(/Expected JSON/)
+  })
+})
+
+describe('pastVisits options', () => {
+  const page = (csn: string, cursor: string) => ({
+    body: JSON.stringify(pastPage([{ Csn: csn, Instant: instant('2026-01-01T00:00:00Z') }], { hasMore: true, cursor })),
+  })
+
+  it('maxPages caps the walk', async () => {
+    const { req, calls } = mockRecordingRequest([TOKEN, page('v3', 'c1'), page('v2', 'c2'), page('v1', 'c3')])
+    await fetchPastVisitsRaw(req, { maxPages: 1 })
+    expect(calls.filter((c) => c.url.includes('LoadPast'))).toHaveLength(1)
+  })
+
+  it('stopWhen stops after the first page holding a matching visit', async () => {
+    const { req, calls } = mockRecordingRequest([TOKEN, page('v3', 'c1'), page('v2', 'c2'), page('v1', 'c3')])
+    const raw = await fetchPastVisitsRaw(req, { stopWhen: (v) => v.Csn === 'v2' })
+    expect(calls.filter((c) => c.url.includes('LoadPast'))).toHaveLength(2)
+    // The matching page is recorded whole — stopping never truncates a page.
+    expect(raw.requests).toHaveLength(3)
+  })
+
+  it('without options the walk still exhausts the cursor chain', async () => {
+    const last = { body: JSON.stringify(pastPage([{ Csn: 'v1' }], { hasMore: false })) }
+    const { req, calls } = mockRecordingRequest([TOKEN, page('v3', 'c1'), page('v2', 'c2'), last])
+    await fetchPastVisitsRaw(req)
+    expect(calls.filter((c) => c.url.includes('LoadPast'))).toHaveLength(3)
   })
 })

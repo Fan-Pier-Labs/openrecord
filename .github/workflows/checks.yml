@@ -54,6 +54,11 @@ jobs:
         run: |
           cd fake-mychart && bun install && cd ..
           bun run knip
+      # `startFakeMyChart` is what the fake-mychart npm package publishes, and
+      # `prepack` is the only thing that builds it — without this step a break
+      # in that build would surface at release time. Rides the install above.
+      - name: Build fake-mychart's published launcher
+        run: cd fake-mychart && bun run build:launcher
       # Built before eslint on purpose: clients/npm-package's bundle test imports
       # dist/index.js, and without it the import degrades to `any` — the
       # type-aware rules then misjudge that file (e.g. flagging non-null
@@ -141,6 +146,7 @@ jobs:
           cd clients/shared && bun install && cd ../..
           cd clients/claude-desktop-extension && bun install && cd ../..
           cd clients/npm-package && bun install && cd ../..
+          cd fake-mychart && bun install && cd ..
       # `playwright` itself rides the root install; this fetches the browser it
       # drives. The passkey UI suite skips without it everywhere but CI, where
       # $CI forces it to run so a broken install step fails loudly.

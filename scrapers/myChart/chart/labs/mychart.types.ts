@@ -40,12 +40,14 @@ export type ReferenceRange = {
   formattedReferenceRange?: string;
 };
 
-/** Never captured populated; shape from the original hand-written types. */
+/**
+ * A scanned report attached to a result: a Document Center file that
+ * `download_document` fetches by `dcsId`. Captured populated on one
+ * production instance, on a result whose only content was the scan.
+ */
 export type Scan = {
-  scanId?: string;
-  scanType?: string;
-  scanDate?: string;
-  viewerUrl?: string;
+  dcsId?: string;
+  fileExtension?: string;
 };
 
 /** Never captured populated; shape from the original hand-written types. */
@@ -176,7 +178,6 @@ export type TestResultDetails = {
         ordDat?: string;
       };
     };
-    /** Never captured populated; shape from the original hand-written types. */
     scans?: Scan[];
     /** Never captured populated; shape from the original hand-written types. */
     imageStudies?: ImageStudy[];

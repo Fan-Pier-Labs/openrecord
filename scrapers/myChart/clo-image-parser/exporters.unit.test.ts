@@ -1,7 +1,8 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
 import { describe, it, expect } from "bun:test";
-import { existsSync, unlinkSync } from "fs";
+import { existsSync, readdirSync, readFileSync, unlinkSync } from "fs";
+import { basename, join } from "path";
 import sharp from "sharp";
 import { inflateSync } from "zlib";
 import jpegJs from "jpeg-js";
@@ -24,6 +25,7 @@ import { convertBitmap16ToAvif } from "./exporters/to_avif";
 import { convertBitmap16ToTiff } from "./exporters/to_tiff";
 import { convertBitmap16ToWebp } from "./exporters/to_webp";
 import { encode16bitPng } from "./exporters/png16";
+import { sharpUnavailable } from "./exporters/load_sharp";
 import {
   encodePixelFile,
   generateGradientH,
@@ -955,4 +957,69 @@ describe("cross-format consistency", () => {
       expect(pngPixels[i]).toBe(tiffPixels[i]);
     }
   }, 30000);
+});
+
+// ==================== sharp stays off the import path ====================
+
+/**
+ * `sharp` is a native module with per-platform prebuilt binaries, and the npm
+ * package's entry point re-exports every exporter here. A static import in any
+ * of them loads the binary for consumers that only read chart text — and in a
+ * container whose build and runtime platforms disagree, that load throws at
+ * import rather than on the imaging call that asked for it. A re-added static
+ * import wouldn't announce itself: the tests pass either way, because every
+ * machine running them has a working sharp. So this fails the build instead.
+ */
+describe("lazy sharp", () => {
+  const EXPORTERS_DIR = join(import.meta.dir, "exporters");
+  const CHOKEPOINT = join(EXPORTERS_DIR, "load_sharp.ts");
+
+  // A type-only import is erased, so it loads nothing and doesn't count.
+  const isStaticSharpImport = (line: string) =>
+    /^\s*import\s+(?!type\s)[^(]*from\s+["']sharp["']/.test(line) ||
+    /^\s*require\(["']sharp["']\)/.test(line);
+
+  const sourceFiles = () =>
+    readdirSync(EXPORTERS_DIR)
+      .filter((name) => name.endsWith(".ts"))
+      .map((name) => join(EXPORTERS_DIR, name));
+
+  it("reaches sharp only through load_sharp.ts", () => {
+    const offenders = sourceFiles()
+      .filter((file) => file !== CHOKEPOINT)
+      .flatMap((file) =>
+        readFileSync(file, "utf8")
+          .split("\n")
+          .flatMap((line, i) => (isStaticSharpImport(line) ? [`${basename(file)}:${i + 1}: ${line.trim()}`] : [])),
+      );
+
+    expect(offenders).toEqual([]);
+  });
+
+  it("load_sharp.ts imports sharp dynamically, not statically", () => {
+    // Guards the guard twice over: a chokepoint that stopped mentioning sharp
+    // would make the pattern above pass vacuously, and a chokepoint that
+    // imported it statically would defeat the point of having one.
+    const chokepoint = readFileSync(CHOKEPOINT, "utf8");
+    expect(chokepoint).toContain('await import("sharp")');
+    expect(chokepoint.split("\n").some(isStaticSharpImport)).toBe(false);
+  });
+
+  it("says what to install when sharp cannot be loaded", () => {
+    // `sharp` is optional, so an imaging call can be the first thing that
+    // discovers it isn't there. libvips' own wording names a runtime triple and
+    // no remedy; this says what to install and what works without it.
+    const err = sharpUnavailable(new Error('Could not load the "sharp" module using linux-x64\nmore'));
+    expect(err.message).toBe("sharp is unavailable, so this image format cannot be encoded");
+    expect(err.detailedMessage).toContain("npm install sharp");
+    expect(err.detailedMessage).toContain('Could not load the "sharp" module using linux-x64');
+    expect(err.detailedMessage).toContain("convertBitmapToJpgPureJs");
+    // The short message reaches Sentry, so it stays a fixed string.
+    expect(err.message).not.toContain("linux-x64");
+  });
+
+  it("scans every exporter", () => {
+    // A broken walk would also make the guard pass vacuously.
+    expect(sourceFiles().length).toBeGreaterThanOrEqual(7);
+  });
 });

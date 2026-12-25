@@ -6,6 +6,20 @@ import { getRequestVerificationTokenFromBody } from '../core/util';
 import { logger } from '../../../shared/logger';
 
 /**
+ * Did this response land on MyChart's Terms & Conditions wall?
+ *
+ * The URL check is the reliable one. The body check is a fallback for instances
+ * that serve the wall without a recognizable URL, and it excludes `/home`
+ * because a Home page's own CSS/JS links reference `termsconditions` — UCSF's
+ * Home page matched on the body alone and sent every login into the T&C flow.
+ */
+export function landedOnTermsAndConditions(url: string, body: string): boolean {
+  const urlLower = url.toLowerCase();
+  const bodyLower = body.toLowerCase();
+  return urlLower.includes('termsconditions') || (bodyLower.includes('terms and conditions') && !urlLower.includes('/home'));
+}
+
+/**
  * Accept MyChart's Terms & Conditions on behalf of the user.
  *
  * Some MyChart instances present a T&C page

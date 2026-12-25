@@ -19,6 +19,23 @@
  *
  * Both share one ladder: saved passkey (with WebAuthn signature-counter
  * retry) → username + password → TOTP-secret 2FA. Only the last rung differs.
+ *
+ * ## Which chart a new session starts on
+ *
+ * **Not guaranteed.** A sign-in is believed to land on the account holder's
+ * own record — it is what fake-mychart models, and `core/sessionRenewal.ts`
+ * assumes it when it re-arms a proxy context after a silent re-login — but
+ * that has never been confirmed against a live proxy-capable instance, and
+ * MyChart's active patient is server-side session state we do not control.
+ *
+ * So neither function asks a caller to take it on trust: a `logged_in`
+ * outcome carries `activePatient`, read for free off the page the login
+ * already fetched. A caller whose rule is "only ever read the account
+ * holder's own chart" checks `isAccountHolder === true` and refuses on
+ * `false` *and* on `null` — null being "the portal didn't say". A caller that
+ * needs a null settled spends the request itself: `discoverProxyTargets`
+ * reads `/ProxySwitch`, which marks both the active record and the account
+ * holder's own.
  */
 
 import type { MyChartRequest } from '../core/myChartRequest';
@@ -26,7 +43,11 @@ import { myChartUserPassLogin, myChartPasskeyLogin, complete2faFlow, type TwoFaD
 import { passkeyLoginWithCounterRetry } from './passkeyLoginRetry';
 import { generateTotpCode } from './totp';
 import type { PasskeyCredential } from './softwareAuthenticator';
+import { NO_ACTIVE_PATIENT, type ActivePatient } from './activePatient';
 import { logger } from '../../../shared/logger';
+import { myChartErrorCode, type MyChartErrorCode } from '../../../shared/errorCodes';
+
+export type { ActivePatient } from './activePatient';
 
 /**
  * Every optional here is `| undefined` on purpose: each client reads these out of
@@ -49,6 +70,8 @@ export type StoredLoginParams = {
    * native-cookie fetch on device, jar-driven fetch on Node/Bun — on its own.)
    */
   passkey?: PasskeyCredential | null | undefined;
+  /** Saved `mychartRequest.trustedDeviceId` — lets a custom login portal (customPortals.ts) skip 2FA. */
+  trustedDeviceId?: string | null | undefined;
   /** 'http' for local fake-mychart; defaults to https. */
   protocol?: string | undefined;
   /** A passkey login succeeded — persist the bumped signature counter. */
@@ -58,13 +81,27 @@ export type StoredLoginParams = {
 };
 
 export type MachineLoginOutcome =
-  | { state: 'logged_in'; mychartRequest: MyChartRequest }
+  | {
+      state: 'logged_in';
+      mychartRequest: MyChartRequest;
+      /**
+       * Which chart this session is on, as the login page said. Always
+       * present, every field nullable — see {@link ActivePatient} for what
+       * each null means.
+       */
+      activePatient: ActivePatient;
+    }
   /** MyChart wants a 2FA code and nothing stored can answer it. Retrying won't help; a person has to sign in. */
-  | { state: 'needs_human'; reason: string }
-  | { state: 'failed'; reason: string };
+  | { state: 'needs_human'; reason: string; code: MyChartErrorCode }
+  | { state: 'failed'; reason: string; code: MyChartErrorCode };
 
 export type HumanLoginOutcome =
-  | { state: 'logged_in'; mychartRequest: MyChartRequest }
+  | {
+      state: 'logged_in';
+      mychartRequest: MyChartRequest;
+      /** See {@link MachineLoginOutcome}. */
+      activePatient: ActivePatient;
+    }
   /**
    * MyChart sent a code. Keep `mychartRequest` — it is the half-finished
    * login — and pass it with the user's code to `complete2faFlow`.
@@ -75,30 +112,39 @@ export type HumanLoginOutcome =
       delivery?: TwoFaDeliveryInfo | undefined;
       sentAt?: number | undefined;
     }
-  | { state: 'invalid_login'; reason: string }
-  | { state: 'failed'; reason: string };
+  | { state: 'invalid_login'; reason: string; code: MyChartErrorCode }
+  | { state: 'failed'; reason: string; code: MyChartErrorCode };
 
-/** Log in without a person present. Never sends a 2FA code. */
+/**
+ * Log in without a person present. Never sends a 2FA code.
+ *
+ * On success, `activePatient` says which chart the session landed on. Which
+ * chart that is, is not guaranteed — see the note at the top of this file.
+ */
 export async function machineLogin(params: StoredLoginParams): Promise<MachineLoginOutcome> {
   const outcome = await loginLadder(params, false);
   if (outcome.state === 'need_2fa') {
     // Unreachable in practice — the ladder only reports need_2fa when it sent
     // a code — but a pending login here has nobody to finish it.
-    return { state: 'needs_human', reason: '2FA required and no TOTP secret is stored' };
+    return { state: 'needs_human', reason: '2FA required and no TOTP secret is stored', code: 'MYCHART_2FA_REQUIRED' };
   }
-  if (outcome.state === 'invalid_login') return { state: 'failed', reason: `login failed (invalid_login: ${outcome.reason})` };
+  if (outcome.state === 'invalid_login') return { state: 'failed', reason: `login failed (invalid_login: ${outcome.reason})`, code: outcome.code };
   return outcome;
 }
 
 /**
  * Log in because a person asked to. May make MyChart text or email a code;
  * on `need_2fa` the caller owns the pending login and must collect the code.
+ *
+ * On success, `activePatient` says which chart the session landed on. Which
+ * chart that is, is not guaranteed — see the note at the top of this file.
+ * A login finished later with `complete2faFlow` carries the same field.
  */
 export async function humanLogin(params: StoredLoginParams): Promise<HumanLoginOutcome> {
   const outcome = await loginLadder(params, true);
   if (outcome.state === 'needs_human') {
     // Also unreachable: with sending allowed, a 2FA wall comes back as need_2fa.
-    return { state: 'failed', reason: outcome.reason };
+    return { state: 'failed', reason: outcome.reason, code: outcome.code };
   }
   return outcome;
 }
@@ -106,8 +152,12 @@ export async function humanLogin(params: StoredLoginParams): Promise<HumanLoginO
 async function loginLadder(
   params: StoredLoginParams,
   maySendCode: boolean,
-): Promise<HumanLoginOutcome | { state: 'needs_human'; reason: string }> {
+): Promise<HumanLoginOutcome | { state: 'needs_human'; reason: string; code: MyChartErrorCode }> {
   const { hostname, protocol } = params;
+  // Why the passkey rung failed, kept for the report the ladder ends with: the
+  // password rung runs next and a thrown cause (an unsupported host) is
+  // otherwise logged and lost.
+  let passkeyCode: MyChartErrorCode | null = null;
 
   if (params.passkey) {
     const credential = params.passkey;
@@ -118,9 +168,14 @@ async function loginLadder(
       );
       if (result.state === 'logged_in') {
         await params.onPasskeyUsed?.(credential);
-        return { state: 'logged_in', mychartRequest: result.mychartRequest };
+        return {
+          state: 'logged_in',
+          mychartRequest: result.mychartRequest,
+          activePatient: result.activePatient ?? NO_ACTIVE_PATIENT,
+        };
       }
       logger.warn(`Passkey login for ${hostname} failed (${result.state}), falling back to password`);
+      passkeyCode = result.code ?? (result.state === 'invalid_login' ? 'MYCHART_PASSKEY_REJECTED' : null);
       if (result.state === 'invalid_login') {
         // Genuinely rejected, not a network blip — counter retry already ruled
         // out a signature-counter desync.
@@ -129,11 +184,14 @@ async function loginLadder(
     } catch (error) {
       // Network/timeout errors keep the passkey — it may be perfectly valid.
       logger.warn(`Passkey login for ${hostname} threw (${(error as Error).message}), falling back to password`);
+      passkeyCode = myChartErrorCode(error);
     }
   }
 
   if (!params.username || !params.password) {
-    return { state: 'failed', reason: params.passkey ? 'passkey login failed and no password is available' : 'no stored credentials' };
+    return params.passkey
+      ? { state: 'failed', reason: 'passkey login failed and no password is available', code: passkeyCode ?? 'MYCHART_NO_CREDENTIALS' }
+      : { state: 'failed', reason: 'no stored credentials', code: 'MYCHART_NO_CREDENTIALS' };
   }
 
   const sendCode = maySendCode && !params.totpSecret;
@@ -143,10 +201,15 @@ async function loginLadder(
     pass: params.password,
     skipSendCode: !sendCode,
     protocol,
+    trustedDeviceId: params.trustedDeviceId,
   });
 
   if (userPass.state === 'logged_in') {
-    return { state: 'logged_in', mychartRequest: userPass.mychartRequest };
+    return {
+      state: 'logged_in',
+      mychartRequest: userPass.mychartRequest,
+      activePatient: userPass.activePatient ?? NO_ACTIVE_PATIENT,
+    };
   }
 
   if (userPass.state === 'need_2fa') {
@@ -160,12 +223,16 @@ async function loginLadder(
       if (twoFa.state === 'logged_in') {
         // complete2faFlow returns its own request object — that is the one
         // carrying the authenticated cookies.
-        return { state: 'logged_in', mychartRequest: twoFa.mychartRequest };
+        return {
+          state: 'logged_in',
+          mychartRequest: twoFa.mychartRequest,
+          activePatient: twoFa.activePatient ?? NO_ACTIVE_PATIENT,
+        };
       }
-      return { state: 'failed', reason: `TOTP code rejected (${twoFa.state})` };
+      return { state: 'failed', reason: `TOTP code rejected (${twoFa.state})`, code: twoFa.code ?? 'MYCHART_TOTP_REJECTED' };
     }
     if (!sendCode) {
-      return { state: 'needs_human', reason: '2FA required and no TOTP secret is stored' };
+      return { state: 'needs_human', reason: '2FA required and no TOTP secret is stored', code: 'MYCHART_2FA_REQUIRED' };
     }
     return {
       state: 'need_2fa',
@@ -176,10 +243,12 @@ async function loginLadder(
   }
 
   if (userPass.state === 'invalid_login') {
-    return { state: 'invalid_login', reason: userPass.error ?? 'Username or password is incorrect' };
+    return { state: 'invalid_login', reason: userPass.error ?? 'Username or password is incorrect', code: userPass.code ?? 'MYCHART_INVALID_LOGIN' };
   }
 
-  return { state: 'failed', reason: `login failed (${userPass.state}${userPass.error ? `: ${userPass.error}` : ''})` };
+  // The user/pass rung's own code where it has one, so a mount that was never
+  // found or terms that would not accept survive the ladder as themselves.
+  return { state: 'failed', reason: `login failed (${userPass.state}${userPass.error ? `: ${userPass.error}` : ''})`, code: userPass.code ?? passkeyCode ?? 'MYCHART_UNEXPECTED_PAGE' };
 }
 
 /**

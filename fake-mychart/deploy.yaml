@@ -7,12 +7,14 @@ dockerfile: "fake-mychart/Dockerfile"
 aws:
   profile: "fanpierlabs"
   region: "us-east-2"
-public:
-  domain: "fake-mychart.fanpierlabs.com"
+# No `public:` block on purpose. With one, the deploy tool builds CloudFront -> ALB -> Fargate, and
+# the ALB alone cost more than the rest of fake-mychart. CloudFront now reaches the task directly
+# through a DNS record a Lambda keeps on the task's public IP: see origin-dns-lambda/deploy.sh.
 
 task:
-  cpu: 512
-  memory: 1024
+  # Fargate's smallest size. Peak use over two weeks was ~0.05 vCPU and ~110 MB.
+  cpu: 256
+  memory: 512
   spot: true
   replicas: 1
   ephemeral_storage: 21

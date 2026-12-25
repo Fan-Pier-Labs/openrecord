@@ -4,7 +4,7 @@ import { defineConfig } from 'tsup';
 import type { Plugin } from 'esbuild';
 import path from 'path';
 import { bundleSetupWidget } from './scripts/bundle-setup-widget';
-import { copySqliteWasm } from '../shared/copySqliteWasm';
+import { copySqliteWasm } from './scripts/copySqliteWasm';
 
 /**
  * `virtual:setup-widget` is the setup widget's React app, bundled for the

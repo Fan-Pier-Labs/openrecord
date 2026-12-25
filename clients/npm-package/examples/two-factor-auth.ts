@@ -13,7 +13,9 @@ const result = await MyChartClient.connect({
   pass:     process.env.MYCHART_PASS!,
 });
 
-if (result.state === 'invalid_login' || result.state === 'error') {
+// Narrowed by what we can go on with, not by listing the failures: that way a
+// new ConnectResult state lands here instead of in the `else` below.
+if (result.state !== 'connected' && result.state !== 'need_2fa') {
   console.error('Login failed:', result);
   process.exit(1);
 }

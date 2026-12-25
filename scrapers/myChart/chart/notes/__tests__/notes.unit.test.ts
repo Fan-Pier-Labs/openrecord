@@ -212,32 +212,62 @@ describe('noteContentProcessor', () => {
 })
 
 describe('getNoteContent', () => {
+  /** The visit's note list, which the note page reads first for the note's `reportGrant`. */
+  const LIST = (grant?: string) => ({
+    body: JSON.stringify({ lrpID: 'WP-lrp-1', noteList: [{ hnoID: 'WP-hno-1', hnoDAT: 'WP-dat-1', ...(grant ? { reportGrant: grant } : {}) }] }),
+    contentType: JSON_TYPE,
+  })
+
   it('returns the note as plain text', async () => {
     const apiResponse = { reportContent: '<div>Note body</div>', reportCss: '.x { color: red; }' }
-    const req = mockRequest([TOKEN, { body: JSON.stringify(apiResponse), contentType: JSON_TYPE }])
+    const req = mockRequest([TOKEN, LIST(), { body: JSON.stringify(apiResponse), contentType: JSON_TYPE }])
 
     const result = await getNoteContent(req, { csn: 'WP-csn-1', lrpId: 'WP-lrp-1', hnoId: 'WP-hno-1', hnoDat: 'WP-dat-1' })
     expect(result).toEqual({ reportContentText: 'Note body' })
   })
 
+  it('refuses an empty answer instead of reporting a blank note', async () => {
+    for (const apiResponse of [{ reportContent: '' }, {}, { reportContent: '<div> </div>' }]) {
+      const req = mockRequest([TOKEN, LIST(), { body: JSON.stringify(apiResponse), contentType: JSON_TYPE }])
+      const err = await getNoteContent(req, { csn: 'c', lrpId: 'l', hnoId: 'h', hnoDat: 'd' }).catch((e: unknown) => e)
+      expect((err as { code?: string }).code).toBe('MYCHART_NOT_IMPLEMENTED')
+    }
+  })
+
+  it('still passes an unknown note\'s literal null through', async () => {
+    const req = mockRequest([TOKEN, LIST(), { body: 'null', contentType: JSON_TYPE }])
+    expect(await getNoteContent(req, { csn: 'c', lrpId: 'l', hnoId: 'h', hnoDat: 'd' })).toBeNull()
+  })
+
   it('records the request and keeps the markup in raw only', async () => {
     const apiResponse = { reportContent: '<div>Note body</div>', reportCss: '.x { color: red; }', baseFontSize: 12, stylesheets: [] }
-    const req = mockRequest([TOKEN, { body: JSON.stringify(apiResponse), contentType: JSON_TYPE }])
+    const req = mockRequest([TOKEN, LIST(), { body: JSON.stringify(apiResponse), contentType: JSON_TYPE }])
     const raw = await fetchNoteContentRaw(req, { csn: 'WP-csn-1', lrpId: 'WP-lrp-1', hnoId: 'WP-hno-1', hnoDat: 'WP-dat-1' })
 
-    expect(raw.requests.map((r) => r.path)).toEqual(['/Visits/VisitsList', '/api/report-content/LoadReportContent'])
-    expect(raw.requests[1]!.requestBody).toMatchObject({ reportMnemonic: 'OPEN_NOTES', reportID: 'WP-lrp-1', contextID: 'WP-hno-1', contextDAT: 'WP-dat-1', csn: 'WP-csn-1' })
-    expect(renderOutput(noteContentProcessor, raw, 'raw')).toEqual(apiResponse)
+    expect(raw.requests.map((r) => r.path)).toEqual(['/Visits/VisitsList', '/api/visit-notes/GetVisitNotes', '/api/report-content/LoadReportContent'])
+    expect(raw.requests[2]!.requestBody).toMatchObject({ reportMnemonic: 'OPEN_NOTES', reportID: 'WP-lrp-1', contextID: 'WP-hno-1', contextDAT: 'WP-dat-1', csn: 'WP-csn-1' })
+    expect((renderOutput(noteContentProcessor, raw, 'raw') as { requests: Array<{ body: unknown }> }).requests[2]!.body).toEqual(apiResponse)
     expect(renderOutput(noteContentProcessor, raw, 'json')).toEqual({ reportContentText: 'Note body' })
     expect(renderOutput(noteContentProcessor, raw, 'standard')).not.toContain('<div>')
   })
 
+  it("sends the note's reportGrant when the instance issues one, as MyChart's note page does", async () => {
+    const { req, calls } = mockRecordingRequest([TOKEN, LIST('GRANT-1'), { body: JSON.stringify({ reportContent: '<p>x</p>' }), contentType: JSON_TYPE }])
+    await getNoteContent(req, { csn: 'WP-csn-1', lrpId: 'WP-lrp-1', hnoId: 'WP-hno-1', hnoDat: 'WP-dat-1' })
+    expect(JSON.parse(calls[2]!.init!.body as string).reportGrant).toBe('GRANT-1')
+  })
+
+  it("names MyChart's errorCode when it refuses the note", async () => {
+    const req = mockRequest([TOKEN, LIST(), { body: JSON.stringify({ baseFontSize: 12, errorCode: 'NoSecurity' }), contentType: JSON_TYPE }])
+    await expect(getNoteContent(req, { csn: 'c', lrpId: 'l', hnoId: 'h', hnoDat: 'd' })).rejects.toThrow('NoSecurity')
+  })
+
   it('sends the report-content body with all 4 identifiers', async () => {
-    const { req, calls } = mockRecordingRequest([TOKEN, { body: JSON.stringify({}), contentType: JSON_TYPE }])
+    const { req, calls } = mockRecordingRequest([TOKEN, LIST(), { body: JSON.stringify({ reportContent: '<p>x</p>' }), contentType: JSON_TYPE }])
     await getNoteContent(req, { csn: 'WP-csn-X', lrpId: 'WP-lrp-X', hnoId: 'WP-hno-X', hnoDat: 'WP-dat-X' })
 
-    expect(calls[1]!.url).toContain('/api/report-content/LoadReportContent')
-    const body = JSON.parse(calls[1]!.init!.body as string)
+    expect(calls[2]!.url).toContain('/api/report-content/LoadReportContent')
+    const body = JSON.parse(calls[2]!.init!.body as string)
     expect(body.reportMnemonic).toBe('OPEN_NOTES')
     expect(body.reportID).toBe('WP-lrp-X')
     expect(body.contextID).toBe('WP-hno-X')

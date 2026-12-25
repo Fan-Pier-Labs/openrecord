@@ -38,7 +38,7 @@ scraper.
 - `clients/claude-desktop-extension/` — Claude Desktop `.mcpb` extension
 - `clients/expo-app/` — Expo/React Native mobile app
 - `shared/` — the capability registry, logger, host concurrency limiter and other cross-package helpers
-- `clients/shared/read-local-passwords/` — browser keystore extraction
+- `clients/claude-desktop-extension/src/read-local-passwords/` — browser keystore extraction (extension only, never the npm package)
 - `scrapers/myChart/clo-image-parser/` — eUnity CLO image parser
 - `fake-mychart/` — fake MyChart server for dev/CI
 - `openrecord-splash/` — static splash + browser demo (with `openrecord-demo-lambda/` backing it)
