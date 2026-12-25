@@ -92,7 +92,7 @@ bun run pack          # builds dist/server.cjs and produces openrecord.mcpb
 
 Then double-click `openrecord.mcpb` (or drag it into Claude Desktop → Settings → Extensions), open a new chat, and say "Set up my MyChart". Claude walks you through picking your health system, signing in, and 2FA. Credentials are stored locally in `~/.openrecord-mcpb/` and are never sent to Anthropic.
 
-Want to try it without real credentials? Search for **Springfield General Hospital (test)** during setup — it points at the `fake-mychart.fanpierlabs.com` sandbox (sign in with `homer` / `donuts123`).
+Want to try it without real credentials? Pick **Use a fake MyChart** during setup, or search for **fake mychart** — it points at the `fake-mychart.fanpierlabs.com` sandbox (sign in with `homer` / `donuts123`).
 
 See [clients/claude-desktop-extension/README.md](clients/claude-desktop-extension/README.md) for details.
 

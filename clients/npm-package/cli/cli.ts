@@ -457,7 +457,7 @@ async function scrapeAll(
     );
     if (!ok) failures++;
   }
-  if (collected) printPayload(JSON.stringify(collected, null, 2));
+  if (collected) await printPayload(JSON.stringify(collected, null, 2));
 
   if (failures > 0) {
     console.log(`\n  ${failures} of ${FULL_SCRAPE_CAPABILITIES.length} categories failed on ${session.hostname}; see above.`);
@@ -674,7 +674,7 @@ async function main() {
       instances.sort((a, b) => a.name.localeCompare(b.name) || a.slgId.localeCompare(b.slgId));
       const json = JSON.stringify(instances, null, 2);
       if (cliArgs.output) fs.writeFileSync(cliArgs.output, `${json}\n`);
-      else printPayload(json);
+      else await printPayload(json);
       console.error(
         `  ${instances.length} MyCharts: ${corrected} login URLs corrected, ${down.length} down` +
           (cliArgs.output ? ` — written to ${cliArgs.output}` : ''),

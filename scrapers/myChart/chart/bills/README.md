@@ -113,6 +113,10 @@ Every URL carries `noCache=<random>`.
   is what surfaces the full history, and is also what puts the account into the paged,
   lazy-loading path. `Data.ShowingAll` is **never read by Epic's own client** and is `false`
   even when nothing is truncated, so it is not a truncation signal and is not reported.
+- **An instance can redirect `/Billing/Summary` to Home** (1 of 2 live instances: 302s through
+  `inside.asp` to a 200 `/Home`). Home has no `.ba_card`, so parsing it read as "nothing owed";
+  the summary is fetched through `RawCollector.activityPage`, which throws
+  `MYCHART_ACTIVITY_NOT_SERVED` instead. `get_insurance_benefits` reads the same page the same way.
 - Statements arrive in **two lists** (`DataStatement` and `DataDetailBill`); they are
   merged with `IsDetailBill` telling them apart. Both download the same way.
 - **The statement PDF is requested the way MyChart's web page requests it**
