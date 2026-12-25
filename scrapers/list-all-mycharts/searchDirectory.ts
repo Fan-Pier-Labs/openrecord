@@ -5,6 +5,10 @@
  * before it has an account to log into.
  *
  * The directory is ~1,400 instances; a person typing "uchealth" wants five.
+ * It also holds {@link getMyChartSite}, the exact-hostname counterpart: not
+ * "what might this person mean" but "does the directory list this host, and
+ * what is its entry".
+ *
  * This module is the ranking, and the list it ranks, in one place, because it used to exist twice: the Claude Desktop
  * extension shipped its own `instances.ts` searching only the bundled seed,
  * and the mobile app has its own picker search over the same list. Neither was
@@ -26,13 +30,20 @@
  *
  * {@link SANDBOX_INSTANCE} is the deployed fake-mychart, so anyone can walk
  * the whole connect flow against Homer Simpson's fictional record without a
- * real Epic account. It is never a default suggestion — it only appears when
- * the query matches it — and its "(test)" suffix is there so nobody mistakes
- * it for a health system.
+ * real Epic account. {@link searchMyChartDirectory}, the search the npm package
+ * offers, never returns it: whatever is typed, it lists only real health
+ * systems, so an app that shows its results to the people it serves never
+ * offers them a fake. {@link getMyChartSite} finds it by its exact host
+ * (`fake-mychart.fanpierlabs.com`), for a demo or a test that names it.
+ *
+ * openrecord's own apps search with {@link searchMyChartDirectoryWithSandbox}
+ * instead, which also lists the sandbox for a query that matches it
+ * ("fake mychart", "test", "springfield"), while it is up.
  *
  * The sandbox is a single small deployment that gets torn down whenever its
- * bill outweighs its use, so a search that matches it probes it first and
- * carries {@link SANDBOX_UNAVAILABLE_NOTE} on the match when it is down. A
+ * bill outweighs its use, so both probe it first. A lookup of its host
+ * carries {@link SANDBOX_UNAVAILABLE_NOTE} on the match when it is down, and
+ * the search with it leaves it out. A
  * client offering a dead sandbox sends someone through the whole connect flow
  * to a login that can never succeed, which is exactly how it was reported.
  */
@@ -77,7 +88,7 @@ export const SANDBOX_INSTANCE: MyChartInstanceSeed = {
   url: 'https://fake-mychart.fanpierlabs.com/MyChart/',
   logoUrl: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(SANDBOX_LOGO_SVG)}`,
   slgId: 'fake-mychart',
-  aliases: ['test', 'demo', 'sandbox', 'fake-mychart'],
+  aliases: ['test', 'demo', 'sandbox', 'fake-mychart', 'fake mychart', 'fakemychart', 'test mychart', 'demo mychart'],
 };
 
 /** What a client shows in place of the sandbox entry when it isn't serving. */
@@ -285,43 +296,141 @@ export function rankDirectoryMatches(
   );
 }
 
+const NO_QUERY = 'Pass a query — a few letters of the health system name.';
+
+function clampLimit(limit: number | undefined): number {
+  return Math.min(MAX_DIRECTORY_SEARCH_LIMIT, Math.max(1, Math.floor(limit ?? DEFAULT_DIRECTORY_SEARCH_LIMIT)));
+}
+
+/** The list a search reads: the last refresh's, or the checked-in one until there is one. */
+function currentInstances(): MyChartInstanceSeed[] {
+  return refreshed?.entries ?? listMyCharts();
+}
+
+function searchResult(query: string, matches: MyChartDirectoryMatch[]): MyChartDirectorySearchResult {
+  return refreshed
+    ? { query, source: 'refreshed', refreshedAt: refreshed.at, count: matches.length, matches }
+    : { query, source: 'bundled', count: matches.length, matches };
+}
+
 /**
  * Find the MyChart instances whose name, alias or hostname matches `query`.
  *
  * Reads the last refresh's list, or the checked-in one until there is one; the
- * result says which. Makes no request, except to check the sandbox entry when
- * the query turns it up. The result
+ * result says which. Makes no request. The result
  * says which one answered, because "your health system isn't listed" means
  * something different depending on whether the list was six months old.
  *
- * The {@link SANDBOX_INSTANCE} is searched alongside the real ones, and is
- * listed first so a query naming it outranks any real "Springfield…" match.
- * When a search turns it up, its reachability is probed and a match that
- * isn't serving comes back carrying {@link SANDBOX_UNAVAILABLE_NOTE}.
+ * Only real health systems: the {@link SANDBOX_INSTANCE} is never in the
+ * results, whatever the query ("springfield", "test", its own hostname).
+ * {@link getMyChartSite} finds it by its exact host.
  */
-export async function searchMyChartDirectory(
+export function searchMyChartDirectory(
   query: string,
   options: MyChartDirectorySearchOptions = {},
 ): Promise<MyChartDirectorySearchResult> {
   const text = query.trim();
-  if (!text) {
-    throw new Error('Pass a query — a few letters of the health system name.');
+  if (!text) return Promise.reject(new Error(NO_QUERY));
+  return Promise.resolve(searchResult(text, rankDirectoryMatches(currentInstances(), text, clampLimit(options.limit))));
+}
+
+/**
+ * {@link searchMyChartDirectory}, plus the {@link SANDBOX_INSTANCE} when the
+ * query matches it ("fake mychart", "test", "springfield") and it is up. Down,
+ * it is left out rather than offered as a login that can never succeed.
+ *
+ * For openrecord's own apps only, where a person may want to try the connect
+ * flow on the fake: the npm package does not export it, so the apps customers
+ * build on it never list the sandbox. Probes the sandbox only when the query
+ * turns it up, which almost no real search does.
+ */
+export async function searchMyChartDirectoryWithSandbox(
+  query: string,
+  options: MyChartDirectorySearchOptions = {},
+): Promise<MyChartDirectorySearchResult> {
+  const text = query.trim();
+  if (!text) throw new Error(NO_QUERY);
+  const limit = clampLimit(options.limit);
+  // Listed first so a query naming it outranks a real "Springfield…" match, and
+  // one more than asked, so leaving out a sandbox that is down still fills the limit.
+  const ranked = rankDirectoryMatches([SANDBOX_INSTANCE, ...currentInstances()], text, limit + 1);
+  const isSandbox = (match: MyChartDirectoryMatch) => match.slgId === SANDBOX_INSTANCE.slgId;
+  const keepSandbox = ranked.some(isSandbox) && (await isSandboxAvailable());
+  const matches = ranked.filter((match) => keepSandbox || !isSandbox(match)).slice(0, limit);
+  return searchResult(text, matches);
+}
+
+// ── Exact lookup ───────────────────────────────────────────────────────────
+
+/**
+ * Normalize whatever a caller keys an account on into a bare lowercase host:
+ * `MyChart.Example.Org`, `https://mychart.example.org/MyChart/` and
+ * `mychart.example.org:443/` all name the same portal. Userinfo is dropped
+ * rather than compared — `evil.example@mychart.example.org` is a host nobody
+ * means to look up.
+ */
+function toHostname(value: string): string {
+  const withoutScheme = value.trim().replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
+  const authority = withoutScheme.split(/[/?#]/, 1)[0]!;
+  const host = authority.includes('@') ? authority.slice(authority.lastIndexOf('@') + 1) : authority;
+  return host.replace(/:\d+$/, '').replace(/\.$/, '').toLowerCase();
+}
+
+/** How deep a login URL's mount sits, so a host's root portal outranks a tenant's. */
+function mountDepth(loginUrl: string): number {
+  try {
+    return new URL(loginUrl).pathname.split('/').filter(Boolean).length;
+  } catch {
+    return Number.MAX_SAFE_INTEGER;
   }
-  const limit = Math.min(
-    MAX_DIRECTORY_SEARCH_LIMIT,
-    Math.max(1, Math.floor(options.limit ?? DEFAULT_DIRECTORY_SEARCH_LIMIT)),
-  );
+}
+
+/**
+ * The directory entry for one host, or `null` when the directory doesn't list
+ * it. Exact: no ranking, no limit, no request (except the sandbox probe, when
+ * the host *is* the sandbox).
+ *
+ * Separate from {@link searchMyChartDirectory} because a search cannot answer
+ * this: it ranks by name and truncates to a limit, so a search for a hostname
+ * followed by a `find` on the exact match comes back empty once more entries
+ * than the limit outrank the host under its own name — silently, and as a
+ * *ranking* change rather than an API one. Empty then reads as "not listed",
+ * which is the opposite of the truth.
+ *
+ * Reads the last refresh's list, or the checked-in one until there is one —
+ * the same list a search reads, so the two never disagree about which hosts
+ * exist.
+ *
+ * A host serving several tenants (`mychart.example.org/MyChart/`,
+ * `/clinicname/`, …) has an entry per mount; this returns the shallowest,
+ * which is the host's own portal. {@link directoryPrefixesFor} enumerates the
+ * mounts when a caller needs all of them.
+ */
+export async function getMyChartSite(hostname: string): Promise<MyChartDirectoryMatch | null> {
+  const host = toHostname(hostname);
+  if (!host) {
+    throw new Error('Pass a hostname — the MyChart host an account is keyed on, e.g. mychart.example.org.');
+  }
 
   const instances = refreshed?.entries ?? listMyCharts();
 
-  const matches = rankDirectoryMatches([SANDBOX_INSTANCE, ...instances], text, limit);
+  let best: MyChartDirectoryMatch | null = null;
+  let bestDepth = Number.POSITIVE_INFINITY;
+  for (const instance of [SANDBOX_INSTANCE, ...instances]) {
+    const match = toMatch(instance);
+    if (match.hostname !== host) continue;
+    const depth = mountDepth(match.loginUrl);
+    if (depth < bestDepth) {
+      best = match;
+      bestDepth = depth;
+    }
+  }
+  if (!best) return null;
 
-  // Only pay for the probe when the query actually turned up the sandbox,
-  // which almost no real search does.
-  const sandbox = matches.find((match) => match.slgId === SANDBOX_INSTANCE.slgId);
-  if (sandbox && !(await isSandboxAvailable())) sandbox.unavailable = SANDBOX_UNAVAILABLE_NOTE;
-
-  return refreshed
-    ? { query: text, source: 'refreshed', refreshedAt: refreshed.at, count: matches.length, matches }
-    : { query: text, source: 'bundled', count: matches.length, matches };
+  // The sandbox is one small deployment that gets torn down, and an entry
+  // that cannot be connected says so rather than looking fine.
+  if (best.slgId === SANDBOX_INSTANCE.slgId && !(await isSandboxAvailable())) {
+    best.unavailable = SANDBOX_UNAVAILABLE_NOTE;
+  }
+  return best;
 }

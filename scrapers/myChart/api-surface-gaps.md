@@ -139,8 +139,9 @@ The rest of this list is still unbuilt.
 `authorize-sharing/GetCareEverywhereID` · `care-everywhere-opt-out/GetCeConfiguration` ·
 `sharing-hub/GetSecurity` · `sharing-hub/GetSelfServiceActivities` ·
 `personalInformation/GetDetailsAboutMeInformation` · `paperless-settings/GetCombinedPaperless` ·
-`track-my-health/GetExternalAccounts` · `release-of-information/GetROIFormsAndTemplates` (we already
-cover the EHI export templates) · `conversations/GetFoldersList` · `conversations/GetOrganizations` ·
+`track-my-health/GetExternalAccounts` · `release-of-information/GetROIFormsAndTemplates` (the
+third-party ROI release, not the EHI export — see
+[`chart/ehiExport/README.md`](chart/ehiExport/README.md#not-implemented)) · `conversations/GetFoldersList` · `conversations/GetOrganizations` ·
 `conversations/GetMessageMenuSettings` (the last three are messaging-UI state, not messages).
 
 ---
@@ -383,7 +384,8 @@ an insurance card, and `ProxySwitch/ProxyPhotoUpload/ConvertToJpegRemoveExif`. A
 
 - **Telemedicine lifecycle** — `TelemedicineHome/IsPatientInActiveVideoVisit`, `EnqueuePatient`,
   `StartTelemedSession`, `GetOnDemandCallToAction`, `GetOrganizationAndVerifyVisit`.
-- **Scheduling depth** — `Scheduling/GetOneClickTicketSlots`, `SetTicketWaitListPreferences`,
+- **Scheduling depth** — booking, rescheduling and cancelling (`Visits/Cancel/CancelAppointmentDirect`) are built ([`chart/scheduling/`](chart/scheduling/));
+  not: `Scheduling/GetOneClickTicketSlots`, `SetTicketWaitListPreferences`,
   `CancelSchedulingAppointment`, `RequestAppointment`, `DetermineProxyWorkflow`, plus the
   `Scheduling/Anonymous/*` set (`GetAnonymousSchedulingSettings`, `GetQuickScheduleSlots`) that the
   pre-login work already partly covers.
@@ -537,5 +539,5 @@ POST /Insurance/Coverages/GetPayors            form-encoded: encounterCsn=&encou
 6. **Implants, then To Do** (Tier 1.2, 1.3) — two self-contained reads with no overlap.
 7. Tier 2 leftovers, opportunistically, whenever a probe session is already open.
 
-Anything added lands in `shared/capabilities/` with a matching fake-mychart route and a `realShapes.ts`
+Anything added lands in `clients/shared/capabilities/` with a matching fake-mychart route and a `realShapes.ts`
 skeleton generated from a live capture, per the fake's faithful-stand-in rule.

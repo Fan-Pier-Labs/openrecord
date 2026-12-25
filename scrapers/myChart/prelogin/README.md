@@ -6,7 +6,7 @@ the screening questionnaire in front of booking, and its billing entities.
 
 | | |
 | --- | --- |
-| **Client surface** | `get_hospital_info` — a `public` capability in `shared/capabilities/registry/directory.ts`, so every client has it (MCPB tool, mobile agent tool, `--host <h> --action hospital-info` in the CLI) · library exports |
+| **Client surface** | `get_hospital_info` — a `public` capability in `clients/shared/capabilities/registry/directory.ts`, so every client has it (MCPB tool, mobile agent tool, `--host <h> --action hospital-info` in the CLI) · library exports |
 | **Source** | [`networkProfile.ts`](networkProfile.ts) · [`orgProfile.ts`](orgProfile.ts) · [`providerDirectory.ts`](providerDirectory.ts) · [`schedulingContext.ts`](schedulingContext.ts) · [`openSlots.ts`](openSlots.ts) · [`schedulingQuestionnaire.ts`](schedulingQuestionnaire.ts) · [`guestEstimates.ts`](guestEstimates.ts) · [`preloginSession.ts`](preloginSession.ts) · [`types.ts`](types.ts) |
 
 **Nothing here sends a credential.** Every request is one an anonymous browser makes by
@@ -170,8 +170,8 @@ pages too hard and says so rather than returning junk.
   not in the capability registry (refitting the prelogin scrapers to `fetch…Raw` +
   processor is its own piece of work).
 - 2 of 577 hosts still refuse, cause undiagnosed.
-- Post-login scheduling is untested — likely the same shapes through the same helper, but
-  there is no real account to check against.
+- Post-login scheduling is its own package, [`chart/scheduling/`](../chart/scheduling/): the same
+  action names without `Anonymous/`, the same form encoding, and a different slot cursor.
 
 ## The two error surfaces
 
