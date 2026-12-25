@@ -510,15 +510,11 @@ class ProxyError extends Error {
  * than a clean 200 raises.
  */
 export function createProxyCompleter(endpoint: string): CompleteFn {
-  return async (messages, system, signal) => {
+  return async (messages, system) => {
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ system, messages }),
-      // `RequestInit.signal` is `AbortSignal | null`, and under
-      // exactOptionalPropertyTypes an explicit `undefined` no longer satisfies
-      // it. `null` is what the fetch spec means by "no signal".
-      signal: signal ?? null,
     });
     if (!res.ok) {
       let detail = '';
@@ -558,7 +554,6 @@ export type RunTurnOptions = {
   skillAddition?: string | null;
   memoryDigest?: string | null;
   surface?: Surface;
-  signal?: AbortSignal;
   /**
    * How long to pretend each tool call took, in milliseconds.
    *
@@ -583,7 +578,6 @@ export async function runTurn({
   skillAddition = null,
   memoryDigest = null,
   surface = 'ios',
-  signal,
   toolLatency = toolLatencyMs,
 }: RunTurnOptions): Promise<TurnResult> {
   const onToolStart = callbacks.onToolStart ?? (() => {});
@@ -630,10 +624,9 @@ export async function runTurn({
   for (let turn = 0; turn < MAX_TURNS; turn++) {
     let raw: string;
     try {
-      raw = await complete(messages, system, signal);
+      raw = await complete(messages, system);
     } catch (err) {
       const error = err as Error;
-      if (error.name === 'AbortError') throw error;
       // Down, over quota, or rate-limiting this visitor. Say so plainly — the
       // alternative is inventing an answer, which is worse.
       onError(error);
