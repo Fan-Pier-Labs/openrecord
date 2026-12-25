@@ -89,3 +89,43 @@ describe('humanLogin', () => {
     expect(outcome.state).toBe('invalid_login');
   });
 });
+
+/**
+ * Whose chart the session landed on, read off the page the login already
+ * fetched. That pays off only where the page is `/Home`; this server answers
+ * `DoLogin` with a minimal `md_home_index` marker page, so here the read has
+ * nothing to find and must say so. An unanswered question reads as null — a
+ * caller storing records against a named person has to be able to tell "this
+ * is the account holder" from "nobody said".
+ */
+describe('activePatient', () => {
+  it('is all nulls, not a cheerful default, when the login page said nothing', async () => {
+    const outcome = await machineLogin({ hostname: HOST, username: 'homer', password: 'donuts123', protocol: 'http' });
+    expect(outcome.state).toBe('logged_in');
+    if (outcome.state !== 'logged_in') return;
+
+    expect(outcome.activePatient).toEqual({
+      isAccountHolder: null,
+      recordId: null,
+      name: null,
+      dob: null,
+      mrn: null,
+    });
+  });
+
+  it('humanLogin carries it too, and so does a login finished with a 2FA code', async () => {
+    const started = await humanLogin({ hostname: HOST, username: 'marge', password: 'donuts123', protocol: 'http' });
+    expect(started.state).toBe('need_2fa');
+    if (started.state !== 'need_2fa') return;
+
+    const sent = await margesCodes();
+    const finished = await complete2faFlow({ mychartRequest: started.mychartRequest, code: sent[0]!.code });
+    expect(finished.state).toBe('logged_in');
+    expect(finished.activePatient).toBeDefined();
+
+    const homer = await humanLogin({ hostname: HOST, username: 'homer', password: 'donuts123', protocol: 'http' });
+    expect(homer.state).toBe('logged_in');
+    if (homer.state !== 'logged_in') return;
+    expect(homer.activePatient.isAccountHolder).toBeNull();
+  });
+});

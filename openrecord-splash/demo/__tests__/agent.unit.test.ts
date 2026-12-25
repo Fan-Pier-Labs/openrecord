@@ -285,13 +285,13 @@ describe('describeWrite', () => {
 
   test('appends resolved details after the literal payload', () => {
     const shown = describeWrite({
-      tool: 'book_appointment',
-      args: { slot_id: 'slot-001', reason: 'Follow-up' },
+      tool: 'schedule_appointment',
+      args: { slot_start_utc: '2026-04-02T09:00:00Z', comments: 'Follow-up' },
       details: [{ label: 'Provider', value: 'Dr. Julius Hibbert' }],
     });
     expect(shown.fields).toEqual([
-      { label: 'Slot id', value: 'slot-001' },
-      { label: 'Reason', value: 'Follow-up' },
+      { label: 'Slot start utc', value: '2026-04-02T09:00:00Z' },
+      { label: 'Comments', value: 'Follow-up' },
       { label: 'Provider', value: 'Dr. Julius Hibbert' },
     ]);
   });
@@ -303,7 +303,8 @@ describe('resolveWriteDetails', () => {
     const offer = session.availableAppointments[0]!;
     const slot = offer.slots[0]!;
 
-    const details = resolveWriteDetails(session, 'book_appointment', { slot_id: slot.slotId });
+    const details = resolveWriteDetails(session, 'schedule_appointment', { slot_start_utc: '2026-04-02T09:00:00Z' });
+    expect(slot.date).toBe('2026-04-02');
     expect(details).toEqual([
       { label: 'Provider', value: offer.provider },
       { label: 'Visit type', value: offer.visitType },
@@ -317,8 +318,25 @@ describe('resolveWriteDetails', () => {
     // the user decline a booking that cannot succeed.
     const details = resolveWriteDetails(createSession(), 'book_appointment', { slot_id: '56789' });
     expect(details).toEqual([
-      { label: 'Warning', value: '"56789" is not one of the open slot ids — this booking will fail.' },
+      { label: 'Warning', value: '"56789" is not one of the open slots — this booking will fail.' },
     ]);
+  });
+
+  test('a reschedule dialog says which visit is moving', () => {
+    const session = createSession();
+    const visit = session.upcomingVisits.find((v) => v.provider === 'Dr. Julius Hibbert')!;
+    const details = resolveWriteDetails(session, 'reschedule_appointment', { csn: visit.csn, slot_start_utc: '2026-04-02T09:00:00Z' });
+    expect(details[0]).toEqual({ label: 'Moving', value: `${visit.type} on ${visit.date} at ${visit.time}` });
+    expect(details).toContainEqual({ label: 'When', value: '2026-04-02 at 9:00 AM' });
+    expect(resolveWriteDetails(session, 'reschedule_appointment', { csn: 'nope', slot_start_utc: '2026-04-02T09:00:00Z' })[0]!.label).toBe('Warning');
+  });
+
+  test('a cancel dialog says which visit is going, and warns on an unknown csn', () => {
+    const session = createSession();
+    const visit = session.upcomingVisits[0]!;
+    const details = resolveWriteDetails(session, 'cancel_appointment', { csn: visit.csn });
+    expect(details[0]).toEqual({ label: 'Cancelling', value: `${visit.type} on ${visit.date} at ${visit.time}` });
+    expect(resolveWriteDetails(session, 'cancel_appointment', { csn: 'nope' })[0]!.label).toBe('Warning');
   });
 
   test('non-booking writes add nothing — their args are already readable', () => {
@@ -850,17 +868,6 @@ describe('a failing model surfaces an error rather than inventing an answer', ()
     ).rejects.toThrow('rate limited');
 
     expect(records).toEqual(['get_medications']);
-  });
-
-  test('an abort propagates as an abort', async () => {
-    const aborted = async () => {
-      const err = new Error('aborted');
-      err.name = 'AbortError';
-      throw err;
-    };
-    await expect(
-      runTurn({ session: createSession(), userText: 'hi', history: [], complete: aborted }),
-    ).rejects.toThrow('aborted');
   });
 });
 

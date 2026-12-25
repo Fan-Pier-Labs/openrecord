@@ -20,6 +20,15 @@ const HOME_PAGE = '<html><body>MD_HOME_INDEX</body></html>';
 const LOGIN_FAILED_PAGE = '<html><body>Login failed</body></html>';
 const NEED_2FA_PAGE = `<html><body>secondaryvalidationcontroller${TOKEN_INPUT}</body></html>`;
 
+/**
+ * A `/Home` page with the print header a real instance serves, so the login's
+ * own free read of the landing page has something to find — which the fake
+ * server used by the integration suite deliberately does not model.
+ */
+const HOME_PAGE_WITH_HEADER = '<html><body class="MD_HOME_INDEX">'
+  + '<div class="printheader">Name: Homer Jay Simpson | DOB: 05/12/1956 | MRN: 742 | PCP: Dr. Julius Hibbert, MD</div>'
+  + '</body></html>';
+
 type FakeServer = {
   /** How the server answers a passkey DoLogin. `throw` is a network failure. */
   passkeyLogin?: 'success' | 'invalid' | 'throw';
@@ -27,6 +36,8 @@ type FakeServer = {
   passwordLogin?: 'success' | 'need_2fa' | 'invalid';
   /** Whether SecondaryValidation/Validate accepts the submitted code. */
   totpAccepted?: boolean;
+  /** Serve a `/Home` carrying the print header, as a real instance does. */
+  loginPageCarriesHeader?: boolean;
 };
 
 function fakeMyChart(server: FakeServer) {
@@ -60,11 +71,12 @@ function fakeMyChart(server: FakeServer) {
       const isPasskey = decodeURIComponent(body).includes('PasskeyLogin');
       if (isPasskey) {
         if (server.passkeyLogin === 'throw') throw new Error('network down');
-        return new Response(server.passkeyLogin === 'success' ? HOME_PAGE : LOGIN_FAILED_PAGE, { status: 200 });
+        const success = server.loginPageCarriesHeader ? HOME_PAGE_WITH_HEADER : HOME_PAGE;
+        return new Response(server.passkeyLogin === 'success' ? success : LOGIN_FAILED_PAGE, { status: 200 });
       }
       if (server.passwordLogin === 'need_2fa') return new Response(NEED_2FA_PAGE, { status: 200 });
       if (server.passwordLogin === 'invalid') return new Response(LOGIN_FAILED_PAGE, { status: 200 });
-      return new Response(HOME_PAGE, { status: 200 });
+      return new Response(server.loginPageCarriesHeader ? HOME_PAGE_WITH_HEADER : HOME_PAGE, { status: 200 });
     }
     if (url.includes('/SecondaryValidation/GetSMSConsentStrings')) {
       return new Response('{}', { status: 200 });
@@ -156,7 +168,7 @@ describe('machineLogin', () => {
   it('fails honestly when there are no stored credentials', async () => {
     fakeMyChart({});
     const outcome = await machineLogin({ hostname: HOST });
-    expect(outcome).toEqual({ state: 'failed', reason: 'no stored credentials' });
+    expect(outcome).toEqual({ state: 'failed', reason: 'no stored credentials', code: 'MYCHART_NO_CREDENTIALS' });
   });
 
   it('reports needs_human, without sending a code, when 2FA is required and no TOTP secret is stored', async () => {
@@ -302,5 +314,29 @@ describe('wireSilentReauthentication', () => {
     expect(await request.reauthenticate!()).toBe(false);
     stored = { username: 'homer', password: 'donuts123' };
     expect(await request.reauthenticate!()).toBe(true);
+  });
+});
+
+/**
+ * The identity comes off the page the login already fetched, and nothing else:
+ * a caller that wants more spends the request itself.
+ */
+describe('activePatient', () => {
+  it('reads the landing page and makes no request beyond the login', async () => {
+    const { calls } = fakeMyChart({ passwordLogin: 'success', loginPageCarriesHeader: true });
+
+    const outcome = await machineLogin({ hostname: HOST, username: 'homer', password: 'donuts123' });
+
+    expect(outcome.state).toBe('logged_in');
+    if (outcome.state !== 'logged_in') return;
+    expect(outcome.activePatient).toEqual({
+      isAccountHolder: null,
+      recordId: null,
+      name: 'Homer Jay Simpson',
+      dob: '05/12/1956',
+      mrn: '742',
+    });
+    expect(calls.filter((url) => url.includes('/ProxySwitch'))).toHaveLength(0);
+    expect(calls.filter((url) => /\/Home(\?|$)/.test(url))).toHaveLength(0);
   });
 });

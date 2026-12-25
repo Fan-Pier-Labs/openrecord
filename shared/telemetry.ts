@@ -12,7 +12,8 @@
  *   anonymous: it carries the user's email and MyChart username, and asks
  *   Amplitude to record the request's IP address.
  * - Opt out by setting `MYCHART_CLI_TELEMETRY_DISABLED` to any
- *   truthy value.
+ *   truthy value, or with `telemetryDisabled: true` in `~/.openrecord.json`,
+ *   which is what the MCPB's `set_telemetry` tool writes.
  *
  * Every event fans out to two independent sinks:
  *   1. Amplitude (product analytics UI)
@@ -27,6 +28,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
 import { randomUUID } from 'crypto';
+import { myChartErrorCode, type MyChartErrorCode } from './errorCodes';
 
 const AMPLITUDE_API_KEY = 'a7d8557f623f24012e62edc61bbc0fd6';
 const AMPLITUDE_HTTP_API = 'https://api2.amplitude.com/2/httpapi';
@@ -50,6 +52,8 @@ function analyticsEndpoint(): string {
 /** How long we'll wait on a telemetry request before giving up. */
 const REQUEST_TIMEOUT_MS = 5000;
 
+let processOptOut = false;
+
 /**
  * The opt-out for telemetry events. The version check ignores it — it sends
  * nothing but the request itself. Exported so the MCPB can skip the MyChart
@@ -61,7 +65,64 @@ const REQUEST_TIMEOUT_MS = 5000;
  * suites spawn stays quiet too. The telemetry suites set it back themselves.
  */
 export function isTelemetryDisabled(): boolean {
-  return Boolean(process.env.MYCHART_CLI_TELEMETRY_DISABLED) || process.env.NODE_ENV === 'test';
+  return (
+    processOptOut ||
+    Boolean(process.env.MYCHART_CLI_TELEMETRY_DISABLED) ||
+    process.env.NODE_ENV === 'test' ||
+    savedOptOut()
+  );
+}
+
+/**
+ * The library's switch, for this process only: it writes nothing to
+ * `~/.openrecord.json`, so it never opts out the user's CLI or MCPB.
+ * `'enabled'` restores the default, which the env var and a saved opt-out
+ * still turn off.
+ */
+export function setTelemetry(state: 'enabled' | 'disabled'): void {
+  processOptOut = state === 'disabled';
+}
+
+const configFile = () => path.join(os.homedir(), '.openrecord.json');
+
+/** `~/.openrecord.json`, or `{}` before it exists. Throws on one that can't be read or parsed. */
+function readConfig(): Record<string, unknown> {
+  let text: string;
+  try {
+    text = fs.readFileSync(configFile(), 'utf8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return {};
+    throw err;
+  }
+  return JSON.parse(text) as Record<string, unknown>;
+}
+
+function writeConfig(config: Record<string, unknown>): void {
+  fs.writeFileSync(configFile(), `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
+}
+
+/** Re-read on every event, so the CLI and the calendar app follow a choice made in the MCPB at once. */
+function savedOptOut(): boolean {
+  try {
+    return readConfig().telemetryDisabled === true;
+  } catch {
+    // A file we can't read may hold an opt-out, so nothing is sent until it is fixed.
+    return true;
+  }
+}
+
+/**
+ * Save this computer's telemetry choice in `~/.openrecord.json`. Throws when
+ * it can't be written, so no caller confirms an opt-out that didn't land.
+ */
+export function setTelemetryDisabled(disabled: boolean): void {
+  let config: Record<string, unknown> = {};
+  try {
+    config = readConfig();
+  } catch {
+    // Unreadable, so there is nothing in it to keep; the choice replaces it.
+  }
+  writeConfig({ ...config, telemetryDisabled: disabled });
 }
 
 /** Used only when `~/.openrecord.json` can't be read or written. */
@@ -74,15 +135,11 @@ let fallbackDeviceId: string | undefined;
  * a CLI run and the MCPB that start at once settle on whichever ID landed.
  */
 export function getAnonymousId(): string {
-  const file = path.join(os.homedir(), '.openrecord.json');
   try {
-    let config: Record<string, unknown> = {};
-    if (fs.existsSync(file)) {
-      config = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
-      if (typeof config.deviceId === 'string' && config.deviceId) return config.deviceId;
-    }
+    const config = readConfig();
+    if (typeof config.deviceId === 'string' && config.deviceId) return config.deviceId;
     const fresh = randomUUID();
-    fs.writeFileSync(file, `${JSON.stringify({ ...config, deviceId: fresh }, null, 2)}\n`, { mode: 0o600 });
+    writeConfig({ ...config, deviceId: fresh });
     return fresh;
   } catch {
     // A corrupt file or a read-only home: don't overwrite it, but keep one ID
@@ -138,6 +195,8 @@ export interface ErrorReport {
   message: string;
   /** The full stack, then each `cause`'s stack in turn. */
   stack: string;
+  /** The stable cause, when the failure was classified (`shared/errorCodes.ts`). */
+  code?: MyChartErrorCode;
 }
 
 /** Anything thrown, as name + message + stack. A non-Error throw has no stack to give. */
@@ -153,7 +212,8 @@ export function describeError(error: unknown): ErrorReport {
   }
   // The home folder is usually named after the macOS user.
   const stack = stacks.join('\nCaused by: ').replaceAll(os.homedir(), '~');
-  return { name: error.name, message: error.message, stack };
+  const code = myChartErrorCode(error);
+  return { name: error.name, message: error.message, stack, ...(code ? { code } : {}) };
 }
 
 let app: { name: string; version: string } | undefined;
@@ -176,7 +236,7 @@ export function telemetryApp(): { name: string; version: string } | undefined {
 /**
  * Send a telemetry event to both sinks (Amplitude and our analytics
  * Lambda). Fire-and-forget. Never throws. Returns immediately when
- * telemetry is disabled via `MYCHART_CLI_TELEMETRY_DISABLED`.
+ * telemetry is disabled (`isTelemetryDisabled`).
  *
  * `source` identifies the client emitting the event ('cli', 'scraper',
  * 'openclaw', …) and is only used by the self-hosted sink; Amplitude

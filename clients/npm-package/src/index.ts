@@ -41,8 +41,22 @@ export {
   SessionExpiredError,
   type AuthenticatedRequestOptions,
 } from '../../../scrapers/myChart/core/makeAuthenticatedRequest';
-export { MyChartResponseError } from '../../../scrapers/myChart/core/rawResponse';
-export { DetailedError, detailedMessage } from '../../../shared/detailedError';
+export {
+  MyChartResponseError,
+  type RawResponse,
+  type RawRequestRecord,
+} from '../../../scrapers/myChart/core/rawResponse';
+export { DetailedError, CodedError, detailedMessage } from '../../../shared/detailedError';
+export {
+  MYCHART_ERROR_CODES,
+  MyChartErrors,
+  myChartErrorCode,
+  type MyChartErrorCode,
+} from '../../../shared/errorCodes';
+export { setLogSink, resetLogSink, silenceLogger, type LogSink } from '../../../shared/logger';
+export { setKeepAlive } from '../../../scrapers/myChart/core/sessionStore';
+export { setTelemetry } from '../../../shared/telemetry';
+export { MissingVerificationTokenError } from '../../../scrapers/myChart/core/util';
 export {
   machineLogin,
   humanLogin,
@@ -50,6 +64,7 @@ export {
   type StoredLoginParams,
   type MachineLoginOutcome,
   type HumanLoginOutcome,
+  type ActivePatient,
 } from '../../../scrapers/myChart/auth/loginModes';
 
 export { generateTotpCode, parseTotpUri } from '../../../scrapers/myChart/auth/totp';
@@ -62,6 +77,9 @@ export {
   setupPasskey,
   listPasskeys,
   deletePasskey,
+  renamePasskey,
+  passkeyRawId,
+  PASSKEY_NAME_MAX_LENGTH,
 } from '../../../scrapers/myChart/auth/setupPasskey';
 export {
   serializeCredential,
@@ -75,6 +93,7 @@ export {
   getProfile,
   fetchProfileRaw,
   profileProcessor,
+  processProfile,
   getEmail,
   type ProfileData,
   type ProfileStandard,
@@ -83,10 +102,15 @@ export {
 } from '../../../scrapers/myChart/chart/profile/profile';
 export {
   discoverProxyTargets,
+  ProxyDiscoveryFailedError,
   switchProxyTarget,
   verifyActiveProxyTarget,
+  checkProxyContext,
+  isOnAccountHolder,
+  ensureAccountOwnerIsSelected,
   compareProfileNames,
   type ProxyTarget,
+  type ProxyContextCheck,
 } from '../../../scrapers/myChart/proxy/proxyContext';
 
 // ─── Health summary / vitals ──────────────────────────────────────────────
@@ -94,6 +118,7 @@ export {
   getHealthSummary,
   fetchHealthSummaryRaw,
   healthSummaryProcessor,
+  processHealthSummary,
   type HealthSummaryStandard,
   type MeasurementStandard,
   type VisitPointerStandard,
@@ -102,6 +127,7 @@ export {
   getVitals,
   fetchVitalsRaw,
   vitalsProcessor,
+  processVitals,
   type VitalsStandard,
   type FlowsheetStandard,
   type VitalReadingStandard,
@@ -114,6 +140,7 @@ export {
   getMedications,
   fetchMedicationsRaw,
   medicationsProcessor,
+  processMedications,
   type MedicationsStandard,
   type PrescriptionStandard,
   type RefillDetailsStandard,
@@ -127,12 +154,14 @@ export {
   getAllergies,
   fetchAllergiesRaw,
   allergiesProcessor,
+  processAllergies,
   type AllergiesStandard,
 } from '../../../scrapers/myChart/chart/allergies/allergies';
 export {
   getHealthIssues,
   fetchHealthIssuesRaw,
   healthIssuesProcessor,
+  processHealthIssues,
   type HealthIssuesStandard,
   type HealthIssueStandard,
 } from '../../../scrapers/myChart/chart/healthIssues/healthIssues';
@@ -140,6 +169,7 @@ export {
   getMedicalHistory,
   fetchMedicalHistoryRaw,
   medicalHistoryProcessor,
+  processMedicalHistory,
   type MedicalHistoryStandard,
   type DiagnosisStandard,
   type SurgeryStandard,
@@ -149,6 +179,7 @@ export {
   getImmunizations,
   fetchImmunizationsRaw,
   immunizationsProcessor,
+  processImmunizations,
   type ImmunizationsStandard,
   type ImmunizationStandard,
 } from '../../../scrapers/myChart/chart/immunizations/immunizations';
@@ -160,7 +191,9 @@ export {
   fetchLabResultsRaw,
   fetchImagingResultsRaw,
   labResultsProcessor,
+  processLabResults,
   imagingResultsProcessor,
+  processImagingResults,
   type LabResultsStandard,
   type UnloadedOrderStandard,
   type UnloadedReportStandard,
@@ -179,6 +212,20 @@ export {
   type HistoricalPointStandard,
   type HistoricalComponentStandard,
 } from '../../../scrapers/myChart/chart/labs/labResults';
+// The raw (pre-processor) shapes behind those calls, for callers driving the
+// raw scrapers or matching on portal fields the standard object renames.
+export type {
+  TestResultList,
+  TestResultDetails,
+  GetMultipleHistoricalResultComponents,
+  ReferenceRange,
+} from '../../../scrapers/myChart/chart/labs/mychart.types';
+export type { VisitsLoadPast } from '../../../scrapers/myChart/chart/visits/mychart.types';
+export type {
+  GetConversationList,
+  GetConversationDetails,
+  GetConversationMessages,
+} from '../../../scrapers/myChart/chart/messages/mychart.types';
 export {
   downloadImagingStudyDirect,
   type DirectDownloadResult,
@@ -186,6 +233,16 @@ export {
   type DirectDownloadOptions,
   type SeriesInfo,
 } from '../../../scrapers/myChart/eunity/imagingDirectDownload';
+// Which viewer an organization runs, and the terminal "we don't speak it"
+// answer. Branch on `DirectDownloadResult.unsupportedViewer` to fall back to
+// the study's own viewer link instead of retrying.
+export {
+  detectImagingViewerVendor,
+  describeImagingViewerVendor,
+  SUPPORTED_IMAGING_VIEWER_VENDOR,
+  type ImagingViewerVendor,
+  type UnsupportedImagingViewer,
+} from '../../../scrapers/myChart/eunity/imagingViewerVendor';
 
 // ─── CLO image conversion ────────────────────────────────────────────────
 // Two steps, deliberately not one: decode the raw CLO bytes from
@@ -240,11 +297,15 @@ export {
   fetchUpcomingVisitsRaw,
   fetchPastVisitsRaw,
   upcomingVisitsProcessor,
+  processUpcomingVisits,
   pastVisitsProcessor,
+  processPastVisits,
   visitStandard,
   visitInstantMs,
   type UpcomingVisitsStandard,
   type PastVisitsStandard,
+  type PastVisitsOptions,
+  type PastVisitRaw,
   type VisitStandard,
   type VisitStatus,
   type VisitConcise,
@@ -262,7 +323,9 @@ export {
   listConversations,
   fetchConversationsRaw,
   conversationsProcessor,
+  processConversations,
   type ConversationsStandard,
+  type ConversationsOptions,
   type ConversationStandard,
   type MessageStandard,
   type MessageConcise,
@@ -274,6 +337,7 @@ export {
   getConversationMessages,
   fetchConversationThreadRaw,
   conversationThreadProcessor,
+  processConversationThread,
   type ConversationThreadStandard,
   type ConversationThreadConcise,
 } from '../../../scrapers/myChart/chart/messages/messageThreads';
@@ -294,7 +358,9 @@ export {
   listMessageRecipients,
   listMessageTopics,
   messageRecipientsProcessor,
+  processMessageRecipients,
   messageTopicsProcessor,
+  processMessageTopics,
   type MessageRecipientsStandard,
   type MessageTopicsStandard,
   type MessageRecipientStandard,
@@ -315,6 +381,7 @@ export {
   getBillingHistory,
   fetchBillingRaw,
   billingProcessor,
+  processBilling,
   downloadBillingStatement,
   type BillingStatementPdf,
   type BillingStandard,
@@ -335,13 +402,23 @@ export {
   getCareTeam,
   fetchCareTeamRaw,
   careTeamProcessor,
+  processCareTeam,
   type CareTeamStandard,
   type CareTeamProviderStandard,
 } from '../../../scrapers/myChart/chart/careTeam/careTeam';
 export {
+  getProviderDetails,
+  fetchProviderDetailsRaw,
+  providerDetailsProcessor,
+  processProviderDetails,
+  type ProviderDetailsStandard,
+} from '../../../scrapers/myChart/chart/providerDetails/providerDetails';
+export { fetchProviderPhoto, PHOTO_MAX_BYTES } from '../../../scrapers/myChart/chart/providerDetails/providerPhoto';
+export {
   getReferrals,
   fetchReferralsRaw,
   referralsProcessor,
+  processReferrals,
   type ReferralsStandard,
   type ReferralStandard,
 } from '../../../scrapers/myChart/chart/referrals/referrals';
@@ -349,6 +426,7 @@ export {
   getInsurance,
   fetchInsuranceRaw,
   insuranceProcessor,
+  processInsurance,
   type InsuranceStandard,
   type InsuranceCoverageStandard,
   type CoverageBucket,
@@ -357,6 +435,7 @@ export {
   getInsuranceBenefits,
   fetchInsuranceBenefitsRaw,
   insuranceBenefitsProcessor,
+  processInsuranceBenefits,
   type InsuranceBenefitsStandard,
   type InsuranceBenefitsAccountStandard,
   type BenefitLimitStandard,
@@ -366,6 +445,7 @@ export {
   getInsurancePayers,
   fetchInsurancePayersRaw,
   insurancePayersProcessor,
+  processInsurancePayers,
   type InsurancePayersStandard,
   type InsurancePayerStandard,
 } from '../../../scrapers/myChart/chart/insurancePayers/insurancePayers';
@@ -373,13 +453,16 @@ export {
   getDocuments,
   fetchDocumentsRaw,
   documentsProcessor,
+  processDocuments,
   type DocumentsStandard,
   type DocumentStandard,
 } from '../../../scrapers/myChart/chart/documents/documents';
+export { downloadDocument, type DocumentFile } from '../../../scrapers/myChart/chart/documents/documentDownload';
 export {
   getGoals,
   fetchGoalsRaw,
   goalsProcessor,
+  processGoals,
   type GoalsStandard,
   type GoalSource,
 } from '../../../scrapers/myChart/chart/goals/goals';
@@ -387,12 +470,14 @@ export {
   getCareJourneys,
   fetchCareJourneysRaw,
   careJourneysProcessor,
+  processCareJourneys,
   type CareJourneysStandard,
 } from '../../../scrapers/myChart/chart/careJourneys/careJourneys';
 export {
   getUpcomingOrders,
   fetchUpcomingOrdersRaw,
   upcomingOrdersProcessor,
+  processUpcomingOrders,
   type UpcomingOrdersStandard,
   type UpcomingOrderStandard,
 } from '../../../scrapers/myChart/chart/upcomingOrders/upcomingOrders';
@@ -400,6 +485,7 @@ export {
   getPreventiveCare,
   fetchPreventiveCareRaw,
   preventiveCareProcessor,
+  processPreventiveCare,
   type PreventiveCareStandard,
   type PreventiveCareItemStandard,
   type PreventiveCareStatus,
@@ -408,6 +494,7 @@ export {
   getEducationMaterials,
   fetchEducationMaterialsRaw,
   educationMaterialsProcessor,
+  processEducationMaterials,
   type EducationMaterialsStandard,
   type EducationMaterialStandard,
 } from '../../../scrapers/myChart/chart/educationMaterials/educationMaterials';
@@ -415,6 +502,7 @@ export {
   getQuestionnaires,
   fetchQuestionnairesRaw,
   questionnairesProcessor,
+  processQuestionnaires,
   type QuestionnairesStandard,
   type QuestionnaireStandard,
   type AssignedQuestionnaireStandard,
@@ -425,6 +513,7 @@ export {
   getActivityFeed,
   fetchActivityFeedRaw,
   activityFeedProcessor,
+  processActivityFeed,
   type ActivityFeedStandard,
   type FeedItemStandard,
   type FeedViewModelStandard,
@@ -435,7 +524,9 @@ export {
   fetchLettersRaw,
   fetchLetterDetailsRaw,
   lettersProcessor,
+  processLetters,
   letterDetailsProcessor,
+  processLetterDetails,
   type LettersStandard,
   type LetterStandard,
   type LetterDetailsStandard,
@@ -446,6 +537,7 @@ export {
   getEmergencyContacts,
   fetchEmergencyContactsRaw,
   emergencyContactsProcessor,
+  processEmergencyContacts,
   addEmergencyContact,
   updateEmergencyContact,
   removeEmergencyContact,
@@ -462,6 +554,7 @@ export {
   getNotificationPreferences,
   fetchNotificationPreferencesRaw,
   notificationPreferencesProcessor,
+  processNotificationPreferences,
   type NotificationPreferencesStandard,
   type NotificationGrouperStandard,
   type NotificationConceptStandard,
@@ -474,6 +567,7 @@ export {
   getAccountSettings,
   fetchAccountSettingsRaw,
   accountSettingsProcessor,
+  processAccountSettings,
   type AccountSettingsStandard,
   type PaperlessStandard,
   type PaperlessFeatureStandard,
@@ -489,6 +583,7 @@ export {
   getLinkedMyChartAccounts,
   fetchLinkedAccountsRaw,
   linkedAccountsProcessor,
+  processLinkedAccounts,
   type LinkedAccountsStandard,
   type LinkedOrganizationStandard,
   type LastEncounterDetailStandard,
@@ -497,9 +592,53 @@ export {
   getEhiExportTemplates,
   fetchEhiExportRaw,
   ehiExportProcessor,
+  processEhiExport,
   type EhiExportStandard,
   type EhiTemplateStandard,
 } from '../../../scrapers/myChart/chart/ehiExport/ehiExport';
+export {
+  requestEhiExport,
+  type EhiExportRequestParams,
+  type EhiExportRequestResult,
+} from '../../../scrapers/myChart/chart/ehiExport/ehiExportRequest';
+export {
+  getSchedulingOptions,
+  fetchSchedulingOptionsRaw,
+  schedulingOptionsProcessor,
+  processSchedulingOptions,
+  getAppointmentSlots,
+  fetchAppointmentSlotsRaw,
+  appointmentSlotsProcessor,
+  processAppointmentSlots,
+  scheduleAppointment,
+  type SchedulingSelection,
+  type AppointmentSlotsOptions,
+  type ScheduleAppointmentParams,
+  type ScheduledAppointment,
+  type SchedulingOptionsStandard,
+  type SchedulingProviderStandard,
+  type SchedulingDepartmentStandard,
+  type AppointmentSlotsStandard,
+  type AppointmentSlotStandard,
+} from '../../../scrapers/myChart/chart/scheduling/scheduling';
+export {
+  cancelAppointment,
+  type CancelAppointmentParams,
+  type CancelledAppointment,
+} from '../../../scrapers/myChart/chart/scheduling/cancelAppointment';
+export {
+  getRequestedRecords,
+  fetchRequestedRecordsRaw,
+  requestedRecordsProcessor,
+  processRequestedRecords,
+  RELEASE_STATUS,
+  type RequestedRecordsStandard,
+  type ReleaseStandard,
+} from '../../../scrapers/myChart/chart/requestedRecords/requestedRecords';
+export {
+  downloadRequestedRecord,
+  type RequestedRecordFile,
+} from '../../../scrapers/myChart/chart/requestedRecords/recordDownload';
 
 // ─── Visit notes ─────────────────────────────────────────────────────────
 export {
@@ -510,7 +649,9 @@ export {
   fetchNoteContentRaw,
   fetchVisitAvsRaw,
   visitNotesProcessor,
+  processVisitNotes,
   noteContentProcessor,
+  processNoteContent,
   type VisitNotesStandard,
   type VisitNoteStandard,
   type NoteContentStandard,
@@ -593,6 +734,7 @@ export {
   type FilePayload,
   type MessageAttachmentFile,
 } from '../../shared/capabilities';
+export { OUTPUT_MODES, type OutputMode, type ModeOption, type ModeOutput } from '../../../scrapers/myChart/processors/processor';
 
 // ─── Public directories — no MyChart account required ────────────────────
 //
@@ -606,7 +748,9 @@ export {
   lookupNpi,
   searchNpiRegistry,
   npiLookupProcessor,
+  processNpiLookup,
   npiSearchProcessor,
+  processNpiSearch,
   isNpiRegistryErrors,
   buildNpiSearchUrl,
   isValidNpi,
@@ -642,6 +786,7 @@ export {
 } from '../../../scrapers/list-all-mycharts/directory';
 export {
   searchMyChartDirectory,
+  getMyChartSite,
   rankDirectoryMatches,
   refreshMyChartDirectory,
   useRefreshedMyCharts,

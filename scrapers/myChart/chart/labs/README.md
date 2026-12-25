@@ -60,6 +60,12 @@ Downloading the pixels is [`../../eunity/`](../../eunity/); decoding them is
   so out loud so nobody "fixes" the fixture to say High/Low.
 - **The rendered report often carries what the structured fields do not** — pathology and
   microbiology in particular — which is why `reportContentText` is in `concise`.
+- **A result's only content can be a scanned PDF.** On one production instance (one result)
+  an in-office test came back with no components, every study and note text
+  `""`, and `LoadReportContent` answering `{ errorCode: "NoSecurity" }`; the result text
+  was only in `results[].scans[]`, as `{ dcsId, fileExtension }`. `download_document`
+  fetches it by that `dcsId`, the same way it fetches a Document Center file. That is why
+  `scans` is in `concise`: without it the result reads as empty.
 - Trend points are **sorted before the concise cap is applied**, so the cap keeps the
   newest whatever order the instance sent.
 - Results are sorted newest-first ([#156](https://github.com/Fan-Pier-Labs/openrecord/pull/156)).
@@ -73,6 +79,13 @@ Downloading the pixels is [`../../eunity/`](../../eunity/); decoding them is
   (`imageStudies`, `scans`, `narrative`, `reportDetails`). Because the classifier is a
   heuristic, it publishes its own audit trail: `isImagingByName` and `isImagingByContent`
   say *why* an order was classified as imaging.
+- **A radiology report's words may be only in `reportContentText`.** On one instance,
+  reported by a downstream consumer, 10 of 13 imaging studies came back with
+  `studyResult.impression` and `.narrative` both `""`, and the radiologist's findings
+  existed only in the rendered report. A reader that wants a study's prose should take the
+  first non-blank of `impression`, `narrative`, the first `providerComments[].commentText`,
+  then `reportContentText` (which repeats the first two when they are present). The
+  processor passes all four through unchanged and does not pick one.
 - **Two ways to find the viewer context.** Normally the report HTML embeds a
   `data-fdi-context` JSON attribute holding `fdi` and `ord`. Some instances (observed on
   Mass General Brigham) never embed it — each result instead carries a structured
@@ -176,7 +189,8 @@ The `GetDetails` body, per order:
 | `reportContent` (joined `LoadReportContent.reportContent`) | Rendered report HTML | — | — | — | Markup stays in `raw` (rule 9). |
 | `reportContentText` | Plain text of the report | ✓ | ✓ | ✓ | Derived. The rendered report often carries what the structured fields do not (pathology, microbiology). |
 | `LoadReportContent.reportCss`, `.baseFontSize`, `.stylesheets[]` | Styling | — | — | — | Asset. |
-| `results[].imageStudies[]`, `.scans[]`, `.fdiLink.redirectUrl` | Imaging links | — | ✓ | — | Passed through for `get_imaging_results`; detail here. |
+| `results[].imageStudies[]`, `.fdiLink.redirectUrl` | Imaging links | — | ✓ | — | Passed through for `get_imaging_results`; detail here. |
+| `results[].scans[].dcsId`, `.fileExtension` | Scanned report: the file's id and type | — | ✓ | ✓ | What `download_document` takes. On a scanned result it is the only content there is. |
 | `results[].indicators[]`, `.variants[]`, `.tooManyVariants`, `.geneticProfileLink` | Genetic-result fields | — | — | — | Uncaptured and empty on every capture; revisit when a genetic result is captured. |
 | `results[].showName`, `.showDetails`, `.shouldHideHistoricalData`, `.shareEverywhereLogin`, `.showProviderNotReviewed`, `.hasAllDetails` | Rendering | — | — | — | UI flag. |
 | `results[].baseSingleMessageUrl`, `.fullMultipleMessagesUrl`, `.relatedConversationIds[]`, `.hiddenProxies` | Messaging links | — | — | — | Portal link / internal. |
@@ -226,8 +240,7 @@ apart as imaging or lab.
 | `hasViewableImages` | `image_id` could be extracted | ✓ | ✓ | ✓ | Derived. The difference between a report you can read and pictures you can look at, said explicitly. |
 | `isImagingByName`, `isImagingByContent` | Why the order was classified as imaging | ✓ | ✓ | — | Derived. The classifier is a keyword heuristic; this is its audit trail. |
 | `results[].imageStudies[].studyDescription`, `.modality`, `.studyDate`, `.numberOfImages` | Series | — | ✓ | ✓ | What the study contains. |
-| `results[].imageStudies[].studyId`, `.viewerUrl`; `results[].scans[].scanId`, `.viewerUrl` | Viewer plumbing | — | — | — | Portal link / internal. |
-| `results[].scans[].scanType`, `.scanDate` | Scan metadata | — | ✓ | — | Detail. |
+| `results[].imageStudies[].studyId`, `.viewerUrl` | Viewer plumbing | — | — | — | Portal link / internal. |
 | FdiData response (`samlUrl`), `viewerUrl` | Single-use viewer entry, expires in a minute or two | — | — | — | Acts like a credential and is dead by the time anyone reads it. Raw only. |
 | `data-fdi-context`, `data-copy-context` attributes in the report HTML | The fdi/ord pair and Epic's internal order ids | — | — | — | Encoded into `image_id`; the rest is internal. |
 

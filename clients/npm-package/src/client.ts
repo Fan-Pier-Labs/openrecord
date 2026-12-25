@@ -30,18 +30,26 @@ import {
   type NpiSearchStandard,
 } from '../../../scrapers/npi/npiRegistry';
 import {
+  getMyChartSite,
   searchMyChartDirectory,
+  type MyChartDirectoryMatch,
   type MyChartDirectorySearchOptions,
   type MyChartDirectorySearchResult,
 } from '../../../scrapers/list-all-mycharts/searchDirectory';
 import { wireSilentReauthentication, type StoredLoginParams } from '../../../scrapers/myChart/auth/loginModes';
+import { NO_ACTIVE_PATIENT, type ActivePatient } from '../../../scrapers/myChart/auth/activePatient';
 import { sessionStore } from '../../../scrapers/myChart/core/sessionStore';
+import { CodedError } from '../../../shared/detailedError';
+import type { MyChartErrorCode } from '../../../shared/errorCodes';
 import type { PasskeyCredential } from '../../../scrapers/myChart/auth/softwareAuthenticator';
 
 import { getMyChartProfile, getEmail } from '../../../scrapers/myChart/chart/profile/profile';
 import { fetchHospitalNetworkProfile, type NetworkProfileOptions } from '../../../scrapers/myChart/prelogin';
 import type { HospitalNetworkProfile } from '../../../scrapers/myChart/prelogin/types';
 import {
+  checkProxyContext,
+  isOnAccountHolder,
+  ensureAccountOwnerIsSelected,
   discoverProxyTargets,
   switchProxyTarget,
   verifyActiveProxyTarget,
@@ -66,9 +74,17 @@ import {
   type DirectDownloadResult,
 } from '../../../scrapers/myChart/eunity/imagingDirectDownload';
 
-import { upcomingVisits, pastVisits } from '../../../scrapers/myChart/chart/visits/visits';
+import { upcomingVisits, pastVisits, type PastVisitsOptions } from '../../../scrapers/myChart/chart/visits/visits';
+import {
+  getAppointmentSlots,
+  getSchedulingOptions,
+  scheduleAppointment,
+  type AppointmentSlotsOptions,
+  type ScheduleAppointmentParams,
+} from '../../../scrapers/myChart/chart/scheduling/scheduling';
+import { cancelAppointment, type CancelAppointmentParams } from '../../../scrapers/myChart/chart/scheduling/cancelAppointment';
 
-import { listConversations } from '../../../scrapers/myChart/chart/messages/conversations';
+import { listConversations, type ConversationsOptions } from '../../../scrapers/myChart/chart/messages/conversations';
 import { getConversationMessages } from '../../../scrapers/myChart/chart/messages/messageThreads';
 import { downloadMessageAttachment } from '../../../scrapers/myChart/chart/messages/messageAttachment';
 import {
@@ -84,6 +100,8 @@ import { deleteMessage } from '../../../scrapers/myChart/chart/messages/deleteMe
 import { getBillingHistory, downloadBillingStatement } from '../../../scrapers/myChart/chart/bills/bills';
 
 import { getCareTeam } from '../../../scrapers/myChart/chart/careTeam/careTeam';
+import { getProviderDetails } from '../../../scrapers/myChart/chart/providerDetails/providerDetails';
+import { fetchProviderPhoto } from '../../../scrapers/myChart/chart/providerDetails/providerPhoto';
 import { getReferrals } from '../../../scrapers/myChart/chart/referrals/referrals';
 import { getInsurance } from '../../../scrapers/myChart/chart/insurance/insurance';
 import { getInsuranceBenefits } from '../../../scrapers/myChart/chart/insuranceBenefits/insuranceBenefits';
@@ -112,26 +130,20 @@ import { getLinkedMyChartAccounts } from '../../../scrapers/myChart/chart/otherM
 import { getNotificationPreferences } from '../../../scrapers/myChart/chart/notificationPreferences/notificationPreferences';
 import { getAccountSettings } from '../../../scrapers/myChart/chart/accountSettings/accountSettings';
 import { getEhiExportTemplates } from '../../../scrapers/myChart/chart/ehiExport/ehiExport';
+import { requestEhiExport, type EhiExportRequestParams } from '../../../scrapers/myChart/chart/ehiExport/ehiExportRequest';
+import { getRequestedRecords } from '../../../scrapers/myChart/chart/requestedRecords/requestedRecords';
+import { downloadRequestedRecord } from '../../../scrapers/myChart/chart/requestedRecords/recordDownload';
 
 import { getVisitNotes, getNoteContent, getVisitAVS } from '../../../scrapers/myChart/chart/notes/notes';
-import { setupPasskey, listPasskeys, deletePasskey } from '../../../scrapers/myChart/auth/setupPasskey';
+import { setupPasskey, listPasskeys, deletePasskey, renamePasskey } from '../../../scrapers/myChart/auth/setupPasskey';
 import { setupTotp, disableTotp } from '../../../scrapers/myChart/auth/setupTotp';
 import {
   CAPABILITIES,
   executeCapability,
-  getCapability,
   type Capability,
   type CapabilityArgs,
   type CapabilityContext,
 } from '../../shared/capabilities';
-
-const LIBRARY_CAPABILITIES = CAPABILITIES.filter((c) => !c.modelOnly);
-
-/** A `modelOnly` capability is not part of the library, so it is unknown here. */
-function libraryCapabilityId(id: string): string {
-  if (getCapability(id)?.modelOnly) throw new Error(`Unknown capability "${id}".`);
-  return id;
-}
 
 /** Options accepted by every `MyChartClient.connect*` factory. */
 export interface MyChartClientOptions {
@@ -156,6 +168,11 @@ export interface ConnectArgs extends MyChartClientOptions {
   skipSendCode?: boolean;
   /** TOTP secret used to auto-complete 2FA during a silent re-login. */
   totpSecret?: string;
+  /**
+   * Instances with their own login portal only: the `client.request.trustedDeviceId` a previous login left.
+   * Save it (it skips 2FA, so treat it as a secret) and pass it back to skip the code.
+   */
+  trustedDeviceId?: string;
 }
 
 // Every member carries a UNIT discriminant on purpose: with a combined
@@ -163,10 +180,16 @@ export interface ConnectArgs extends MyChartClientOptions {
 // a caller negates the checks (`if (invalid || error) return;`), and the
 // examples' narrowing silently stops working.
 export type ConnectResult =
-  | { state: 'connected'; client: MyChartClient }
+  | {
+      state: 'connected';
+      client: MyChartClient;
+      /** Which chart the session landed on — the same object as {@link MyChartClient.activePatient}. */
+      activePatient: ActivePatient;
+    }
   | PendingTwoFa
-  | { state: 'invalid_login'; error?: string | undefined }
-  | { state: 'error'; error?: string | undefined };
+  | { state: 'invalid_login'; error?: string | undefined; code?: MyChartErrorCode | undefined }
+  /** `error` is prose for a person; `code` is the stable cause (`docs/error-codes.md`). */
+  | { state: 'error'; error?: string | undefined; code?: MyChartErrorCode | undefined };
 
 export interface PendingTwoFa {
   state: 'need_2fa';
@@ -180,6 +203,11 @@ export interface PendingTwoFa {
   /**
    * Submit the 6-digit code (or TOTP code) the user entered.
    * Resolves to a connected `MyChartClient` on success; throws on invalid code / error.
+   *
+   * Which chart that session landed on is on the client it resolves to, as
+   * {@link MyChartClient.activePatient} — this returns the client rather than
+   * a result object, so there is nowhere else to put it, and a caller already
+   * holding a connected client can read it the same way.
    */
   complete(code: string, opts?: { isTOTP?: boolean }): Promise<MyChartClient>;
 }
@@ -195,6 +223,26 @@ export class MyChartClient {
   readonly request: MyChartRequest;
 
   private closed = false;
+
+  private identity: ActivePatient = NO_ACTIVE_PATIENT;
+
+  /**
+   * Which chart this session is on, as the login that opened it reported —
+   * `isAccountHolder`, the record's id, and the patient's name, DOB and MRN.
+   *
+   * Every field is nullable, and `null` is "the portal did not say", never
+   * "no proxy access": a caller that must not write one person's records
+   * against another refuses on `null` exactly as on `false`. The login spends
+   * no request beyond itself, so settling a null is the caller's own call —
+   * {@link discoverProxyTargets}. See {@link ActivePatient}.
+   *
+   * It is what the login read, not a live answer. `fromSerialized` never
+   * logged in, so it reports all nulls; a silent re-login mid-session does not
+   * refresh this. For a live answer, call {@link verifyActiveProxyTarget}.
+   */
+  get activePatient(): ActivePatient {
+    return this.identity;
+  }
 
   private constructor(request: MyChartRequest, opts: MyChartClientOptions) {
     this.request = request;
@@ -222,12 +270,14 @@ export class MyChartClient {
       user: args.user,
       pass: args.pass,
       skipSendCode: args.skipSendCode,
+      trustedDeviceId: args.trustedDeviceId,
     });
     return MyChartClient.wrapLoginResult(result, args, () => ({
       hostname: args.hostname,
       username: args.user,
       password: args.pass,
       totpSecret: args.totpSecret,
+      trustedDeviceId: result.mychartRequest.trustedDeviceId,
       protocol: args.protocol,
     }));
   }
@@ -279,8 +329,9 @@ export class MyChartClient {
 
     if (result.state === 'logged_in') {
       const client = new MyChartClient(result.mychartRequest, opts);
+      client.identity = result.activePatient ?? NO_ACTIVE_PATIENT;
       wireRenewal(client);
-      return { state: 'connected', client };
+      return { state: 'connected', client, activePatient: client.identity };
     }
     if (result.state === 'need_2fa') {
       // Don't start keepalive on a pending session — only after 2FA completes.
@@ -296,8 +347,10 @@ export class MyChartClient {
             isTOTP: completeOpts?.isTOTP,
           });
           if (r.state !== 'logged_in') {
-            throw new Error(`2FA failed: state=${r.state}`);
+            const why = r.state === 'invalid_2fa' ? 'MYCHART_INVALID_2FA_CODE' : (r.code ?? 'MYCHART_UNEXPECTED_PAGE');
+            throw new CodedError(why, `2FA failed: state=${r.state}`);
           }
+          pendingClient.identity = r.activePatient ?? NO_ACTIVE_PATIENT;
           // Promote: start keepalive + renewal now that we're authenticated.
           if (opts.keepalive !== false) {
             pendingClient.request.disableAutoKeepalive = false;
@@ -309,7 +362,7 @@ export class MyChartClient {
       };
       return pending;
     }
-    return { state: result.state, error: result.error };
+    return { state: result.state, error: result.error, code: result.code };
   }
 
   // ── Session lifecycle ───────────────────────────────────────────────────
@@ -322,6 +375,15 @@ export class MyChartClient {
   /** Cheap server-side check that the session is still authenticated. */
   async isSessionValid(): Promise<boolean> {
     return areCookiesValid(this.request);
+  }
+
+  /**
+   * Earliest expiry among the session's dated cookies (ISO), or null when
+   * none are visible. A bound, not a guarantee: the server-side session may
+   * end sooner.
+   */
+  sessionCookieExpiresAt(): string | null {
+    return this.request.sessionCookieExpiresAt();
   }
 
   /** Stop the keepalive pings and prevent further method calls. Idempotent. */
@@ -363,7 +425,7 @@ export class MyChartClient {
    * a tool layer of your own without re-deriving what exists.
    */
   static capabilities(): readonly Capability[] {
-    return LIBRARY_CAPABILITIES;
+    return CAPABILITIES;
   }
 
   /**
@@ -377,7 +439,7 @@ export class MyChartClient {
    * the account password and somewhere to persist a new secret.
    */
   runCapability(id: string, args: CapabilityArgs = {}, ctx?: CapabilityContext): Promise<unknown> {
-    return executeCapability(this.req(), libraryCapabilityId(id), args, ctx);
+    return executeCapability(this.req(), id, args, ctx);
   }
 
   // ── Public lookups ──────────────────────────────────────────────────────
@@ -396,7 +458,7 @@ export class MyChartClient {
    * rather than silently doing something with no session.
    */
   static runPublicCapability(id: string, args: CapabilityArgs = {}): Promise<unknown> {
-    return executeCapability(null, libraryCapabilityId(id), args);
+    return executeCapability(null, id, args);
   }
 
   /**
@@ -427,6 +489,14 @@ export class MyChartClient {
     return searchMyChartDirectory(query, options);
   }
 
+  /**
+   * The directory entry for one hostname, or `null` when it isn't listed.
+   * Exact: no ranking, no limit. Takes a bare host or a login URL.
+   */
+  static getMyChartSite(hostname: string): Promise<MyChartDirectoryMatch | null> {
+    return getMyChartSite(hostname);
+  }
+
   /** What a MyChart instance publishes to anyone about its health system. */
   static getHospitalInfo(
     hostname: string,
@@ -441,6 +511,16 @@ export class MyChartClient {
   discoverProxyTargets() { return discoverProxyTargets(this.req()); }
   switchProxyTarget(target: { id?: string; displayName?: string }) { return switchProxyTarget(this.req(), target); }
   verifyActiveProxyTarget() { return verifyActiveProxyTarget(this.req()); }
+  /**
+   * Which record the portal is on, reported rather than thrown — the
+   * non-throwing counterpart to `assertProxyReadContext`. Read `current` and
+   * `determinedBy`; `determinedBy: 'unknown'` means `active` is not evidence.
+   */
+  checkProxyContext(patient?: string) { return checkProxyContext(this.req(), patient); }
+  /** Whether the session is on the account holder's own chart; null when the portal can't tell. */
+  isOnAccountHolder() { return isOnAccountHolder(this.req()); }
+  /** Make the account holder's own record the active one, or throw MYCHART_ACCOUNT_OWNER_NOT_SELECTED. */
+  ensureAccountOwnerIsSelected() { return ensureAccountOwnerIsSelected(this.req()); }
 
   // ── Patient records (proxy access) ──────────────────────────────────────
   // The client-facing pair the other three clients expose as tools. The three
@@ -488,7 +568,27 @@ export class MyChartClient {
 
   // ── Visits ──────────────────────────────────────────────────────────────
   upcomingVisits()                          { return upcomingVisits(this.req()); }
-  pastVisits()                              { return pastVisits(this.req()); }
+  pastVisits(options?: PastVisitsOptions)      { return pastVisits(this.req(), options); }
+
+  // ── Scheduling ──────────────────────────────────────────────────────────
+  getSchedulingOptions()                    { return getSchedulingOptions(this.req()); }
+  getAppointmentSlots(options: AppointmentSlotsOptions) { return getAppointmentSlots(this.req(), options); }
+  /**
+   * Book an open slot from {@link getAppointmentSlots} — a real appointment on
+   * the clinic's calendar, billed to the insurance on file. Resolves only once
+   * {@link upcomingVisits} lists it; every refusal throws with a code.
+   */
+  async scheduleAppointment(params: ScheduleAppointmentParams) {
+    return (await scheduleAppointment(this.req(), params)).result;
+  }
+  /** Move an upcoming visit whose `CanReschedule` is true to a slot from {@link getAppointmentSlots} with `rescheduleCsn`. */
+  async rescheduleAppointment(params: ScheduleAppointmentParams & { rescheduleCsn: string }) {
+    return (await scheduleAppointment(this.req(), params)).result;
+  }
+  /** Cancel an upcoming visit whose `CanDirectlyCancel` is true. Resolves only once {@link upcomingVisits} no longer lists it. */
+  async cancelAppointment(params: CancelAppointmentParams) {
+    return (await cancelAppointment(this.req(), params)).result;
+  }
 
   // ── Visit notes ─────────────────────────────────────────────────────────
   getVisitNotes(csn: string)                { return getVisitNotes(this.req(), csn); }
@@ -498,7 +598,7 @@ export class MyChartClient {
   getVisitAVS(csn: string)                  { return getVisitAVS(this.req(), csn); }
 
   // ── Messages ────────────────────────────────────────────────────────────
-  listConversations()                                       { return listConversations(this.req()); }
+  listConversations(options?: ConversationsOptions)   { return listConversations(this.req(), options); }
   getConversationMessages(conversationId: string)           { return getConversationMessages(this.req(), conversationId); }
   getMessageAttachment(conversationId: string, attachmentId: string) {
     return downloadMessageAttachment(this.req(), conversationId, attachmentId);
@@ -518,6 +618,8 @@ export class MyChartClient {
 
   // ── Care coordination ──────────────────────────────────────────────────
   getCareTeam()           { return getCareTeam(this.req()); }
+  getProviderDetails(providerId: string) { return getProviderDetails(this.req(), providerId); }
+  getProviderPhoto(photoUrl: string) { return fetchProviderPhoto(this.req(), photoUrl); }
   getReferrals()          { return getReferrals(this.req()); }
   getInsurance()          { return getInsurance(this.req()); }
   getInsuranceBenefits()  { return getInsuranceBenefits(this.req()); }
@@ -547,14 +649,33 @@ export class MyChartClient {
   // ── Linked accounts / EHI export ───────────────────────────────────────
   getLinkedMyChartAccounts() { return getLinkedMyChartAccounts(this.req()); }
   getEhiExportTemplates()    { return getEhiExportTemplates(this.req()); }
+  /**
+   * File an EHI export request — a real request staff process over hours to
+   * days, which cannot be withdrawn from here. MyChart answering is not proof
+   * it was queued: confirm with {@link getRequestedRecords}, where a queued
+   * export appears under `pendingReleases` with `type: 'EHI'`.
+   */
+  async requestEhiExport(params: EhiExportRequestParams = {}) {
+    return (await requestEhiExport(this.req(), params)).result;
+  }
+  /** Every release MyChart is preparing or holding — the status poll for an EHI export. */
+  getRequestedRecords() { return getRequestedRecords(this.req()); }
+  /** One released package's bytes, by a `releaseId` from {@link getRequestedRecords}. */
+  downloadRequestedRecord(releaseId: string) { return downloadRequestedRecord(this.req(), releaseId); }
 
   // ── Account security ───────────────────────────────────────────────────
   // These change how the patient signs in. Persisting whatever they hand back
   // (the passkey credential, the TOTP secret) is the caller's job — this
   // library deliberately owns no credential store.
-  setupPasskey()                { return setupPasskey(this.req()); }
+  // `name` is what the patient sees in MyChart's security settings. Omitted,
+  // MyChart names the credential itself ("Passkey 2"), which they cannot tell
+  // from their own passkeys.
+  setupPasskey(name?: string)   { return setupPasskey(this.req(), name); }
   listPasskeys()                { return listPasskeys(this.req()); }
   deletePasskey(rawId: string)  { return deletePasskey(this.req(), rawId); }
+  renamePasskey(rawId: string, newName: string) {
+    return renamePasskey(this.req(), rawId, newName);
+  }
   setupTotp(password: string)   { return setupTotp(this.req(), password); }
   disableTotp(password: string, totpSecret: string) {
     return disableTotp(this.req(), password, totpSecret);

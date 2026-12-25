@@ -122,8 +122,8 @@ export interface ImageStudyStandard {
 }
 
 export interface ScanStandard {
-  scanType: string | null;
-  scanDate: string | null;
+  dcsId: string | null;
+  fileExtension: string | null;
 }
 
 export interface LabResultStandard {
@@ -231,6 +231,7 @@ export interface LabOrderConcise {
     resultNote: string | null;
     resultLetter: string | null;
     reportContentText: string | null;
+    scans: ScanStandard[];
   }>;
   historicalResults: Record<string, { name: string | null; historicalResultData: Array<{ dateISO: string | null; value: string | null }> }>;
 }

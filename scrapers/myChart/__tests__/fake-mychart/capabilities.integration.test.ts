@@ -24,20 +24,19 @@ import { myChartUserPassLogin } from '../../auth/login'
 import { setMountMode, resetFakeMyChart } from './mountMode'
 import { buildUploadBody } from '../../chart/messages/messageUpload'
 import { getVerificationToken } from '../../chart/messages/communicationCenterToken'
+import { studyImageToBitmap } from '../../clo-image-parser/studyImageToBitmap'
+import { generateCheckerboard } from '../../clo-image-parser/generate_clo'
 import {
   CAPABILITIES,
   CAPABILITY_IDS,
+  PUBLIC_CAPABILITY_IDS,
   executeCapability,
-  isPublicCapability,
   getCapability,
   type FilePayload,
   type StudyImagePayload,
   type MessageAttachmentFile,
   type DocumentFile,
 } from '../../../../clients/shared/capabilities'
-
-/** Everything that runs with no account: the `public` lookups and the `accountFree` writes. */
-const NO_ACCOUNT_IDS = CAPABILITIES.filter(isPublicCapability).map((c) => c.id)
 
 const HOST = process.env.FAKE_MYCHART_HOST ?? 'localhost:4000'
 
@@ -67,7 +66,12 @@ describe('capability registry against fake-mychart', () => {
   // read is covered the moment it is added.
 
   const parameterlessReads = CAPABILITIES.filter(
-    (c) => c.kind === 'read' && c.params.every((p) => !p.required) && c.id !== 'download_imaging_study',
+    (c) =>
+      c.kind === 'read' &&
+      c.params.every((p) => !p.required) &&
+      c.id !== 'download_imaging_study' &&
+      // Its provider and reason are optional only for a reschedule; a booking search names them.
+      c.id !== 'get_appointment_slots',
   )
 
   for (const capability of parameterlessReads) {
@@ -96,6 +100,13 @@ describe('capability registry against fake-mychart', () => {
       args: async (s) => ({ csn: await firstVisitCsn(s) }),
     },
     {
+      id: 'get_appointment_slots',
+      args: async (s) => {
+        const { provider, reason } = await firstBookableReason(s)
+        return { provider_id: provider, reason_for_visit_id: reason }
+      },
+    },
+    {
       id: 'get_note_content',
       args: async (s) => {
         const csn = await firstVisitCsn(s)
@@ -120,6 +131,16 @@ describe('capability registry against fake-mychart', () => {
       },
     },
     {
+      id: 'download_requested_record',
+      args: async (s) => {
+        const { currentReleases } = (await executeCapability(s, 'get_requested_records')) as {
+          currentReleases: Array<{ releaseId: string }>
+        }
+        expect(currentReleases.length).toBeGreaterThan(0)
+        return { release_id: currentReleases[0]!.releaseId }
+      },
+    },
+    {
       id: 'get_letter_details',
       args: async (s) => {
         const { letters } = (await executeCapability(s, 'get_letters')) as {
@@ -129,6 +150,10 @@ describe('capability registry against fake-mychart', () => {
         return { hno_id: letters[0]!.hnoId, csn: letters[0]!.csn }
       },
     },
+    {
+      id: 'get_provider_details',
+      args: async (s) => ({ provider_id: await linkedProviderId(s) }),
+    },
   ]
 
   for (const { id, args } of dependentReads) {
@@ -137,6 +162,37 @@ describe('capability registry against fake-mychart', () => {
       expect(result).toBeDefined()
     }, 30_000)
   }
+
+  it('returns the bio of a care team provider by the ID get_care_team listed', async () => {
+    const details = (await executeCapability(session, 'get_provider_details', {
+      provider_id: await linkedProviderId(session),
+      mode: 'json',
+    })) as { name: string; credentials: string; npi: string; locations: Array<{ phoneNumber: string }>; licenses: unknown[] }
+    expect(details.name).toBeTruthy()
+    expect(details.credentials).toBe('MD')
+    expect(details.npi).toMatch(/^\d{10}$/)
+    expect(details.locations[0]?.phoneNumber).toBeTruthy()
+    expect(details.licenses.length).toBeGreaterThan(0)
+  }, 30_000)
+
+  it('downloads the headshot get_provider_details points at', async () => {
+    const { photoUrl } = (await executeCapability(session, 'get_provider_details', {
+      provider_id: await linkedProviderId(session),
+      mode: 'json',
+    })) as { photoUrl: string }
+    const file = (await executeCapability(session, 'get_provider_photo', { photo_url: photoUrl })) as {
+      fileName: string
+      mimeType: string
+      bytes: Uint8Array
+    }
+    expect(file.mimeType).toBe('image/jpeg')
+    expect([file.bytes[0], file.bytes[1]]).toEqual([0xff, 0xd8])
+    expect(file.fileName).toMatch(/\.jpg$/)
+  }, 30_000)
+
+  it('refuses an id the server cannot resolve rather than returning an empty provider', async () => {
+    await expect(executeCapability(session, 'get_provider_details', { provider_id: 'PROV-NOPE' })).rejects.toThrow()
+  }, 30_000)
 
   // A thread whose every field came back empty still satisfies `toBeDefined()`
   // above, which is exactly how a field-mapping regression once shipped. Check
@@ -384,12 +440,34 @@ describe('capability registry against fake-mychart', () => {
     })) as StudyImagePayload
 
     expect(payload.errors).toHaveLength(0)
-    // The CT study seeds 9 real instances (5 AXIAL + 3 BONE RECON + 1 SCOUT).
-    expect(payload.images.length).toBeGreaterThanOrEqual(9)
+    // The CT study seeds 10 real instances (5 AXIAL + 3 BONE RECON + 1 SCOUT + 1 SCREEN SAVE).
+    expect(payload.images.length).toBeGreaterThanOrEqual(10)
     for (const image of payload.images) {
       expect(image.seriesDescription).not.toBe('SeriesSelector')
       expect(image.pixelData?.length ?? 0).toBeGreaterThan(0)
     }
+  }, 60_000)
+
+  it('decodes an 8-bit image served with one byte plane per subband', async () => {
+    // The CT study's SCREEN SAVE series is an 8-bit image in eUnity's
+    // single-plane layout: no MSB blocks, overflow bits at bit 8. The decoder
+    // used to throw "Missing LL approximation block" on it, which failed the
+    // whole study. Its pixels are known, so the decode is checked exactly.
+    const { orders } = (await executeCapability(session, 'get_imaging_results')) as {
+      orders: Array<{ image_id: string | null; orderName: string | null }>
+    }
+    const ct = orders.find((r) => r.image_id && (r.orderName ?? '').includes('CT'))
+    expect(ct).toBeDefined()
+
+    const payload = (await executeCapability(session, 'download_imaging_study', {
+      image_id: ct!.image_id,
+    })) as StudyImagePayload
+    const screenSave = payload.images.find((image) => image.seriesDescription === 'SCREEN SAVE')
+    expect(screenSave).toBeDefined()
+
+    const bitmap = studyImageToBitmap(screenSave!)
+    expect([bitmap.width, bitmap.height]).toEqual([512, 512])
+    expect(Buffer.from(bitmap.pixels).equals(Buffer.from(Uint8Array.from(generateCheckerboard(512, 512, 3, 0, 255))))).toBe(true)
   }, 60_000)
 
   // ── Writes ────────────────────────────────────────────────────────────────
@@ -641,6 +719,38 @@ describe('capability registry against fake-mychart', () => {
     expect(disabled.enabled).toBe(false)
   }, 30_000)
 
+  // ── Scheduling writes ─────────────────────────────────────────────────────
+
+  it('books an open slot, moves it, then cancels it, each confirmed against upcoming visits', async () => {
+    const { provider, reason } = await firstBookableReason(session)
+    const { slots } = (await executeCapability(session, 'get_appointment_slots', {
+      provider_id: provider,
+      reason_for_visit_id: reason,
+    })) as { slots: Array<{ DisplayDateTimeUtc: string }> }
+    const [first, later] = slots
+    const booked = (await executeCapability(session, 'schedule_appointment', {
+      provider_id: provider,
+      reason_for_visit_id: reason,
+      slot_start_utc: first!.DisplayDateTimeUtc,
+      comments: 'Routine follow-up',
+    })) as { csn: string; rescheduled: boolean }
+    expect(booked.rescheduled).toBe(false)
+    expect(booked.csn).toBeTruthy()
+
+    const moved = (await executeCapability(session, 'reschedule_appointment', {
+      csn: booked.csn,
+      slot_start_utc: later!.DisplayDateTimeUtc,
+      comments: 'A later time suits better',
+    })) as { csn: string; rescheduled: boolean; originalStillListed: boolean }
+    expect(moved.rescheduled).toBe(true)
+    expect(moved.csn).not.toBe(booked.csn)
+    expect(moved.originalStillListed).toBe(false)
+
+    const cancelled = (await executeCapability(session, 'cancel_appointment', { csn: moved.csn })) as { csn: string; cancelled: unknown[] }
+    expect(cancelled.csn).toBe(moved.csn)
+    expect(cancelled.cancelled).toHaveLength(1)
+  }, 30_000)
+
   it('says what is missing rather than failing obscurely when there is no password', async () => {
     await expect(executeCapability(session, 'setup_totp', {}, {})).rejects.toThrow(
       /password is required/,
@@ -656,6 +766,7 @@ describe('capability registry against fake-mychart', () => {
       'download_imaging_study',
       'download_billing_statement',
       'download_document',
+      'get_provider_photo',
       'send_message',
       'send_reply',
       'delete_message',
@@ -663,6 +774,13 @@ describe('capability registry against fake-mychart', () => {
       'update_emergency_contact',
       'remove_emergency_contact',
       'request_refill',
+      'schedule_appointment',
+      'reschedule_appointment',
+      'cancel_appointment',
+      // Submitting an EHI export files a release that the reads above would
+      // then see, so it is exercised end to end in its own suite instead:
+      // scrapers/myChart/chart/requestedRecords/__tests__/ehiExportFlow.integration.test.ts
+      'request_ehi_export',
       'list_proxy_targets',
       'switch_proxy_target',
       'register_passkey',
@@ -671,11 +789,11 @@ describe('capability registry against fake-mychart', () => {
       'setup_totp',
       'disable_totp',
     ])
-    // The `public` capabilities are not in this suite's reach: they talk to CMS's
-    // NPI Registry, Epic's instance directory and our forms Lambda, none of
-    // which this server is. They have their own integration suites, named below.
+    // The `public` capabilities are not in this suite's reach: they read CMS's
+    // NPI Registry and Epic's instance directory, neither of which this server
+    // is. They have their own integration suites, named below.
     const untested = CAPABILITY_IDS.filter(
-      (id) => !exercised.has(id) && !NO_ACCOUNT_IDS.includes(id),
+      (id) => !exercised.has(id) && !PUBLIC_CAPABILITY_IDS.includes(id),
     )
     expect(untested).toEqual([])
   })
@@ -688,13 +806,12 @@ describe('capability registry against fake-mychart', () => {
       'scrapers/npi/__tests__/npiRegistry.integration.test.ts',
       'scrapers/list-all-mycharts/__tests__/directory.integration.test.ts',
       'clients/shared/__tests__/hospitalInfo.integration.test.ts',
-      'clients/shared/__tests__/featureRequest.integration.test.ts',
     ]
     const sources = await Promise.all(
       suites.map((path) => Bun.file(new URL(`../../../../${path}`, import.meta.url)).text()),
     )
     const joined = sources.join('\n')
-    for (const id of NO_ACCOUNT_IDS) expect(joined).toContain(id)
+    for (const id of PUBLIC_CAPABILITY_IDS) expect(joined).toContain(id)
   })
 
   // send_reply / delete_message / delete_passkey need a thread and a passkey
@@ -738,6 +855,26 @@ async function firstVisitCsn(session: MyChartRequest): Promise<string> {
   const csn = past.visits.find((visit) => visit.Csn)?.Csn
   expect(csn).toBeTruthy()
   return csn!
+}
+
+/** A provider and a reason get_scheduling_options says that provider can be booked for online. */
+async function firstBookableReason(session: MyChartRequest): Promise<{ provider: string; reason: string }> {
+  const { providers } = (await executeCapability(session, 'get_scheduling_options')) as {
+    providers: Array<{ ID: string; reasonsForVisit: Array<{ Id: string }> }>
+  }
+  const provider = providers.find((p) => p.reasonsForVisit.length > 0)
+  expect(provider).toBeDefined()
+  return { provider: provider!.ID, reason: provider!.reasonsForVisit[0]!.Id }
+}
+
+/** The ID of a care team row whose bio the care team itself could read. */
+async function linkedProviderId(session: MyChartRequest): Promise<string> {
+  const team = (await executeCapability(session, 'get_care_team', { mode: 'json' })) as {
+    ProvidersList: Array<{ ID: string | null; npi: string | null }>
+  }
+  const id = team.ProvidersList.find((p) => p.ID && p.npi)?.ID
+  expect(id).toBeTruthy()
+  return id!
 }
 
 /** The id of the first conversation in the inbox. */

@@ -1,9 +1,12 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
 import { describe, it, expect, mock } from 'bun:test';
+import { fetchBillingRaw } from '../../chart/bills/bills';
+import { fetchInsuranceBenefitsRaw } from '../../chart/insuranceBenefits/insuranceBenefits';
 import { MyChartRequest } from '../../core/myChartRequest';
 import { RawCollector, MyChartResponseError, unwrapRaw, findRequest, findRequests, bodyOf, okBodyOf, answered, displayPath } from '../../core/rawResponse';
-import { renderOutput, passthroughProcessor, isOutputMode, OUTPUT_MODES, type Processor } from '../processor';
+import { renderOutput, passthroughProcessor, processorFor, isOutputMode, OUTPUT_MODES, type Processor } from '../processor';
+import { resetLogSink, setLogSink } from '../../../../shared/logger';
 import { rec, list, text, textOrNull, bool, num, strings, epicInstantMs, isoFromMs } from '../read';
 
 type MockReply = { body: string; status?: number; contentType?: string; url?: string; location?: string };
@@ -97,13 +100,43 @@ describe('RawCollector failed answers', () => {
     expect(error!.status).toBe(500);
     expect(error!.path).toBe('/api/allergies/LoadAllergies');
     expect(error!.message).toContain('POST /api/allergies/LoadAllergies with HTTP 500 (text/html; charset=utf-8)');
-    // The message goes to error reporting, and a MyChart page can carry the patient's name.
-    expect(error!.message).not.toContain('An error has occurred');
-    expect(error!.detailedMessage).toContain('An error has occurred. Please try again later.');
-    expect(error!.detailedMessage).not.toContain('<h1>');
+    // The message goes to error reporting, so it quotes nothing; the detailed one quotes the page's title.
+    expect(error!.message).not.toContain('"Error"');
+    expect(error!.detailedMessage).toContain('with HTTP 500 (text/html; charset=utf-8): "Error". The request failed');
     // The answer is still in the envelope for whoever catches this.
     expect(collector.requests).toHaveLength(1);
     expect(collector.requests[0]).toMatchObject({ status: 500, body: ERROR_PAGE });
+  });
+
+  // A signed-in page opens with the print header, so quoting the start of its
+  // body quoted the patient's name, date of birth and MRN and not the error.
+  const PRINT_HEADER = '<div class="printheader">Name: Homer Simpson | DOB: 5/12/1956 | MRN: 742 | PCP: Julius Hibbert, MD</div>';
+  const PATIENT_HEADER_RE = /Homer|Simpson|1956|742|Hibbert/;
+
+  it('quotes a signed-in error page by its title, never its body', async () => {
+    const page =
+      `<!DOCTYPE html><html><head><meta charset="utf-8"><title>MyChart - Oops!</title><style>h1 { color: red }</style></head><body>` +
+      `${PRINT_HEADER}<header><svg><title>Homer Simpson</title></svg></header><h1>Oops!</h1><p>Sorry. We could not find the page you requested.</p></body></html>`;
+    const req = mockRequest([{ body: page, status: 500, contentType: 'text/html; charset=utf-8' }]);
+    const error = await new RawCollector(req)
+      .pageToken('/Community/Manage')
+      .then(() => null, (e: unknown) => e as MyChartResponseError);
+    expect(error!.detailedMessage).toContain(': "MyChart - Oops!". The request failed');
+    expect(error!.detailedMessage).not.toMatch(PATIENT_HEADER_RE);
+    expect(error!.message).not.toMatch(PATIENT_HEADER_RE);
+  });
+
+  it('quotes nothing from markup that has no title of its own', async () => {
+    const req = mockRequest([{ body: `${PRINT_HEADER}<svg><title>Homer Simpson</title></svg><p>Not available.</p>`, status: 500, contentType: 'text/html' }]);
+    const error = await new RawCollector(req).send({ path: '/api/x' }).then(() => null, (e: unknown) => e as MyChartResponseError);
+    expect(error!.detailedMessage).toBe(error!.message);
+  });
+
+  it('still quotes a body that is not markup, in the detailed message only', async () => {
+    const req = mockRequest([{ body: '{"Message":"An error has occurred."}', status: 500 }]);
+    const error = await new RawCollector(req).send({ path: '/api/x' }).then(() => null, (e: unknown) => e as MyChartResponseError);
+    expect(error!.detailedMessage).toContain('{"Message":"An error has occurred."}');
+    expect(error!.message).not.toContain('An error has occurred');
   });
 
   it('throws on a 4xx too — a Cloudflare challenge is a 403 with a page, not an empty chart', async () => {
@@ -114,6 +147,16 @@ describe('RawCollector failed answers', () => {
   it('throws on a token page that failed, with the status rather than "no token"', async () => {
     const req = mockRequest([{ body: ERROR_PAGE, status: 500, contentType: 'text/html' }]);
     await expect(new RawCollector(req).pageToken('/Clinical/Allergies')).rejects.toThrow(/GET \/Clinical\/Allergies with HTTP 500/);
+  });
+
+  it('refuses a payload page that landed on Home rather than parsing Home as an empty activity', async () => {
+    // `GET /Billing/Summary` → 302 → 200 `/Home` on a live instance: parsed, it was "nothing owed".
+    const home = { body: '<html><body>Welcome</body></html>', contentType: 'text/html', url: 'https://mychart.example.com/MyChart/Home' };
+    for (const fetchRaw of [fetchBillingRaw, fetchInsuranceBenefitsRaw]) {
+      const error = await fetchRaw(mockRequest([home])).then(() => null, (e: unknown) => e as { code?: string; message: string });
+      expect(error?.code).toBe('MYCHART_ACTIVITY_NOT_SERVED');
+      expect(error?.message).toContain('GET /Billing/Summary');
+    }
   });
 
   it('names the activity as not served when its page landed on Home and the API then failed', async () => {
@@ -395,5 +438,33 @@ describe('unwrapRaw and token pages', () => {
   it('throws MissingVerificationTokenError from pageToken when the page has none', async () => {
     const req = mockRequest([{ body: '<html></html>', contentType: 'text/html' }]);
     await expect(new RawCollector(req).pageToken('/x')).rejects.toThrow(/No request verification token on \/x/);
+  });
+});
+
+describe('processorFor', () => {
+  const processor: Processor<{ name: string }> = {
+    standard: (raw) => ({ name: text(rec(unwrapRaw(raw)).name) }),
+    concise: (s) => s,
+  };
+  const raw = {
+    requests: [{ path: '/x', method: 'GET' as const, status: 200, contentType: 'json', body: { name: 'A' } }],
+  };
+  const processX = processorFor(processor, 'fetchXRaw');
+
+  it('renders the processed modes as renderOutput does, json by default', () => {
+    expect(processX(raw)).toEqual({ name: 'A' });
+    for (const mode of ['json', 'standard', 'concise'] as const) expect(processX(raw, mode) as unknown).toEqual(renderOutput(processor, raw, mode));
+  });
+
+  it('hands the envelope back in the deprecated raw mode, and says what to call instead', () => {
+    const warnings: unknown[][] = [];
+    setLogSink((level, args) => { if (level === 'warn') warnings.push(args); });
+    try {
+      expect(processX(raw, 'raw')).toBe(raw);
+      expect(processX(raw, 'json')).toEqual({ name: 'A' });
+    } finally {
+      resetLogSink();
+    }
+    expect(warnings).toEqual([["mode 'raw' is deprecated: fetchXRaw returns the envelope."]]);
   });
 });

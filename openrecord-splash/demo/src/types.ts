@@ -174,6 +174,21 @@ type ActivityFeedEntry = { date: string; type: string; description: string };
 
 type EhiExport = { availableFormats: string[]; lastExport: string; note: string };
 
+/**
+ * One release in the Requested Records activity. The demo record starts with
+ * none; `request_ehi_export` files one, so a visitor sees the real flow —
+ * submit, poll, and a package that is not ready yet.
+ */
+type RequestedRecord = {
+  releaseId: string;
+  packageName: string;
+  type: string;
+  statusName: string;
+  requestDate: string;
+  isDownloadable: boolean;
+  description: string;
+};
+
 type LinkedAccount = { organization: string; hostname: string; status: string };
 
 export type MessageRecipient = { displayName: string; specialty: string; department: string };
@@ -259,6 +274,8 @@ export type Visit = {
   status: string;
   instructions?: string;
   bookedThisSession?: boolean;
+  /** An upcoming visit's id, as `reschedule_appointment` and `cancel_appointment` take it. Assigned when the session is seeded. */
+  csn?: string;
 };
 
 type AppointmentSlot = { date: string; time: string; slotId: string };
@@ -350,6 +367,8 @@ export type PatientState = {
   emergencyContacts: EmergencyContact[];
   upcomingVisits: Visit[];
   availableAppointments: AppointmentOffer[];
+  /** Releases filed during this session. Nothing is pre-seeded. */
+  requestedRecords: RequestedRecord[];
 };
 
 /* ── Session ────────────────────────────────────────────────────────── */
@@ -464,11 +483,7 @@ export type ChatMessage = { role: ChatRole; content: string };
 export type ParsedToolCall = { tool: string; args: ToolArgs };
 
 /** Provider-neutral completion function. Returns the model's raw text. */
-export type CompleteFn = (
-  messages: ChatMessage[],
-  system: string,
-  signal?: AbortSignal,
-) => Promise<string>;
+export type CompleteFn = (messages: ChatMessage[], system: string) => Promise<string>;
 
 // Every field is `?: T | undefined`, not plain `?: T`: callers forward
 // callbacks they may not have (App.tsx passes a surface's handlers straight

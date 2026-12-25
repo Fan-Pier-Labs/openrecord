@@ -8,8 +8,8 @@
  * medical imaging.
  */
 
-import sharp from "sharp";
 import { writeFileSync } from "fs";
+import { loadSharp } from "./load_sharp";
 import type { Bitmap16 } from "../clo_to_bitmap";
 import { to8bit } from "../clo_to_bitmap";
 import { encode16bitPng } from "./png16";
@@ -28,6 +28,8 @@ export async function convertBitmap16ToTiff(
 ): Promise<Buffer> {
   const bitdepth = options?.bitdepth ?? 16;
   const compression = options?.compression ?? 'lzw';
+
+  const sharp = await loadSharp();
 
   let buffer: Buffer;
   if (bitdepth === 16) {

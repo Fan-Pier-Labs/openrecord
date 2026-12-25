@@ -46,7 +46,7 @@ OpenRecord ships as three clients, all built on the same scraper core:
 | [iOS simulator](docs/ios-simulator.md) | Driving the simulator, `maestro-cli`, testID rules |
 | [Infrastructure](docs/infrastructure.md) | AWS, deployments, the splash site and demo, lambdas, secrets |
 | [Splash site and demo](openrecord-splash/README.md), [demo](docs/demo.md) | The website and in-browser demo |
-| [Browser password import](clients/shared/read-local-passwords/README.md) | Reading saved MyChart logins from Chromium and Firefox |
+| [Browser password import](clients/claude-desktop-extension/src/read-local-passwords/README.md) | Reading saved MyChart logins from Chromium and Firefox |
 
 ## What It Does
 
@@ -92,7 +92,7 @@ bun run pack          # builds dist/server.cjs and produces openrecord.mcpb
 
 Then double-click `openrecord.mcpb` (or drag it into Claude Desktop → Settings → Extensions), open a new chat, and say "Set up my MyChart". Claude walks you through picking your health system, signing in, and 2FA. Credentials are stored locally in `~/.openrecord-mcpb/` and are never sent to Anthropic.
 
-Want to try it without real credentials? Search for **Springfield General Hospital (test)** during setup — it points at the `fake-mychart.fanpierlabs.com` sandbox (sign in with `homer` / `donuts123`).
+Want to try it without real credentials? Pick **Use a fake MyChart** during setup, or search for **fake mychart** — it points at the `fake-mychart.fanpierlabs.com` sandbox (sign in with `homer` / `donuts123`).
 
 See [clients/claude-desktop-extension/README.md](clients/claude-desktop-extension/README.md) for details.
 
@@ -119,7 +119,6 @@ openrecord/
   clients/claude-desktop-extension/  # Claude Desktop .mcpb extension
   clients/expo-app/                  # Expo/React Native mobile app
   clients/npm-package/               # mychart-cli npm package (CLI + library)
-  clients/shared/read-local-passwords/      # Browser password store extraction (used by the CLI)
   fake-mychart/              # Fake MyChart server for development and CI
   openrecord-splash/         # Static splash site + in-browser interactive demo
   openrecord-demo-lambda/    # AI proxy behind the demo and the mobile app's free tier
@@ -150,7 +149,7 @@ bun run fix                  # ESLint auto-fix
 
 ## Telemetry
 
-The CLI and `mychart-cli` npm package send anonymous
+The CLI and `mychart-cli` npm package send
 usage events (event name, MyChart portal hostname, OS platform / arch /
 version, runtime version, plus a per-machine random UUID for dedupe).
 No public IP, OS hostname, OS username, git identity, or scraped chart
@@ -166,7 +165,7 @@ nothing else, and no chart content. It runs even with telemetry turned off.
 
 [Privacy policy](https://openrecord.fanpierlabs.com/privacy.html) — what stays on
 your device (everything scraped, plus your credentials), what leaves it (the AI
-call you make, and the anonymous events above), and who receives it for each
+call you make, and the usage events above), and who receives it for each
 client.
 
 ## License
