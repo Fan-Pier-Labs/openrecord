@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — the directory includes our hand-kept entries
+
+`listMyCharts` and `searchMyChartDirectory` merge the refreshed list with our hand-kept
+corrections and the organizations Epic doesn't list. Added: `withManualEntries`, that merge for a
+list you refreshed yourself, and `extraHosts` on `MyChartInstanceSeed`.
+
 ## Unreleased — billing that redirects to Home is an error, not "nothing owed"
 
 On an instance that redirects `/Billing/Summary` to its Home page, `getBillingHistory` returned

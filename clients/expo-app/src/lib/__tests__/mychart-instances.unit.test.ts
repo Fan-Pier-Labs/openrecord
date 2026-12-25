@@ -35,11 +35,14 @@ await mock.module("@/lib/storage/database", () => ({
 
 const {
   getInstances,
+  getInstancesRevision,
+  hostnameFromInstance,
   initInstances,
   loadInstanceLogo,
   peekInstanceLogo,
   refreshInstances,
   searchInstances,
+  subscribeToInstances,
 } = await import("../mychart-instances");
 
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
@@ -100,10 +103,25 @@ describe("the instance list", () => {
     });
 
     await initInstances();
-    expect(getInstances().map((i) => i.name)).toEqual([
+    // The hand-kept additions follow whatever list was published.
+    expect(getInstances().map((i) => i.name).slice(0, 2)).toEqual([
       "Springfield Medical Center (Demo)",
       "Cached Health",
     ]);
+    expect(getInstances().map((i) => i.slgId)).toContain("openrecord-rnoh");
+  });
+
+  it("applies the hand-kept corrections to a list fetched from Epic", async () => {
+    // Bellin as Epic still publishes it; its patients moved to Emplify Health.
+    store.directory = {
+      json: JSON.stringify({
+        bundled: bundledDirectoryFingerprint(),
+        instances: [{ name: "Bellin", url: "https://www.mybellin.org/MyChart/", logoUrl: "", slgId: "306-2", aliases: [] }],
+      }),
+      refreshedAt: new Date().toISOString(),
+    };
+    await initInstances();
+    expect(getInstances().find((i) => i.slgId === "306-2")?.url).toBe("https://mychart.emplifyhealth.org/MyChart/");
   });
 
   it("refreshes when the cache is older than a month", async () => {
@@ -148,6 +166,30 @@ describe("the instance list", () => {
     await refreshInstances();
     expect(getInstances()).toEqual(before);
     expect(store.directory).toBeNull();
+  });
+
+  it("tells subscribers when the list is replaced, until they unsubscribe", async () => {
+    let calls = 0;
+    const unsubscribe = subscribeToInstances(() => { calls += 1; });
+    const revision = getInstancesRevision();
+    setTestTransport(() => Promise.resolve(directoryResponse(["Fresh Health"])));
+
+    await refreshInstances();
+    expect(calls).toBe(1);
+    expect(getInstancesRevision()).toBe(revision + 1);
+
+    unsubscribe();
+    await refreshInstances();
+    expect(calls).toBe(1);
+  });
+});
+
+describe("hostnameFromInstance", () => {
+  const at = (url: string) => hostnameFromInstance({ name: "X", url, logoUrl: "", slgId: "1", aliases: [] });
+
+  it("keeps a non-default port, and copes with a URL that has no scheme", () => {
+    expect(at("http://localhost:4000/MyChart/")).toBe("localhost:4000");
+    expect(at("mychart.example.org/MyChart/")).toBe("mychart.example.org");
   });
 });
 
