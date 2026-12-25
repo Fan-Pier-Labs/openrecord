@@ -2,6 +2,7 @@
 
 import { generateCsrfToken } from '@/lib/csrf';
 import { mountPrefix } from '@/lib/mount';
+import type { FakeUserProfile } from '@/lib/state';
 
 import { inlineScript, inlineStyle } from './assets';
 import { PROXY_SELECTOR_PLACEHOLDER } from './proxySelector';
@@ -68,6 +69,18 @@ function buildNav(activePath: string): string {
       `).join('')}
     </div>
   `).join('');
+}
+
+/**
+ * Whose chart the page is on, in the two places real `/Home` and
+ * `/PersonalInformation` carry it: page variables and the print header.
+ */
+export function patientIdentity({ name, dob, mrn, pcp }: FakeUserProfile): string {
+  return `<script type="text/javascript">
+$$WP.Strings.addMnemonic("@MYCHART@PATIENTLEGALNAME@",HTMLUnencode("${name}"), false, "Global");
+$$WP.Strings.addMnemonic("@MYCHART@DOB@",HTMLUnencode("${dob}"), false, "Global");
+</script>
+    <div class="printheader">Name: ${name} | DOB: ${dob} | MRN: ${mrn} | PCP: ${pcp} | Legal Name: ${name}</div>`;
 }
 
 // ─── Portal Layout ────────────────────────────────────────────────────

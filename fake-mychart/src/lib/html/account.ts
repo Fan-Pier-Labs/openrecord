@@ -1,7 +1,8 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
+import type { FakeUserProfile } from '@/lib/state';
 import { inlineScript, inlineStyle } from './assets';
-import { MP, portalLayout } from './layout';
+import { MP, patientIdentity, portalLayout } from './layout';
 
 // ─── Billing ──────────────────────────────────────────────────────────
 export function billingSummaryPage(accounts: Array<{
@@ -54,8 +55,9 @@ export function insurancePage(): string {
 }
 
 // ─── Profile / Personal Information ──────────────────────────────────
-export function profilePage(): string {
+export function profilePage(profile: FakeUserProfile): string {
   return portalLayout('Profile', 'PersonalInformation', `
+    ${patientIdentity(profile)}
     <h1>Personal Information</h1>
     <div id="content"><div class="loading">Loading profile...</div></div>
     ${inlineScript('profile.js')}

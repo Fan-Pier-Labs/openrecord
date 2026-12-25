@@ -111,6 +111,18 @@ describe('parseProfileHtml', () => {
     })
   })
 
+  it('keeps the trailing legal name out of the PCP', () => {
+    const html = (pcp: string) =>
+      `<div class="printheader">Name: Jane Doe | DOB: 3/5/2000 | MRN: 111222 | PCP: ${pcp} | Legal Name: Jane Q Doe</div>`
+    expect(parseProfileHtml(html('Dr. Smith, MD'))).toEqual({
+      name: 'Jane Doe',
+      dob: '3/5/2000',
+      mrn: '111222',
+      pcp: 'Dr. Smith, MD',
+    })
+    expect(parseProfileHtml(html(''))!.pcp).toBe('')
+  })
+
   it('returns null when printheader exists but has no text', () => {
     expect(parseProfileHtml('<div class="printheader"></div>')).toBeNull()
   })

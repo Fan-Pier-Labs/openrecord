@@ -144,9 +144,16 @@ for (const mode of MOUNT_MODES) {
       const result = await getMyChartProfile(session)
       expect(result).not.toBeNull()
       expect(result!.name).toBe('Homer Jay Simpson')
-      expect(result!.dob).toBe('05/12/1956')
+      expect(result!.dob).toBe('5/12/1956')
       expect(result!.mrn).toBe('742')
       expect(result!.pcp).toBe('Dr. Julius Hibbert, MD')
+    }, 10_000)
+
+    it.each(['/Home', '/PersonalInformation'])('%s carries the legal name and DOB', async (path) => {
+      const body = await (await session.makeRequest({ path })).text()
+      expect(body).toContain('addMnemonic("@MYCHART@PATIENTLEGALNAME@",HTMLUnencode("Homer Jay Simpson"), false, "Global")')
+      expect(body).toContain('addMnemonic("@MYCHART@DOB@",HTMLUnencode("5/12/1956"), false, "Global")')
+      expect(body).toContain('| PCP: Dr. Julius Hibbert, MD | Legal Name: Homer Jay Simpson</div>')
     }, 10_000)
 
     it('getEmail returns email', async () => {

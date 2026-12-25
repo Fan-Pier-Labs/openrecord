@@ -1,7 +1,8 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
 /**
- * The `/Home` print header: `Name: … | DOB: … | MRN: … | PCP: …`.
+ * The `/Home` print header: `Name: … | DOB: … | MRN: … | PCP: …`, which some
+ * instances end with `| Legal Name: …`.
  *
  * Shared by the profile processor and by the proxy-context verification in
  * `proxy/proxyContext.ts`, which reads the same header to confirm which
@@ -23,7 +24,7 @@ export function parseProfileHtml(body: string): ProfileData | null {
   const printheaderDiv = $('.printheader').text();
 
   // Full format: Name | DOB | MRN | PCP (most MyChart instances)
-  const fullRegex = /Name: (.+) \| DOB: (\d{1,2}\/\d{1,2}\/\d{4}) \| MRN: (\d+) \| PCP: (.*)/;
+  const fullRegex = /Name: (.+) \| DOB: (\d{1,2}\/\d{1,2}\/\d{4}) \| MRN: (\d+) \| PCP: ([^|\n]*)/;
   const fullMatch = fullRegex.exec(printheaderDiv);
   if (fullMatch) {
     return {
@@ -42,7 +43,7 @@ export function parseProfileHtml(body: string): ProfileData | null {
     // Try to pick up MRN and PCP if present after DOB with different formats
     const afterDob = printheaderDiv.slice(partialMatch.index + partialMatch[0].length);
     const mrnMatch = /MRN:\s*(\d+)/.exec(afterDob);
-    const pcpMatch = /PCP:\s*(.*)/.exec(afterDob);
+    const pcpMatch = /PCP:\s*([^|\n]*)/.exec(afterDob);
     return {
       // Both capture groups are non-optional, so they exist on any match.
       name: partialMatch[1]!.trim(),

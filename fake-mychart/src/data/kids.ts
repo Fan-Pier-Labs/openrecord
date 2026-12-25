@@ -88,7 +88,7 @@ const bart: KidRecord = {
   displayName: 'Bart Simpson',
   profile: {
     name: 'Bartholomew JoJo Simpson',
-    dob: '04/01/2014',
+    dob: '4/1/2014',
     mrn: '744',
     pcp: PEDIATRICIAN,
   },
@@ -239,7 +239,7 @@ const lisa: KidRecord = {
   displayName: 'Lisa Simpson',
   profile: {
     name: 'Lisa Marie Simpson',
-    dob: '05/09/2016',
+    dob: '5/9/2016',
     mrn: '745',
     pcp: PEDIATRICIAN,
   },
@@ -322,7 +322,7 @@ const maggie: KidRecord = {
   displayName: 'Maggie Simpson',
   profile: {
     name: 'Margaret Evelyn Simpson',
-    dob: '01/12/2024',
+    dob: '1/12/2024',
     mrn: '746',
     pcp: PEDIATRICIAN,
   },

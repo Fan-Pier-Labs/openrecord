@@ -31,7 +31,8 @@ failure there is recorded and tolerated. The print header is the payload.
 - **Two header formats.** Most instances render the full
   `Name | DOB | MRN | PCP`; MyChart Central-style deployments render `Name | DOB` only, and
   MRN/PCP are picked up separately if they appear at all. Both are parsed; `mrn` and `pcp`
-  come back blank on the short form.
+  come back blank on the short form. The full form can end with `| Legal Name: …` (seen on
+  one live instance, #735), so `pcp` stops at the next `|`.
 - **`/Home` is fetched with `followRedirects: false`** on the identity read. Some instances
   bounce `/Home` through a landing route, and following that blindly would parse a login
   page into a plausible-looking profile. A redirect whose target looks like a login means
