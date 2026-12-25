@@ -24,8 +24,3 @@ export interface McpHost {
    */
   searchFindsSandbox?: boolean;
 }
-
-/** Which release the update notice compares against. */
-export function updateTarget(host: McpHost): 'mcpb' | 'cli' {
-  return host.app === 'mcpb' ? 'mcpb' : 'cli';
-}
