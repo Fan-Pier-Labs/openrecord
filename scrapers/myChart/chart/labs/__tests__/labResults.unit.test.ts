@@ -301,7 +301,10 @@ const CBC_DETAILS = {
       },
       resultNote: { isRTF: false, hasContent: true, contentAsString: 'Looks good.', contentAsHtml: '<p>Looks good.</p>', signingInstantTimestamp: '2026-01-11' },
       resultLetter: { isRTF: false, hasContent: false, contentAsString: '', contentAsHtml: '', signingInstantTimestamp: '' },
-      providerComments: [{ commentText: 'Call if worse', providerName: 'Dr. Hibbert', commentDate: '2026-01-11' }],
+      providerComments: [{
+        author: { name: 'Dr. Hibbert', empId: 'emp-1', providerId: 'prov-1', organizationId: '', photoUrl: '/photo', photoBlobFileName: '', remoteEncrypted: false },
+        content: { body: 'Call if worse', deliveryInstantISO: '2026-01-11T15:00:00Z', isRTF: false, isUnread: false, wmgId: 'wmg-1' },
+      }],
       reportDetails: { isDownloadablePDFReport: true, reportID: 'rpt-1', openRemotely: false, reportContext: 'x', reportVars: { ordId: '1', ordDat: '2' } },
       scans: [],
       imageStudies: [],
@@ -544,12 +547,14 @@ describe('labResultsProcessor.standard', () => {
       warningMessage: '',
       resultNote: { contentAsString: 'Looks good.', signingInstantTimestamp: '2026-01-11' },
       resultLetter: { contentAsString: '', signingInstantTimestamp: '' },
-      providerComments: [{ commentText: 'Call if worse', providerName: 'Dr. Hibbert', commentDate: '2026-01-11' }],
       reportDetails: { reportID: 'rpt-1', isDownloadablePDFReport: true },
       imageStudies: [],
       scans: [],
       fdiLink: { redirectUrl: null },
     })
+    expect(r.providerComments).toEqual([
+      { author: { name: 'Dr. Hibbert' }, content: { body: 'Call if worse', deliveryInstantISO: '2026-01-11T15:00:00Z', isRTF: false } },
+    ])
     expect(r.orderMetadata).toEqual({
       prioritizedInstantISO: '2026-01-10T14:00:00Z',
       prioritizedInstantDisplay: 'Jan 10, 2026 9:00 AM',

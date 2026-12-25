@@ -76,7 +76,7 @@ Downloading the pixels is [`../../eunity/`](../../eunity/); decoding them is
   reported by a downstream consumer, 10 of 13 imaging studies came back with
   `studyResult.impression` and `.narrative` both `""`, and the radiologist's findings
   existed only in the rendered report. A reader that wants a study's prose should take the
-  first non-blank of `impression`, `narrative`, the first `providerComments[].commentText`,
+  first non-blank of `impression`, `narrative`, the first `providerComments[].content.body`,
   then `reportContentText` (which repeats the first two when they are present). The
   processor passes all four through unchanged and does not pick one.
 - **Two ways to find the viewer context.** Normally the report HTML embeds a
@@ -168,7 +168,8 @@ The `GetDetails` body, per order:
 | `*.contentAsHtml`, `*.isRTF`, `*.hasContent` on narrative, impression, addenda, resultNote, resultLetter | HTML copies and flags | — | — | — | Duplicate; `hasContent` is not trusted (#380 reads the string). |
 | `results[].resultNote.contentAsString`, `.signingInstantTimestamp` | Provider's note to the patient | — | ✓ | ✓ (text) | The clinician's interpretation, written for the patient. |
 | `results[].resultLetter.contentAsString`, `.signingInstantTimestamp` | Result letter | — | ✓ | ✓ (text) | Same standing as the note. |
-| `results[].providerComments[].commentText`, `.providerName`, `.commentDate` | Threaded comments | — | ✓ | — | Detail. |
+| `results[].providerComments[].author.name`, `.content.body`, `.content.deliveryInstantISO`, `.content.isRTF` | Threaded comments | — | ✓ | — | Detail. `body` passes through as sent; no RTF body has been captured. |
+| `results[].providerComments[].author.*` (ids, photo), `.content.isUnread`, `.content.wmgId` | Author plumbing and read state | — | — | — | Internal / asset / UI flag. |
 | `results[].reportDetails.reportID`, `.isDownloadablePDFReport` | Report template id and PDF availability | — | ✓ | — | Detail. Shared by every result of a kind; see above. |
 | `results[].reportDetails.reportVars.ordId`, `.ordDat`, `.reportContext`, `.openRemotely` | Fetch variables | — | — | — | Internal. |
 | `reportContent` (joined `LoadReportContent.reportContent`) | Rendered report HTML | — | — | — | Markup stays in `raw` (rule 9). |

@@ -109,9 +109,9 @@ export interface OrderMetadataStandard {
 }
 
 export interface ProviderCommentStandard {
-  commentText: string | null;
-  providerName: string | null;
-  commentDate: string | null;
+  author: { name: string | null };
+  /** `body` passes through as sent; `isRTF` says when it is RTF rather than text. */
+  content: { body: string | null; deliveryInstantISO: string | null; isRTF: boolean | null };
 }
 
 export interface ImageStudyStandard {

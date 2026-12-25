@@ -22,7 +22,7 @@ import type { ReportContent } from '../../eunity/imagingViewer';
 import { htmlToText } from '../../processors/htmlText';
 import type { Processor } from '../../processors/processor';
 import { boolOrNull, list, num, rec, strings, text, textOrNull } from '../../processors/read';
-import type { DetailsResult, FdiLink, GetMultipleHistoricalResultComponents, ImageStudy, Narrative, ReferenceRange, Scan, TestResultDetails, TestResultList } from './mychart.types';
+import type { DetailsResult, FdiLink, GetMultipleHistoricalResultComponents, ImageStudy, Narrative, ProviderComment, ReferenceRange, Scan, TestResultDetails, TestResultList } from './mychart.types';
 import type { HistoricalComponentStandard, HistoricalPointStandard, LabComponentStandard, LabOrderConcise, LabOrderStandard, LabResultStandard, LabResultsStandard, OrderMetadataStandard, ReferenceRangeStandard, SignedTextStandard, StudyResultStandard } from './standardized.types';
 
 export type { HistoricalComponentStandard, HistoricalPointStandard, ImageStudyStandard, LabComponentStandard, LabOrderConcise, LabOrderStandard, LabResultStandard, LabResultsStandard, OrderMetadataStandard, ProviderCommentStandard, ReferenceRangeStandard, ResultingLabStandard, ScanStandard, SignedTextStandard, StudyResultStandard } from './standardized.types';
@@ -132,11 +132,14 @@ function result(value: unknown, reports: Map<string, string>): LabResultStandard
     studyResult: studyResult(r.studyResult),
     resultNote: signedText(r.resultNote),
     resultLetter: signedText(r.resultLetter),
-    providerComments: list(r.providerComments).map((c) => ({
-      commentText: textOrNull(rec(c).commentText),
-      providerName: textOrNull(rec(c).providerName),
-      commentDate: textOrNull(rec(c).commentDate),
-    })),
+    providerComments: list(r.providerComments).map((comment) => {
+      const { author, content } = rec<ProviderComment>(comment);
+      const c = rec<NonNullable<ProviderComment['content']>>(content);
+      return {
+        author: { name: textOrNull(rec(author).name) },
+        content: { body: textOrNull(c.body), deliveryInstantISO: textOrNull(c.deliveryInstantISO), isRTF: boolOrNull(c.isRTF) },
+      };
+    }),
     reportDetails: { reportID, isDownloadablePDFReport: boolOrNull(report.isDownloadablePDFReport) },
     reportContentText: reportHtml === null ? null : htmlToText(reportHtml),
     imageStudies: list(r.imageStudies).map((study) => {
