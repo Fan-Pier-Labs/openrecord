@@ -936,10 +936,6 @@ has ever sent a live instance a bad signature to find out, so every refusal here
 answers the same `login failed` page a replayed counter gets. A client can learn
 from this server that Epic refuses a bad assertion, never how Epic reports it.
 
-### Draft Persistence
-
-Message draft endpoints (`savereplydraft`, `savemedicaladvicerequestdraft`) return success but don't actually persist — drafts are discarded. This doesn't affect normal message sending.
-
 ## CI Integration
 
 The GitHub Actions workflow (`.github/workflows/checks.yml`) has a `fake-mychart` job that:
