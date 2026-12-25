@@ -155,7 +155,7 @@ The `GetDetails` body, per order:
 | `valueText` | The value as plain text | ✓ | ✓ | ✓ | Derived from `value`. Today it is `value` itself: no RTF value has ever been captured, so there is nothing to strip against; an RTF value passes through until one is (TODO §1). |
 | `…componentResultInfo.numericValue` | The value as a number | — | ✓ | — | For consumers that compute; concise shows the printed form. |
 | `…componentResultInfo.isValueRtf` | `value` carried RTF | — | ✓ | — | Says whether `valueText` was converted. |
-| `…componentResultInfo.referenceRange.formattedReferenceRange` | Range as printed | — | ✓ | ✓ | The only abnormality signal MyChart gives (#375); a value without its range is uninterpretable. |
+| `…componentResultInfo.referenceRange.formattedReferenceRange` | Range as printed: bare bounds, no unit (one live account, #736) | — | ✓ | ✓ | The only abnormality signal MyChart gives (#375); a value without its range is uninterpretable. |
 | `…referenceRange.low`, `.high`, `.displayLow`, `.displayHigh`, `.lowerBoundExclusive`, `.upperBoundExclusive` | Range parts | — | ✓ | — | For consumers that compare; concise shows the printed form. |
 | `…componentResultInfo.abnormalFlagCategoryValue` | Per-component abnormal flag | — | — | — | Always empty: the literal `"Unknown"` on 175 of 175 captured components across both releases, out-of-range ones included (#375). A flag-shaped field with no verdict in it is worse than none. |
 | `…componentComments.contentAsString` | Comment text | — | ✓ | ✓ | Lab comments qualify the value ("hemolyzed"); they belong beside it. |
