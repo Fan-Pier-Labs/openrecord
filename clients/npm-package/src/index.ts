@@ -195,6 +195,8 @@ export {
   imagingResultsProcessor,
   processImagingResults,
   type LabResultsStandard,
+  type UnloadedOrderStandard,
+  type UnloadedReportStandard,
   type LabOrderStandard,
   type ImagingResultsStandard,
   type ImagingOrderStandard,
