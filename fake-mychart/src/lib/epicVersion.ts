@@ -25,6 +25,11 @@
  *   no redirect, `keepalive.asp` answers honestly, and the newer fields are
  *   absent.
  *
+ * - `August 2026`: the lab envelopes only, so far (`handlers/labs.ts`);
+ *   everything else answers as November 2025. Holds just the differences
+ *   found both on one live instance reporting this release and in the
+ *   comparison in #737, whose release was not recorded.
+ *
  * The names are the captured instances' FHIR releases; the behavior follows
  * the MyChart *web build*, which lags or leads it. A September 2026 sweep of
  * the whole directory found the redirect dance on every 2025+ web build,
@@ -38,7 +43,7 @@
  * Global to the process and restored by `/reset`.
  */
 
-export const EPIC_VERSIONS = ['November 2025', 'August 2025'] as const;
+export const EPIC_VERSIONS = ['August 2026', 'November 2025', 'August 2025'] as const;
 export type EpicVersion = (typeof EPIC_VERSIONS)[number];
 
 const DEFAULT_EPIC_VERSION: EpicVersion = 'November 2025';
