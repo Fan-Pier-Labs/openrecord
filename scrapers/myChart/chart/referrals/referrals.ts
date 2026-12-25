@@ -3,6 +3,7 @@
 import type { MyChartRequest } from '../../core/myChartRequest';
 import { RawCollector, type RawResponse } from '../../core/rawResponse';
 import { referralsProcessor, type ReferralsStandard } from './referrals.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type { ReferralsStandard, ReferralStandard } from './referrals.processor';
 export { referralsProcessor } from './referrals.processor';
@@ -15,7 +16,10 @@ export async function fetchReferralsRaw(mychartRequest: MyChartRequest): Promise
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function getReferrals(mychartRequest: MyChartRequest): Promise<ReferralsStandard> {
-  return referralsProcessor.standard(await fetchReferralsRaw(mychartRequest));
+/** What `fetchReferralsRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processReferrals = processorFor(referralsProcessor, 'fetchReferralsRaw');
+
+/** `fetchReferralsRaw`, then `processReferrals` in `mode` (default `json`). */
+export async function getReferrals<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, { mode }: ModeOption<M> = {}): Promise<ModeOutput<ReferralsStandard, M>> {
+  return processReferrals(await fetchReferralsRaw(mychartRequest), mode);
 }

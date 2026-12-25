@@ -1,7 +1,7 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
 import { inlineScript } from './assets';
-import { MP, portalLayout } from './layout';
+import { MP, basePageShell, portalLayout } from './layout';
 
 // ─── Home / Dashboard ──────────────────────────────────────────────────
 export function homePage(name: string, dob: string, mrn: string, pcp: string): string {
@@ -118,4 +118,25 @@ export function visitsPage(): string {
     <div id="content"><div class="loading">Loading visits...</div></div>
     ${inlineScript('visits.js')}
   `);
+}
+
+/**
+ * The legacy "Cancel Appointment" page, `GET /Visits/Cancel?csn=`. As captured,
+ * everything it shows comes from one JSON blob it hands its controller inline:
+ * the JSON with `<` escaped, then encoded as a JS string literal.
+ */
+export function cancelAppointmentPage(data: unknown): string {
+  const literal = JSON.stringify(JSON.stringify(data).replace(/</g, '\\u003c'));
+  return basePageShell('Cancel Appointment', `<div id="cancelapt-workflow"></div>
+<div id="_scripts" class="hidden">
+    <script nonce="" type="text/javascript">
+        $$WP.Utilities.UI.OnUIFrameworkLoaded(function ()
+        {
+            $$WP.Debug.Workflow.addMonitor("CancelApointment", new $$WP.Visits.CancelAppointmentDirectController(
+                $afe.select("#cancelapt-workflow"),
+                JSON.parse(${literal})
+            ));
+        });
+    </script>
+</div>`);
 }

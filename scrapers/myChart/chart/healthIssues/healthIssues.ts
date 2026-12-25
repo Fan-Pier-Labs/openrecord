@@ -3,6 +3,7 @@
 import type { MyChartRequest } from '../../core/myChartRequest';
 import { RawCollector, type RawResponse } from '../../core/rawResponse';
 import { healthIssuesProcessor, type HealthIssuesStandard } from './healthIssues.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type { HealthIssuesStandard, HealthIssueStandard } from './healthIssues.processor';
 export { healthIssuesProcessor } from './healthIssues.processor';
@@ -15,7 +16,10 @@ export async function fetchHealthIssuesRaw(mychartRequest: MyChartRequest): Prom
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function getHealthIssues(mychartRequest: MyChartRequest): Promise<HealthIssuesStandard> {
-  return healthIssuesProcessor.standard(await fetchHealthIssuesRaw(mychartRequest));
+/** What `fetchHealthIssuesRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processHealthIssues = processorFor(healthIssuesProcessor, 'fetchHealthIssuesRaw');
+
+/** `fetchHealthIssuesRaw`, then `processHealthIssues` in `mode` (default `json`). */
+export async function getHealthIssues<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, { mode }: ModeOption<M> = {}): Promise<ModeOutput<HealthIssuesStandard, M>> {
+  return processHealthIssues(await fetchHealthIssuesRaw(mychartRequest), mode);
 }

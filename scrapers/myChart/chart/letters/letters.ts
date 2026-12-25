@@ -8,6 +8,7 @@ import {
   type LetterDetailsStandard,
   type LettersStandard,
 } from './letters.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type { LettersStandard, LetterStandard, LetterDetailsStandard } from './letters.processor';
 export { lettersProcessor, letterDetailsProcessor } from './letters.processor';
@@ -20,9 +21,12 @@ export async function fetchLettersRaw(mychartRequest: MyChartRequest): Promise<R
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function getLetters(mychartRequest: MyChartRequest): Promise<LettersStandard> {
-  return lettersProcessor.standard(await fetchLettersRaw(mychartRequest));
+/** What `fetchLettersRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processLetters = processorFor(lettersProcessor, 'fetchLettersRaw');
+
+/** `fetchLettersRaw`, then `processLetters` in `mode` (default `json`). */
+export async function getLetters<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, { mode }: ModeOption<M> = {}): Promise<ModeOutput<LettersStandard, M>> {
+  return processLetters(await fetchLettersRaw(mychartRequest), mode);
 }
 
 /**
@@ -37,11 +41,15 @@ export async function fetchLetterDetailsRaw(mychartRequest: MyChartRequest, hnoI
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. `null` for an unknown letter. */
-export async function getLetterDetails(
+/** What `fetchLetterDetailsRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processLetterDetails = processorFor(letterDetailsProcessor, 'fetchLetterDetailsRaw');
+
+/** `fetchLetterDetailsRaw`, then `processLetterDetails` in `mode` (default `json`). `null` for an unknown letter. */
+export async function getLetterDetails<M extends OutputMode = 'json'>(
   mychartRequest: MyChartRequest,
   hnoId: string,
   csn: string,
-): Promise<LetterDetailsStandard | null> {
-  return letterDetailsProcessor.standard(await fetchLetterDetailsRaw(mychartRequest, hnoId, csn));
+  { mode }: ModeOption<M> = {},
+): Promise<ModeOutput<LetterDetailsStandard | null, M>> {
+  return processLetterDetails(await fetchLetterDetailsRaw(mychartRequest, hnoId, csn), mode);
 }

@@ -39,7 +39,7 @@ import { join } from 'path';
 import { myChartUserPassLogin } from '../scrapers/myChart/auth/login';
 import type { MyChartRequest } from '../scrapers/myChart/core/myChartRequest';
 import { OUTPUT_MODES, type OutputMode } from '../scrapers/myChart/processors/processor';
-import { CAPABILITIES, acceptsModeParam, executeCapability, isPublicCapability } from '../shared/capabilities';
+import { CAPABILITIES, acceptsModeParam, executeCapability, isPublicCapability } from '../clients/shared/capabilities';
 
 const HOST = process.env.FAKE_MYCHART_HOST ?? 'localhost:4000';
 
@@ -85,6 +85,12 @@ const ARGS: Record<string, ArgSupplier> = {
       letters: Array<{ hnoId: string; csn: string }>;
     };
     return { hno_id: letters.letters[0]!.hnoId, csn: letters.letters[0]!.csn };
+  },
+  get_provider_details: async (s) => {
+    const team = (await executeCapability(s, 'get_care_team', { mode: 'json' })) as {
+      ProvidersList: Array<{ ID: string }>;
+    };
+    return { provider_id: team.ProvidersList[0]!.ID };
   },
 };
 
@@ -166,6 +172,15 @@ function sizeOf(payload: unknown): number {
 }
 
 async function main(): Promise<void> {
+  // The examples must be the fixtures, not whatever is left on the server. CI
+  // runs the integration suite against this same container first, and a write
+  // suite can file something a read here would then report — an EHI export
+  // request lands in `get_requested_records` as a pending release, stamped with
+  // the server's own date, which the pinned clock above cannot reach. That
+  // showed up as a doc the generator could not reproduce the next day.
+  const reset = await fetch(`http://${HOST}/reset`, { method: 'POST' });
+  if (!reset.ok) throw new Error(`fake-mychart reset failed: ${reset.status}`);
+
   const login = await myChartUserPassLogin({ hostname: HOST, user: 'homer', pass: 'donuts123', protocol: 'http' });
   if (login.state !== 'logged_in') throw new Error(`fake-mychart login failed: ${login.state}`);
   const session = login.mychartRequest;
@@ -175,7 +190,13 @@ async function main(): Promise<void> {
   // and hard-code its URL, so there is no way to point one at the fake. Their
   // per-field contract is in `scrapers/npi/README.md`; running them here would
   // mean querying the real registry from a docs script.
-  const reads = CAPABILITIES.filter((c) => acceptsModeParam(c) && !isPublicCapability(c));
+  //
+  // `get_appointment_slots` is left out too: the server lays its openings out from
+  // its own clock, which this script cannot freeze, so the doc would change every
+  // day. Its field contract is in `scrapers/myChart/chart/scheduling/README.md`.
+  const reads = CAPABILITIES.filter(
+    (c) => acceptsModeParam(c) && !isPublicCapability(c) && c.id !== 'get_appointment_slots',
+  );
   const sections: string[] = [];
   const sizes: string[] = ['| Capability | raw | json | standard | concise |', '| --- | ---: | ---: | ---: | ---: |'];
 
