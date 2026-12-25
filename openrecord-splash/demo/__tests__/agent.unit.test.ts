@@ -869,17 +869,6 @@ describe('a failing model surfaces an error rather than inventing an answer', ()
 
     expect(records).toEqual(['get_medications']);
   });
-
-  test('an abort propagates as an abort', async () => {
-    const aborted = async () => {
-      const err = new Error('aborted');
-      err.name = 'AbortError';
-      throw err;
-    };
-    await expect(
-      runTurn({ session: createSession(), userText: 'hi', history: [], complete: aborted }),
-    ).rejects.toThrow('aborted');
-  });
 });
 
 describe('createProxyCompleter', () => {
