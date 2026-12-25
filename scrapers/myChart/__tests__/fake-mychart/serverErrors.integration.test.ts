@@ -168,4 +168,16 @@ describe('a failing data endpoint is an error in every output mode', () => {
     expect(after.find((p) => p.ID === down!.ID)!.npi).toBeNull()
     for (const p of up) expect(after.find((q) => q.ID === p.ID)!.npi).toBe(p.npi)
   })
+
+  it('refuses an empty contains and leaves the current outages alone', async () => {
+    await setFailingEndpoints(HOST, ['api/allergies/LoadAllergies'])
+    const res = await fetch(`http://${HOST}/mode`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ failingEndpoints: [{ path: 'api/Providers/GetProviderBioPrivate', contains: '' }] }),
+    })
+    expect(res.status).toBe(400)
+    const settings = (await (await fetch(`http://${HOST}/mode`)).json()) as { failingEndpoints: unknown[] }
+    expect(settings.failingEndpoints).toEqual(['api/allergies/loadallergies'])
+  })
 })
