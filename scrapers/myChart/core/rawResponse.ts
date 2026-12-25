@@ -28,7 +28,29 @@ import type { MyChartRequest } from './myChartRequest';
 import type { RequestConfig } from './types';
 import { makeAuthenticatedRequest, type AuthenticatedRequestOptions } from './makeAuthenticatedRequest';
 import { requireVerificationToken } from './util';
+import { CodedError, DetailedError } from '../../../shared/detailedError';
+import type { MyChartErrorCode } from '../../../shared/errorCodes';
 
+/**
+ * One request a scraper made, as it was sent and as MyChart answered.
+ *
+ * **The record holds the request and the response payload, and nothing else:
+ * never transport credentials, and never request or response headers.**
+ * `Cookie`, `set-cookie` and the antiforgery token belong to the cookie jar
+ * and the session, not here. A caller of `fetch…Raw` keeps the envelope
+ * precisely because it wants what MyChart sent, which means these records get
+ * written to long-term storage beside the medical record — so a field added
+ * here lands in that storage on the next version bump, with no change on the
+ * caller's side and nothing to review.
+ *
+ * The shape is therefore a contract, not an internal detail. Any addition is
+ * payload of the same kind as these fields, and is called out in
+ * `clients/npm-package/CHANGELOG.md` so a consumer can read one line instead
+ * of re-reviewing the type. If headers are ever wanted for debugging they go
+ * behind an explicit opt-in on the call, leaving the default safe.
+ * `__tests__/rawResponse.unit.test.ts` pins the key set so an accidental
+ * field fails CI instead of shipping.
+ */
 export interface RawRequestRecord {
   /** The path as sent, minus the `noCache` cache-buster. */
   path: string;
@@ -66,29 +88,37 @@ export interface RawResponse {
  * status, its own error page, or a WAF's block page. Thrown by
  * {@link RawCollector.send} after the answer is recorded, so the envelope a
  * tolerant caller keeps still shows what came back. Clients surface the
- * message as-is; nothing about it is an empty chart.
+ * detailed message as-is; nothing about it is an empty chart.
  */
-export class MyChartResponseError extends Error {
+export class MyChartResponseError extends DetailedError {
+  /**
+   * Narrower than {@link DetailedError.code}: a thrown response failure is
+   * always classified. Assigned, not just declared — see the note on
+   * `CodedError` in `shared/detailedError.ts`.
+   */
+  override readonly code: MyChartErrorCode;
   readonly method: string;
   readonly path: string;
   readonly status: number;
 
-  constructor(record: RawRequestRecord, reason: string, excerpt: string, notServedActivity?: string) {
-    super(
-      `MyChart answered ${record.method} ${record.path} with ${reason}` +
-        (excerpt ? `: "${excerpt}"` : '') +
-        '. The request failed; nothing was read, so this is not an empty result. ' +
-        'Retry later, and if it keeps failing the instance may be down or blocking this request shape.' +
-        // Both facts, not a verdict: a Home landing plus a 500 is what an
-        // instance that does not serve the activity answers (1 of 4 real
-        // accounts, one activity), but a WAF block or a passing 500 after the
-        // same landing reads identically here, and retrying does help those.
-        (notServedActivity
-          ? ` GET ${notServedActivity} had also landed on the Home page instead of the activity, which is how an ` +
-            'instance that does not serve it answers — if this keeps failing, this MyChart most likely has no such page.'
-          : ''),
-    );
+  constructor(record: RawRequestRecord, failure: ResponseFailure, excerpt: string, notServedActivity?: string) {
+    const { code, reason } = failure;
+    const lead = `MyChart answered ${record.method} ${record.path} with ${reason}`;
+    const rest =
+      '. The request failed; nothing was read, so this is not an empty result. ' +
+      'Retry later, and if it keeps failing the instance may be down or blocking this request shape.' +
+      // Both facts, not a verdict: a Home landing plus a 500 is what an
+      // instance that does not serve the activity answers (1 of 4 real
+      // accounts, one activity), but a WAF block or a passing 500 after the
+      // same landing reads identically here, and retrying does help those.
+      (notServedActivity
+        ? ` GET ${notServedActivity} had also landed on the Home page instead of the activity, which is how an ` +
+          'instance that does not serve it answers — if this keeps failing, this MyChart most likely has no such page.'
+        : '');
+    // What the page said only in the detailed message: a MyChart page can carry the patient's name.
+    super(lead + rest, lead + (excerpt ? `: "${excerpt}"` : '') + rest, code);
     this.name = 'MyChartResponseError';
+    this.code = code;
     this.method = record.method;
     this.path = record.path;
     this.status = record.status;
@@ -118,6 +148,9 @@ function isAspNetErrorPage(url: string | null | undefined): boolean {
   return ASPNET_ERROR_PAGE_RE.test(pathname);
 }
 
+/** Why a response is not the data: the stable code, and the prose for the error's message. */
+export type ResponseFailure = { code: MyChartErrorCode; reason: string };
+
 /**
  * Why a response is not the data it was asked for, or null when it might be.
  * Cheapest signal first. A redirect a caller asked to see for itself
@@ -136,25 +169,27 @@ export function describeResponseFailure(
   response: Response,
   text: string,
   config: Pick<RequestConfig, 'followRedirects'>,
-): string | null {
+): ResponseFailure | null {
   const contentType = response.headers.get('content-type') ?? '';
   if (response.status >= 300 && response.status < 400 && config.followRedirects === false) {
     const location = response.headers.get('Location') ?? '';
     return isAspNetErrorPage(location)
-      ? `HTTP ${response.status} to its error page ${location}`
+      ? { code: 'MYCHART_ERROR_PAGE', reason: `HTTP ${response.status} to its error page ${location}` }
       : null;
   }
   if (response.status < 200 || response.status >= 300) {
-    return `HTTP ${response.status}${contentType ? ` (${contentType})` : ''}`;
+    return { code: 'MYCHART_HTTP_ERROR', reason: `HTTP ${response.status}${contentType ? ` (${contentType})` : ''}` };
   }
   if (isAspNetErrorPage(response.url)) {
-    return `HTTP ${response.status} from its error page ${response.url}`;
+    return { code: 'MYCHART_ERROR_PAGE', reason: `HTTP ${response.status} from its error page ${response.url}` };
   }
   if (contentType.includes('text/html') && WAF_BLOCK_RE.test(text.slice(0, 2000))) {
-    return (
-      `HTTP ${response.status} and a WAF block page in place of the data — the request was rejected ` +
-      'by the web application firewall in front of MyChart, not answered by MyChart'
-    );
+    return {
+      code: 'MYCHART_WAF_BLOCKED',
+      reason:
+        `HTTP ${response.status} and a WAF block page in place of the data — the request was rejected ` +
+        'by the web application firewall in front of MyChart, not answered by MyChart',
+    };
   }
   return null;
 }
@@ -169,18 +204,20 @@ function landedOnHome(url: string): boolean {
 }
 
 /**
- * The first line or so of a body, tags stripped, for an error message. This
- * is page text — an error page's apology, a WAF's support id — never chart
- * data: a failed answer carries none, which is the point. It does reach
- * whatever logs the error message.
+ * What a failed answer said, for the detailed message: an HTML page's own
+ * `<title>` ("MyChart - Oops!", "Request Rejected"), or the first line or so
+ * of a body that is not markup (ASP.NET's JSON `Message`).
+ *
+ * Never a page's body text. A signed-in MyChart page — its error pages
+ * included — opens with the print header, so the first line of the body is
+ * the patient's name, date of birth and MRN, not anything the page said. Only
+ * the `<head>` is searched: a `<title>` further down is an SVG's label.
  */
 function excerptOf(text: string): string {
-  const plain = text
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const head = /<head(?:\s[^>]*)?>([\s\S]*?)<\/head>/i.exec(text)?.[1] ?? '';
+  const title = /<title[^>]*>([^<]*)<\/title>/i.exec(head)?.[1];
+  const said = title ?? (/<[a-z!/]/i.test(text) ? '' : text);
+  const plain = said.replace(/\s+/g, ' ').trim();
   return plain.length > 160 ? `${plain.slice(0, 157)}...` : plain;
 }
 
@@ -277,12 +314,12 @@ export class RawCollector {
     };
     this.requests.push(record);
 
-    const reason = describeResponseFailure(response, text, config);
-    if (reason) record.failure = reason;
+    const notTheData = describeResponseFailure(response, text, config);
+    if (notTheData) record.failure = notTheData.reason;
     const notServed = record.method === 'POST' && this.tokenPageLandedOnHome ? this.tokenPageLandedOnHome : undefined;
     // An API that answered proves the activity is served, whatever its page did.
-    if (!reason && record.method === 'POST') this.tokenPageLandedOnHome = null;
-    const failure = reason ? new MyChartResponseError(record, reason, excerptOf(text), notServed) : null;
+    if (!notTheData && record.method === 'POST') this.tokenPageLandedOnHome = null;
+    const failure = notTheData ? new MyChartResponseError(record, notTheData, excerptOf(text), notServed) : null;
     if (failure && !options.tolerateFailure) throw failure;
     return { response, body, text, failure };
   }
@@ -295,6 +332,24 @@ export class RawCollector {
     const page = await this.send({ path: pagePath }, { purpose: 'token' });
     this.tokenPageLandedOnHome = landedOnHome(page.response.url) ? pagePath : null;
     return requireVerificationToken(page.text, pagePath);
+  }
+
+  /**
+   * GET an HTML activity page that is itself the payload, refusing a redirect
+   * to Home. MyChart answers an activity it does not serve this account with
+   * 302 to `/Home` and a 200 there, and parsing Home for the activity's
+   * markup finds nothing — an empty result that is a false claim about the chart.
+   */
+  async activityPage(pagePath: string): Promise<{ response: Response; text: string }> {
+    const page = await this.send({ path: pagePath });
+    if (landedOnHome(page.response.url)) {
+      throw new CodedError(
+        'MYCHART_ACTIVITY_NOT_SERVED',
+        `MyChart redirected GET ${pagePath} to its Home page instead of serving it: this account or organization ` +
+          'does not offer that activity in MyChart. Nothing was read, so this is not an empty result.',
+      );
+    }
+    return page;
   }
 
   /** POST a JSON body with the antiforgery token, the way the React `/api/*` routes expect. */

@@ -48,6 +48,11 @@ lower-case `__requestverificationtoken` header.
   leaves visits behind, and the one `hasOlderVisits` reports. Pages are **not** merged in
   the scraper — `raw` is the envelope of every page fetched, and the merge is the
   processor's.
+  `PastVisitsOptions` shortens the walk for refresh pulls: `maxPages` replaces
+  the cap, and `stopWhen` (receiving each raw visit) stops after the first page
+  holding a match — visits are newest-first, so "a visit I already have" ends
+  the walk one page later. The matching page is recorded whole; the processor
+  merges whatever pages were fetched.
 - **The visit object is ~159 fields, of which about five are load-bearing:** when, what,
   who, where, and the CSN. The rest is portal UI (`IsTransmitDirectEnabled`,
   `GeolocationArrival`, `ShouldShowECheckInInGuideBanner`), and MyChart nests it two levels
@@ -103,6 +108,8 @@ container.
 | `Csn` | Encounter id | — | ✓ | ✓ | Handle: what `get_visit_notes` and `get_visit_avs` take. |
 | `CsnForECheckIn` | Same id as used by e-check-in | — | ✓ | — | The fallback when `Csn` is blank on some rows (#377); standard keeps it so the fallback is visible. |
 | `Id`, `ReferenceID` | Appointment ids | — | ✓ | — | Identifiers; no capability takes them. |
+| `CanReschedule` | Whether MyChart will move the visit online | — | ✓ (upcoming) | ✓ (upcoming) | Says whether `reschedule_appointment` will work on this `Csn`; the reschedule workflow does not open otherwise. |
+| `CanDirectlyCancel` | Whether MyChart will cancel the visit online | — | ✓ (upcoming) | ✓ (upcoming) | Says whether `cancel_appointment` will work on this `Csn`; its cancel page refuses otherwise. |
 | **When** | | | |  | |
 | `Instant` | `/Date(ms)/`, absolute | — | ✓ | — | The machine-readable time, in Epic's own encoding. |
 | `instantISO` | `Instant` as ISO-8601 UTC | ✓ | ✓ | — | Derived from `Instant`. For consumers that sort or compute; concise shows the clinic's rendering instead (rule 8). |
@@ -170,7 +177,7 @@ container.
 | `IsViewStatusVisible` | Whether the page shows that | — | — | — | UI flag. |
 | `IsVisitAmbulatory` | Ambulatory vs inpatient | — | ✓ | — | Classification detail. |
 | **Everything else** | | | |  | |
-| `HasQuestionnaireFeature`, `HasNewPvdFeature`, `FeedbackQnrIDs[]`, `IsAmbPastVisitDetailsEnabled`, `IsAllIPSecurityPointsDisabled`, `IsIPPastVisitDetailsEnabled`, `IsPastVisitDetailsEnabled`, `ShowVisitDetails`, `UnverifiedProxyJumpUrl`, `HasTransmitSummaryLink`, `CanRedirectToApptDetails`, `IsApptDetailsEnabled`, `IsRequestCancelEnabled`, `IsDirectCancelEnabled`, `IsRescheduleEnabled`, `IsDownloadSummaryEnabled`, `IsTransmitCEEnabled`, `IsTransmitDirectEnabled`, `IsDischargeInstrEnabled`, `IsPatHandoutsEnabled`, `IsIPReviewEnabled`, `IsDischargeSummaryEnabled`, `IsProviderLinkEnabled`, `IsPreadmissionEnabled`, `IsEcheckInCompleted`, `CanRequestCancel`, `CanReschedule`, `IsDetailsEnabled`, `CanShowAddToCalendar`, `IsDrivingDirectionsEnabled`, `CanDirectlyCancel`, `HasSentUpgradeRequest`, `CanSendUpgradeRequest`, `ShowPFIOLink`, `IsCEOptedIn`, `UserMyChartStatus` | Which buttons the portal renders | — | — | — | UI flag. |
+| `HasQuestionnaireFeature`, `HasNewPvdFeature`, `FeedbackQnrIDs[]`, `IsAmbPastVisitDetailsEnabled`, `IsAllIPSecurityPointsDisabled`, `IsIPPastVisitDetailsEnabled`, `IsPastVisitDetailsEnabled`, `ShowVisitDetails`, `UnverifiedProxyJumpUrl`, `HasTransmitSummaryLink`, `CanRedirectToApptDetails`, `IsApptDetailsEnabled`, `IsRequestCancelEnabled`, `IsDirectCancelEnabled`, `IsRescheduleEnabled`, `IsDownloadSummaryEnabled`, `IsTransmitCEEnabled`, `IsTransmitDirectEnabled`, `IsDischargeInstrEnabled`, `IsPatHandoutsEnabled`, `IsIPReviewEnabled`, `IsDischargeSummaryEnabled`, `IsProviderLinkEnabled`, `IsPreadmissionEnabled`, `IsEcheckInCompleted`, `CanRequestCancel`, `IsDetailsEnabled`, `CanShowAddToCalendar`, `IsDrivingDirectionsEnabled`, `CanDirectlyCancel`, `HasSentUpgradeRequest`, `CanSendUpgradeRequest`, `ShowPFIOLink`, `IsCEOptedIn`, `UserMyChartStatus` | Which buttons the portal renders | — | — | — | UI flag. |
 | `ECheckIn.*`, `CanShowECheckIn`, `ShouldDeprecateECheckInBrand`, `IsMultiPhaseOn`, `CanShowECheckInComplete`, `IsECheckInComplete`, `HasChildrenNeedingECheckIn`, `NextIncompleteVisitECheckInCsn`, `IsEcheckInEnabled`, `IsECheckInIncomplete`, `CanECheckIn`, `ShouldShowECheckInInGuideBanner`, `CompleteECheckInCount`, `TotalECheckInCount` | E-check-in workflow | — | — | — | UI flag. |
 | `IsUserInitiatedArrivalAllowed`, `SelfArrivalMechanism`, `SelfArrivalBannerViewModel`, `GeolocationArrival`, `ArrivalAdditionalActions[]` | Self-arrival workflow | — | — | — | UI flag. |
 | `IsProxyRequestMinorFormOn`, `ProxyRequestMinorForm` | Proxy consent form | — | — | — | UI flag. |

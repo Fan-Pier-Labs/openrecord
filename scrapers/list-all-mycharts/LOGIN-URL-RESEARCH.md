@@ -154,7 +154,7 @@ Searched for portals the directory doesn't list: Epic's FHIR endpoint list (`ope
 | Orthopaedic Institute for Children | `https://oic.mednet.ucla.edu/MychartConnect/` | The login page names 'Orthopaedic Institute for Children (OIC) myHealth' (UCLA Community Connect). |
 | UCLA Ashe Center | `https://mystudentchart.sdh.ucla.edu/Ashe/` | studenthealth.ucla.edu/epic; moved to Epic July 2025. |
 | UT Health Rio Grande Valley | `https://utrgv.utmb.edu/utrgv/` | uthealthrgv.org/epic-transition links this login; on Epic since November 2024, hosted on UTMB's server. |
-| Penn State Health | `https://mychart.pennstatehealth.org/Mychart/` | pennstatehealth.org: MyChart launching systemwide October 2026. |
+| Penn State Health | `https://mychart.pennstatehealth.org/Mychart/` | pennstatehealth.org: MyChart launching systemwide October 2026. Epic's directory lists it now, so it is no longer a hand-kept entry. |
 
 **Seventeen listed organizations have a second hostname** the directory doesn't carry — sometimes the one patients now use (Northwestern's is `mynm.nm.org`; Epic lists the older `mychart.cdh.org`). Each is an `extraHosts` entry, so search finds the organization by it and password import recognises a password saved there: none of these names reads like a portal, so the import's probe would never have tried them.
 

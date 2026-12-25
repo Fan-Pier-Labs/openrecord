@@ -40,6 +40,7 @@ import { openPreloginPage, postForm } from './preloginSession';
 import { OPEN_SCHEDULING_PATH } from './providerDirectory';
 import { resolveSchedulingContext, type SchedulingContext, type SchedulingSelector } from './schedulingContext';
 import type { QuestionAnswer, SchedulingQuestion, SchedulingQuestionnaire } from './types';
+import type { MyChartErrorCode } from '../../../shared/errorCodes';
 
 const NEXT_STEP_PATH = '/DecisionTrees/AnonymousDecisionTree/NextStep';
 
@@ -124,6 +125,8 @@ export function parseQuestion(raw: RawQuestion | null | undefined): SchedulingQu
 
 /** Raised for a question shape this scraper cannot answer yet. */
 class WorkInProgressError extends Error {
+  readonly code: MyChartErrorCode = 'MYCHART_NOT_IMPLEMENTED';
+
   constructor(what: string) {
     super(`${what}: work in progress`);
     this.name = 'WorkInProgressError';

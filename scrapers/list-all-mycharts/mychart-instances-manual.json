@@ -300,13 +300,6 @@
     "url": "https://oic.mednet.ucla.edu/MychartConnect/"
   },
   {
-    "aliases": [],
-    "name": "Penn State Health",
-    "slgId": "openrecord-penn-state-health",
-    "source": "pennstatehealth.org: MyChart launching systemwide October 2026.",
-    "url": "https://mychart.pennstatehealth.org/Mychart/"
-  },
-  {
     "aliases": [
       "RNOH",
       "MyCare"

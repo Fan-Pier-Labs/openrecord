@@ -7,7 +7,7 @@ against all ~750 hosts at once.
 | | |
 | --- | --- |
 | **Capabilities** | `search_mycharts` (`kind: 'public'` — no account, no session) |
-| **Source** | [`directory.ts`](directory.ts) (Epic fetch, `listMyCharts`, `withManualEntries`, logos) · [`searchDirectory.ts`](searchDirectory.ts) (ranking + the refreshed list) · [`fetch-mychart-instances.ts`](fetch-mychart-instances.ts) (regenerates the generated list) |
+| **Source** | [`directory.ts`](directory.ts) (Epic fetch, `listMyCharts`, `withManualEntries`, logos) · [`searchDirectory.ts`](searchDirectory.ts) (ranking, `getMyChartSite`, the refreshed list) · [`fetch-mychart-instances.ts`](fetch-mychart-instances.ts) (regenerates the generated list) |
 | **Probes** | [`probes/`](probes/) — [`probe-mount-discovery.ts`](probes/probe-mount-discovery.ts) · [`probe-open-scheduling.ts`](probes/probe-open-scheduling.ts) · [`probe-open-slots.ts`](probes/probe-open-slots.ts) · [`probe-epic-version.ts`](probes/probe-epic-version.ts) · [`probeRunner.ts`](probes/probeRunner.ts) |
 | **Data** | `mychart-instances.json` — generated from Epic on each MCPB release · `mychart-instances-manual.json` — kept by hand |
 
@@ -67,16 +67,30 @@ record, and `phone` / `email` / `faq` (present on 958 / 390 / 1,271 of 1,414 org
   with its `refreshedAt`. Search itself never makes a request. The CLI is one-shot, so it
   searches the checked-in list, and password import reads `listMyCharts()` so it runs offline.
   See [`HOW-IT-WORKS.md`](HOW-IT-WORKS.md).
+- **`getMyChartSite(hostname)` is the exact lookup**, next to the ranked one: the entry for a
+  host, or `null` when the directory doesn't list it — no ranking, no limit, no request. It takes
+  a bare host or a login URL, ignores case, port, trailing dot and userinfo, and for a host
+  serving several tenants returns the shallowest mount, the host's own portal; 83 hosts carry
+  more than one entry and OCHIN alone has 245 on one host, so the first match is otherwise
+  arbitrary. `directoryPrefixesFor` enumerates the mounts when all of them are wanted. A search
+  cannot stand in for it: ranking by name and truncating to a limit makes
+  search-then-find-the-exact-host come back empty — indistinguishable from *not listed* — once
+  more entries than the limit outrank the host under its own name.
 - `SANDBOX_INSTANCE` is the deployed fake-mychart, so anyone can walk the whole connect flow
-  against a fictional record without a real Epic account. It is never a default suggestion —
-  it appears only when the query matches it — and its "(test)" suffix is there so nobody
-  mistakes it for a health system.
-- **A search that turns up the sandbox probes it first.** It is one small deployment that
+  against a fictional record without a real Epic account. **`searchMyChartDirectory` never
+  returns it**, whatever is typed (its name, "test", its own hostname): it is what the npm
+  package offers, an app shows search results to the people it serves, and none of them should
+  be offered a fake. `getMyChartSite` finds it by its exact host, `fake-mychart.fanpierlabs.com`,
+  for a demo or a test that names it.
+- openrecord's own apps search with **`searchMyChartDirectoryWithSandbox`**, which the npm package
+  does not export: it also lists the sandbox for a query that matches it ("fake mychart", "test",
+  "springfield"), first, and only while it is up.
+- **Both probe the sandbox first.** It is one small deployment that
   gets torn down whenever its bill outweighs its use, and clients went on offering it —
-  people picked it and hit a login that could never succeed. A sandbox that isn't serving
-  comes back with `unavailable` set to `SANDBOX_UNAVAILABLE_NOTE`; clients show the row
-  greyed out and unselectable, carrying that text, rather than dropping it. The answer is
-  cached for a minute, and no other query pays for the probe.
+  people picked it and hit a login that could never succeed. A lookup of its host while it
+  isn't serving comes back with `unavailable` set to `SANDBOX_UNAVAILABLE_NOTE`; clients show
+  the row greyed out and unselectable, carrying that text. The search with it leaves it out.
+  The answer is cached for a minute, and no other query pays for the probe.
 - fake-mychart serves **both halves** (`/cached-api/help/organizations/` and the mirrored
   media path), so neither the tests nor the mobile app's refresh has to reach Epic.
 
@@ -91,7 +105,7 @@ US). It keeps Epic's URL.
 
 [`refreshDirectory.ts`](refreshDirectory.ts) runs that over the whole directory, retrying
 anything down once at the end. It backs `mychart-cli --action list-mycharts` and
-`fetch-mychart-instances.ts`, which the MCPB's `pack:signed` runs before every release,
+`fetch-mychart-instances.ts`, which the MCPB's `deploy.sh` runs before every release,
 leaving the refreshed file to commit. Both JSON files are written sorted by `slgId`, keys in
 order (`toSortedJson`), so a diff shows only what changed.
 

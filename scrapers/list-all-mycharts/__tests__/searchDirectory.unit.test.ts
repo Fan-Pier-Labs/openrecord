@@ -2,7 +2,9 @@
 
 /**
  * Searching the MyChart directory: the ranking, which list a search reads (the
- * checked-in one until a refresh, the refresh's after), and the sandbox entry.
+ * checked-in one until a refresh, the refresh's after), and the sandbox entry,
+ * which the npm package's search never returns and openrecord's own apps'
+ * search lists while it is up.
  * Every list assertion reads `source`, because which list answered is silent
  * otherwise.
  */
@@ -16,9 +18,11 @@ import {
   SANDBOX_UNAVAILABLE_NOTE,
   clearDirectoryCache,
   clearSandboxAvailabilityCache,
+  getMyChartSite,
   rankDirectoryMatches,
   refreshMyChartDirectory,
   searchMyChartDirectory,
+  searchMyChartDirectoryWithSandbox,
   useRefreshedMyCharts,
 } from '../searchDirectory';
 import fixture from './fixtures/directory-response.json';
@@ -143,17 +147,28 @@ describe('searchMyChartDirectory', () => {
     expect(bundled).not.toContainKey('refreshedAt');
   });
 
-  it('offers the fake-mychart sandbox, and ranks it ahead of a real match', async () => {
-    setTestTransport(liveTransport());
-    const result = await searchMyChartDirectory('springfield');
-    expect(result.matches[0]?.hostname).toBe('fake-mychart.fanpierlabs.com');
-    expect(result.matches[0]?.name).toBe(SANDBOX_INSTANCE.name);
-
-    // …and by the words someone reaches for when looking for a demo.
-    for (const query of ['test', 'sandbox', 'fake-mychart']) {
-      const byAlias = await searchMyChartDirectory(query);
-      expect(byAlias.matches.some((m) => m.hostname === 'fake-mychart.fanpierlabs.com')).toBe(true);
+  it('never returns the fake-mychart sandbox, whatever is typed; its exact host finds it', async () => {
+    let sandboxProbes = 0;
+    setTestTransport((url) => {
+      if (url.includes('fake-mychart')) sandboxProbes++;
+      return Promise.resolve(
+        url.includes('fake-mychart')
+          ? new Response(null, { status: 308, headers: { Location: '/MyChart' } })
+          : new Response(JSON.stringify(fixture), { status: 200 }),
+      );
+    });
+    // Its name, its aliases, its town, part of its host, its whole host, its
+    // URL: an app showing these results to people would offer them a fake.
+    for (const query of [
+      'springfield', 'Springfield General Hospital (test)', 'test', 'sandbox', 'fake', 'mychart',
+      'fanpierlabs', 'fake-mychart', 'fake-mychart.fanpierlabs.com', 'https://fake-mychart.fanpierlabs.com/MyChart/',
+    ]) {
+      const result = await searchMyChartDirectory(query, { limit: MAX_DIRECTORY_SEARCH_LIMIT });
+      expect(result.matches.some((m) => m.slgId === SANDBOX_INSTANCE.slgId || m.hostname === 'fake-mychart.fanpierlabs.com')).toBe(false);
     }
+    // A search makes no request for it.
+    expect(sandboxProbes).toBe(0);
+    expect(await getMyChartSite('fake-mychart.fanpierlabs.com')).toMatchObject({ hostname: 'fake-mychart.fanpierlabs.com', name: SANDBOX_INSTANCE.name });
   });
 
   it('marks the sandbox unavailable when it is not serving, instead of hiding it', async () => {
@@ -166,8 +181,7 @@ describe('searchMyChartDirectory', () => {
         ? Promise.reject(new Error('getaddrinfo ENOTFOUND'))
         : Promise.resolve(new Response(JSON.stringify(fixture), { status: 200 })),
     );
-    const result = await searchMyChartDirectory('springfield');
-    const sandbox = result.matches.find((m) => m.hostname === 'fake-mychart.fanpierlabs.com');
+    const sandbox = await getMyChartSite('fake-mychart.fanpierlabs.com');
     expect(sandbox?.unavailable).toBe(SANDBOX_UNAVAILABLE_NOTE);
     expect(sandbox?.unavailable).toContain('ryan@fanpierlabs.com');
   });
@@ -183,11 +197,10 @@ describe('searchMyChartDirectory', () => {
           : new Response(JSON.stringify(fixture), { status: 200 }),
       );
     });
-    for (const query of ['springfield', 'sandbox']) {
-      const result = await searchMyChartDirectory(query);
-      expect(result.matches.find((m) => m.slgId === 'fake-mychart')?.unavailable).toBeUndefined();
+    for (const host of ['fake-mychart.fanpierlabs.com', 'https://fake-mychart.fanpierlabs.com/MyChart/']) {
+      expect((await getMyChartSite(host))?.unavailable).toBeUndefined();
     }
-    // Cached — a picker searching on every keystroke must not probe per stroke.
+    // Cached — a client looking it up again must not probe each time.
     expect(sandboxProbes).toBe(1);
   });
 
@@ -200,19 +213,8 @@ describe('searchMyChartDirectory', () => {
       setTestTransport((url) =>
         Promise.resolve(url.includes('fake-mychart') ? parked() : new Response(JSON.stringify(fixture), { status: 200 })),
       );
-      const result = await searchMyChartDirectory('springfield');
-      expect(result.matches.find((m) => m.slgId === 'fake-mychart')?.unavailable).toBe(SANDBOX_UNAVAILABLE_NOTE);
+      expect((await getMyChartSite('fake-mychart.fanpierlabs.com'))?.unavailable).toBe(SANDBOX_UNAVAILABLE_NOTE);
     }
-  });
-
-  it('does not probe the sandbox for a search that did not turn it up', async () => {
-    let sandboxProbes = 0;
-    setTestTransport((url) => {
-      if (url.includes('fake-mychart')) sandboxProbes++;
-      return Promise.resolve(new Response(JSON.stringify(fixture), { status: 200 }));
-    });
-    await searchMyChartDirectory('AACI');
-    expect(sandboxProbes).toBe(0);
   });
 
   it('renders the sandbox logo without Buffer, so it works in every client', () => {
@@ -238,5 +240,169 @@ describe('searchMyChartDirectory', () => {
     expect((await searchMyChartDirectory('a')).matches.length).toBeLessThanOrEqual(
       DEFAULT_DIRECTORY_SEARCH_LIMIT,
     );
+  });
+});
+
+describe('searchMyChartDirectoryWithSandbox', () => {
+  /** The sandbox answering as the live one does (`up`), or gone; counts its probes. */
+  function sandbox(up: boolean) {
+    const probes = { count: 0 };
+    setTestTransport((url) => {
+      if (!url.includes('fake-mychart')) return Promise.resolve(new Response(JSON.stringify(fixture), { status: 200 }));
+      probes.count++;
+      return up
+        ? Promise.resolve(new Response(null, { status: 308, headers: { Location: '/MyChart' } }))
+        : Promise.reject(new Error('getaddrinfo ENOTFOUND'));
+    });
+    return probes;
+  }
+  const isSandbox = (m: { slgId: string }) => m.slgId === SANDBOX_INSTANCE.slgId;
+
+  it('lists the sandbox, first, for the loose ways someone asks for it, while it is up', async () => {
+    sandbox(true);
+    for (const query of [
+      'fake mychart', 'Fake MyChart', 'fakemychart', 'fake-mychart', 'fake', 'test mychart', 'demo',
+      'test', 'sandbox', 'springfield', 'fake-mychart.fanpierlabs.com',
+    ]) {
+      const [first] = (await searchMyChartDirectoryWithSandbox(query)).matches;
+      expect(first && isSandbox(first)).toBe(true);
+    }
+  });
+
+  it('leaves the sandbox out while it is down, and still fills the limit with real ones', async () => {
+    sandbox(false);
+    expect((await searchMyChartDirectoryWithSandbox('fake mychart')).matches).toEqual([]);
+    const real = await searchMyChartDirectory('mychart', { limit: 3 });
+    const withSandbox = await searchMyChartDirectoryWithSandbox('mychart', { limit: 3 });
+    expect(withSandbox.matches).toEqual(real.matches);
+    expect(withSandbox.count).toBe(3);
+  });
+
+  it('otherwise answers as the plain search does, and probes only when the query turns the sandbox up', async () => {
+    const probes = sandbox(true);
+    expect(await searchMyChartDirectoryWithSandbox('AACI')).toEqual(await searchMyChartDirectory('AACI'));
+    expect(probes.count).toBe(0);
+    await searchMyChartDirectoryWithSandbox('fake mychart');
+    expect(probes.count).toBe(1);
+  });
+
+  it('refuses a blank query', async () => {
+    await expect(searchMyChartDirectoryWithSandbox('  ')).rejects.toThrow(/Pass a query/);
+  });
+});
+
+describe('getMyChartSite', () => {
+  it('finds a host in the checked-in list, with no request', async () => {
+    setTestTransport(() => Promise.reject(new Error('an exact lookup made a request')));
+    const site = await getMyChartSite('mychart.luriechildrens.org');
+    expect(site).toMatchObject({
+      slgId: '159',
+      hostname: 'mychart.luriechildrens.org',
+      loginUrl: 'https://mychart.luriechildrens.org/mychart/',
+    });
+  });
+
+  it('returns null for a host the directory does not list', async () => {
+    setTestTransport(() => Promise.reject(new Error('an exact lookup made a request')));
+    expect(await getMyChartSite('mychart.not-a-health-system.example')).toBeNull();
+  });
+
+  it('is exact: a host that is only a prefix of a listed one is not a match', async () => {
+    // The whole point over a search — "ochin.org" must not resolve to
+    // "mychart.ochin.org" and get credentials sent to it.
+    setTestTransport(() => Promise.reject(new Error('an exact lookup made a request')));
+    expect(await getMyChartSite('luriechildrens.org')).toBeNull();
+    expect(await getMyChartSite('mychart.luriechildrens.org.attacker.example')).toBeNull();
+  });
+
+  it('cannot be pushed out of range the way a limited search can', async () => {
+    // `searchMyChartDirectory(host, { limit: 10 })` + find-the-exact-hostname
+    // is the shape this replaces: it fails silently once ten entries outrank
+    // the host under its own name, and reads as "not listed" when it does.
+    useRefreshedMyCharts(
+      [
+        ...Array.from({ length: 30 }, (_, i) => ({
+          name: `crowded.example Health ${i}`,
+          url: `https://other-${i}.example/MyChart/`,
+          logoUrl: '',
+          slgId: `c${i}`,
+          aliases: [],
+        })),
+        { name: 'Wanted Health', url: 'https://crowded.example/MyChart/', logoUrl: '', slgId: 'wanted', aliases: [] },
+      ],
+      '2026-09-01T00:00:00.000Z',
+    );
+
+    const search = await searchMyChartDirectory('crowded.example', { limit: 10 });
+    expect(search.matches.find((m) => m.hostname === 'crowded.example')).toBeUndefined();
+    expect((await getMyChartSite('crowded.example'))?.slgId).toBe('wanted');
+  });
+
+  it('reads the same list a search reads, so the two agree on which hosts exist', async () => {
+    useRefreshedMyCharts(
+      [{ name: 'Saved Health', url: 'https://saved.example/MyChart/', logoUrl: '', slgId: 's1', aliases: [] }],
+      '2026-09-01T00:00:00.000Z',
+    );
+    expect((await getMyChartSite('saved.example'))?.slgId).toBe('s1');
+    // The refreshed list replaced the checked-in one for both.
+    expect(await getMyChartSite('mychart.luriechildrens.org')).toBeNull();
+
+    clearDirectoryCache();
+    expect(await getMyChartSite('saved.example')).toBeNull();
+    expect((await getMyChartSite('mychart.luriechildrens.org'))?.slgId).toBe('159');
+  });
+
+  it('accepts a login URL, a port, a trailing dot and any casing', async () => {
+    setTestTransport(() => Promise.reject(new Error('an exact lookup made a request')));
+    for (const given of [
+      'MyChart.LurieChildrens.org',
+      'https://mychart.luriechildrens.org/mychart/',
+      'mychart.luriechildrens.org:443',
+      'mychart.luriechildrens.org.',
+      // Userinfo names the host after the `@`; comparing the whole authority
+      // would make this a miss and refuse a legitimate login.
+      'https://someone@mychart.luriechildrens.org/mychart/',
+    ]) {
+      expect((await getMyChartSite(given))?.slgId).toBe('159');
+    }
+  });
+
+  it('returns a multi-tenant host\'s own portal, not whichever mount is listed first', async () => {
+    setTestTransport(() => Promise.reject(new Error('an exact lookup made a request')));
+    // mychart.fairview.org carries five mounts: the root one plus four
+    // affiliates (`/BFP/`, `/UMP/`, …).
+    const site = await getMyChartSite('mychart.fairview.org');
+    expect(site?.loginUrl).toBe('https://mychart.fairview.org/MyChart/');
+
+    // And a host carrying hundreds of equally deep tenant mounts (OCHIN hosts
+    // 245) resolves to the one the list carries first, not to no answer and
+    // not to a different one per call.
+    expect((await getMyChartSite('mychart.ochin.org'))?.slgId).toBe('432');
+  });
+
+  it('finds the sandbox, and marks it unavailable when it is not serving', async () => {
+    setTestTransport(() => Promise.reject(new Error('getaddrinfo ENOTFOUND')));
+    const down = await getMyChartSite('fake-mychart.fanpierlabs.com');
+    expect(down?.unavailable).toBe(SANDBOX_UNAVAILABLE_NOTE);
+
+    clearSandboxAvailabilityCache();
+    setTestTransport(() => Promise.resolve(new Response(null, { status: 308, headers: { Location: '/MyChart' } })));
+    expect((await getMyChartSite('fake-mychart.fanpierlabs.com'))?.unavailable).toBeUndefined();
+  });
+
+  it('does not probe the sandbox for any other host', async () => {
+    let sandboxProbes = 0;
+    setTestTransport((url) => {
+      if (url.includes('fake-mychart')) sandboxProbes++;
+      return Promise.resolve(new Response('', { status: 200 }));
+    });
+    await getMyChartSite('mychart.luriechildrens.org');
+    await getMyChartSite('nobody.example');
+    expect(sandboxProbes).toBe(0);
+  });
+
+  it('refuses a blank hostname rather than returning an arbitrary entry', async () => {
+    await expect(getMyChartSite('   ')).rejects.toThrow(/Pass a hostname/);
+    await expect(getMyChartSite('https://')).rejects.toThrow(/Pass a hostname/);
   });
 });
