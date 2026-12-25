@@ -7,11 +7,11 @@ import { serializeCredential, deserializeCredential, type PasskeyCredential } fr
 // Stored relative to the user's current working directory so credentials
 // live in the user's project, not inside node_modules (which gets nuked
 // on reinstall). Override with `MYCHART_PASSKEY_DIR=/abs/path` if needed.
-const PASSKEY_DIR = process.env.MYCHART_PASSKEY_DIR
+export const PASSKEY_DIR = process.env.MYCHART_PASSKEY_DIR
   ? path.resolve(process.env.MYCHART_PASSKEY_DIR)
   : path.join(process.cwd(), '.passkey-credentials');
 
-function getCredentialPath(hostname: string): string {
+export function getCredentialPath(hostname: string): string {
   return path.join(PASSKEY_DIR, `${hostname}.json`);
 }
 
@@ -26,13 +26,15 @@ export async function savePasskeyCredential(hostname: string, credential: Passke
     const ts = new Date().toISOString().replace(/[:.]/g, '-');
     const archivePath = path.join(PASSKEY_DIR, `${hostname}.${ts}.json`);
     await fs.promises.rename(basePath, archivePath);
-    console.log(`  Archived previous passkey to ${hostname}.${ts}.json`);
+    console.log(`  Archived previous passkey to ${archivePath}`);
   } catch {
     // No existing file — nothing to archive
   }
 
   await fs.promises.writeFile(basePath, serializeCredential(credential), 'utf-8');
-  console.log(`  Passkey credential saved to .passkey-credentials/${hostname}.json`);
+  // The real path, not a hardcoded `.passkey-credentials/…`: MYCHART_PASSKEY_DIR
+  // moves the store, and naming the wrong file sends you looking in the wrong place.
+  console.log(`  Passkey credential saved to ${basePath}`);
 }
 
 export async function loadPasskeyCredential(hostname: string): Promise<PasskeyCredential | null> {

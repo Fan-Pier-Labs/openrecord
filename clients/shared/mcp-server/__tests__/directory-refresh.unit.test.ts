@@ -6,7 +6,7 @@
  * Getting this wrong is silent — a list that never refreshes, or a crawl on
  * every launch — so it is pinned here with a stub network.
  */
-import { afterEach, describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it, setSystemTime } from 'bun:test';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -50,9 +50,24 @@ async function until(condition: () => boolean): Promise<void> {
   expect(condition()).toBe(true);
 }
 
+const realSetInterval = globalThis.setInterval;
+
+/** Stub `setInterval` to hand back the daily check instead of scheduling it. */
+function captureDailyCheck(): { run: () => void; everyMs: number } {
+  const captured = { run: () => {}, everyMs: 0 };
+  globalThis.setInterval = ((callback: () => void, ms: number) => {
+    captured.run = callback;
+    captured.everyMs = ms;
+    return { unref: () => {} };
+  }) as unknown as typeof setInterval;
+  return captured;
+}
+
 afterEach(() => {
   setTestTransport(null);
   clearDirectoryCache();
+  globalThis.setInterval = realSetInterval;
+  setSystemTime();
 });
 
 describe('startDirectoryRefresh', () => {
@@ -111,5 +126,48 @@ describe('startDirectoryRefresh', () => {
     startDirectoryRefresh(cache);
     await until(() => fs.existsSync(cache));
     expect((await searchMyChartDirectory('Refreshed Health')).source).toBe('refreshed');
+  });
+
+  it('refreshes a run that was fresh at startup once a daily check finds it over a month old', async () => {
+    const requests: string[] = [];
+    serveDirectory(requests);
+    const daily = captureDailyCheck();
+    const cache = tempCache({ refreshedAt: new Date().toISOString(), name: 'Saved Health' });
+    startDirectoryRefresh(cache);
+    await tick(50);
+    expect(requests).toEqual([]);
+    // Daily, not monthly: setTimeout cannot hold a month, and overflows to firing at once.
+    expect(daily.everyMs).toBe(24 * 60 * 60 * 1000);
+
+    setSystemTime(new Date(Date.now() + 31 * 24 * 60 * 60 * 1000));
+    daily.run();
+    await until(() => fs.readFileSync(cache, 'utf8').includes('Refreshed Health'));
+  });
+
+  it('keeps searching the saved run when a refresh fails, and the next daily check tries again', async () => {
+    const requests: string[] = [];
+    let epicUp = false;
+    setTestTransport((url) => {
+      requests.push(url);
+      if (!epicUp) return Promise.resolve(new Response('', { status: 503 }));
+      if (url.includes('/cached-api/help/organizations/')) {
+        const organizations = [{ slgId: 'r1', name: 'Refreshed Health', loginUrl: 'https://refreshed.example/MyChart/' }];
+        return Promise.resolve(new Response(JSON.stringify({ organizations }), { status: 200 }));
+      }
+      return Promise.resolve(new Response(LOGIN_PAGE, { status: 200 }));
+    });
+    const daily = captureDailyCheck();
+    const cache = tempCache({ refreshedAt: new Date(Date.now() - 31 * 24 * 60 * 60 * 1000).toISOString(), name: 'Saved Health' });
+    const saved = fs.readFileSync(cache, 'utf8');
+    startDirectoryRefresh(cache);
+
+    await until(() => requests.length > 0);
+    await tick(50);
+    expect(fs.readFileSync(cache, 'utf8')).toBe(saved);
+    expect((await searchMyChartDirectory('Saved Health')).matches[0]?.slgId).toBe('s1');
+
+    epicUp = true;
+    daily.run();
+    await until(() => fs.readFileSync(cache, 'utf8').includes('Refreshed Health'));
   });
 });

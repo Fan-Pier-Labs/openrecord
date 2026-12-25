@@ -346,6 +346,12 @@ error reporting that was not put in `message`. A wrapping error carries its caus
 forward in its own (`assertProxyReadContext` does). Errors thrown by libraries — a `JSON.parse`
 quoting the start of its input, say — are outside this, and land in reporting as they are.
 
+**The cause itself is a code, never the wording.** `shared/errorCodes.ts` holds the enum; `err.code`
+carries it, and so does `code` on `LoginResult`, `TwoFaResult` and the login-mode outcomes, which
+report most failures without throwing at all. A consumer branches and logs on the code —
+`code`, `status`, `path` and `message` are all free of chart data, which is what makes them safe to
+put in a log line. The contract, the full list and how to add one: [Error codes](error-codes.md).
+
 ## Mount discovery (`scrapers/myChart/auth/login.ts`)
 
 `determineFirstPathPart` works out where MyChart lives on a hostname — the prefix its routes sit
@@ -462,9 +468,12 @@ and had quietly stopped matching anything.
   patient's chart. The account id tools accept is `username@hostname`, resolved by `lookupAccount`
   in `clients/shared/mcp-server/credential-store.ts` on a perfect hostname + username match or not at all — no
   hostname-only or fuzzy fallback. `search_mycharts` is a registry capability rather than a meta
-  tool, and offers a built-in **Springfield General Hospital (test)** instance pointing at
-  `fake-mychart.fanpierlabs.com` (`SANDBOX_INSTANCE` in
-  `scrapers/list-all-mycharts/searchDirectory.ts`). See `clients/claude-desktop-extension/README.md`.
+  tool, and lists only real health systems, except in the extension: its host sets
+  `searchFindsSandbox`, so its search also lists the built-in **Springfield General Hospital
+  (test)** instance at `fake-mychart.fanpierlabs.com` (`SANDBOX_INSTANCE` in
+  `scrapers/list-all-mycharts/searchDirectory.ts`) for a query that matches it, while it is up.
+  The npm package (library, CLI, `mcp` command) never lists it; `getMyChartSite` finds it by host.
+  See `clients/claude-desktop-extension/README.md`.
 - **Mobile app** (`clients/expo-app/`) — tools come from `src/lib/ai/tool-catalog.ts`, derived from the
   registry and kept free of React Native imports so tests can read it;
   `src/lib/scrapers/session-manager.ts` dispatches every one through `executeCapability`, and

@@ -74,6 +74,9 @@ are opaque and specific to the instance.
 | `download_billing_statement` | `record_id` | `get_billing` → a statement's `RecordID` |
 | `download_document` | `document_id` | `get_documents` → a document's `dcsID` |
 | `get_letter_details` | `hno_id`, `csn` | `get_letters` |
+| `get_appointment_slots` | `provider_id`, `reason_for_visit_id` | `get_scheduling_options` → `providers[].ID` and `reasonsForVisit[].Id` |
+| `schedule_appointment` | `slot_start_utc` (plus the ids it was searched with) | `get_appointment_slots` → `slots[].DisplayDateTimeUtc` |
+| `get_appointment_slots` with `reschedule_csn`, `reschedule_appointment` | `csn` | `get_upcoming_visits` → `visits[].Csn` (only where `CanReschedule`) |
 | `update_emergency_contact`, `remove_emergency_contact` | `id` | `get_emergency_contacts` |
 | `switch_proxy_target` | `patient` | `list_proxy_targets` → a patient name, or `me` |
 | `lookup_npi` | `npi` | `get_care_team` → each provider's `npi`, or `search_npi_registry` |
@@ -144,6 +147,11 @@ description.
 | `get_visit_notes` | List the clinical notes (operative, progress, anesthesia, …) attached to a past visit. | `csn` | `getVisitNotes(csn)` |
 | `get_note_content` | Fetch the rendered content of a single clinical note listed by get_visit_notes. | `csn`<br>`lrp_id`<br>`hno_id`<br>`hno_dat` | `getNoteContent({ csn, lrpId, hnoId, hnoDat })` |
 | `get_visit_avs` | The After Visit Summary for a past visit. | `csn` | `getVisitAVS(csn)` |
+| `get_scheduling_options` | The providers this patient has seen before that MyChart lets them book online, with each one’s locations and the reasons for visit it can be booked for. | — | `getSchedulingOptions()` |
+| `get_appointment_slots` | Open appointment times with one provider for one reason for visit, earliest first, searched the way MyChart’s Schedule an Appointment page does. | `provider_id` _(optional)_<br>`reason_for_visit_id` _(optional)_<br>`start_date` _(optional)_<br>`reschedule_csn` _(optional)_<br>`max_pages` _(optional)_ | `getAppointmentSlots({ providerId, … })` |
+| `schedule_appointment`<br>**writes** | Book one open time from get_appointment_slots with a provider the patient has seen before. | `provider_id`<br>`slot_start_utc`<br>`reason_for_visit_id` _(optional)_<br>`department_id` _(optional)_<br>`comments` _(optional)_ | `scheduleAppointment({ providerId, slotStartUtc, comments })` |
+| `reschedule_appointment`<br>**writes** | Move an upcoming appointment MyChart lets the patient reschedule online (CanReschedule true in get_upcoming_visits) to an open time from get_appointment_slots with reschedule_csn. | `csn`<br>`slot_start_utc`<br>`provider_id` _(optional)_<br>`reason_for_visit_id` _(optional)_<br>`comments` _(optional)_<br>`reschedule_reason` _(optional)_ | `rescheduleAppointment({ rescheduleCsn, slotStartUtc, comments })` |
+| `cancel_appointment`<br>**writes** | Cancel an upcoming appointment MyChart lets the patient cancel online (CanDirectlyCancel true in get_upcoming_visits). | `csn`<br>`comments` _(optional)_<br>`reason` _(optional)_ | `cancelAppointment({ csn, comments })` |
 
 ### Results
 
@@ -192,6 +200,9 @@ description.
 | `get_activity_feed`<br>_less used_ | Recent account activity feed items. | — | `getActivityFeed()` |
 | `get_education_materials`<br>_less used_ | Patient education materials assigned by the care team. | — | `getEducationMaterials()` |
 | `get_ehi_export`<br>_less used_ | Electronic Health Information export templates this instance offers. | — | `getEhiExportTemplates()` |
+| `request_ehi_export`<br>_less used_, **write** | File an EHI export request — the whole chart in one package, built by Epic over hours to days. Not withdrawable from here; confirm with `get_requested_records`. | `template_id`, `comment` | `requestEhiExport(params)` |
+| `get_requested_records`<br>_less used_ | Record releases MyChart is preparing or holding — the status poll for `request_ehi_export`. | — | `getRequestedRecords()` |
+| `download_requested_record`<br>_less used_ | Download one released record package (an EHI export, a "download my record" bundle or an ROI release) as the file MyChart serves for it. | `release_id` | `downloadRequestedRecord(releaseId)` |
 | `get_linked_accounts`<br>_less used_ | MyChart accounts at other organizations that are linked to this one. | — | `getLinkedMyChartAccounts()` |
 
 ### Emergency contacts
@@ -227,7 +238,7 @@ description.
 
 | Capability | What it does | Arguments | `MyChartClient` method |
 | --- | --- | --- | --- |
-| `register_passkey`<br>**account settings** · _less used_ | Register a passkey on this MyChart account so future logins skip the password and the 2FA prompt. | — | `setupPasskey()` |
+| `register_passkey`<br>**account settings** · _less used_ | Register a passkey on this MyChart account so future logins skip the password and the 2FA prompt. It is listed in MyChart's security settings as "OpenRecord" unless a name is given. | `name` _(optional)_ | `setupPasskey(name)` |
 | `list_passkeys`<br>**account settings** · _less used_ | List the passkeys registered on this MyChart account. | — | `listPasskeys()` |
 | `delete_passkey`<br>**account settings** · _less used_ | Delete a passkey from the MyChart account by rawId, or every registered passkey when no id is given. | `raw_id` _(optional)_ | `deletePasskey(rawId)` |
 | `setup_totp`<br>**account settings** · _less used_ | Turn on authenticator-app (TOTP) two-factor authentication and store the secret locally so future logins can generate their own codes. | — | `setupTotp(password)` |

@@ -25,6 +25,13 @@ type FakeServer = {
   doLogin?: { body: string; url?: string }
   /** Whether the 2FA SendCode endpoint reports success. Defaults to true. */
   sendCodeSucceeds?: boolean
+  /**
+   * When set, SendCode reports success only for a body containing this string
+   * — how a real instance answers a parameter shape it doesn't take.
+   */
+  sendCodeOnlyAccepts?: string
+  /** HTML served for a GET of the 2FA page (the device-check hop lands here). */
+  secondaryValidationPage?: string
 }
 
 type Call = { url: string; method: string; body?: string | undefined }
@@ -49,11 +56,16 @@ function fakeMyChart(server: FakeServer) {
       return new Response(server.loginPage ?? TOKEN_INPUT, { status: 200 })
     }
     if (url.includes('/SecondaryValidation/SendCode')) {
-      const ok = server.sendCodeSucceeds ?? true
+      const body = typeof init.body === 'string' ? init.body : ''
+      const shapeTaken = !server.sendCodeOnlyAccepts || body.includes(server.sendCodeOnlyAccepts)
+      const ok = (server.sendCodeSucceeds ?? true) && shapeTaken
       return new Response(JSON.stringify({ Success: ok }), { status: 200 })
     }
     if (url.includes('/SecondaryValidation/GetSMSConsentStrings')) {
       return new Response('{}', { status: 200 })
+    }
+    if (url.includes('/Authentication/SecondaryValidation')) {
+      return new Response(server.secondaryValidationPage ?? '', { status: 200 })
     }
     if (url.includes('/Authentication/Login/DoLogin')) {
       const res = server.doLogin ?? { body: HOME_PAGE }
@@ -250,6 +262,62 @@ describe('credential encoding', () => {
   })
 })
 
+describe('the device-check interstitial', () => {
+  // mychart.tgh.org answers /Authentication/SecondaryValidation with a shell
+  // that only runs devicecheckcontroller.min.js, which redirects to the same
+  // path with ?ranDeviceCheck=1 — in JS, so following HTTP redirects isn't
+  // enough. Reading the shell as the challenge page is #670: no controller, no
+  // delivery method, no masked contact, because none of them are on it.
+  const SHELL = `<html><body>
+    <script src="/MyChart/scripts/common/devicecheckcontroller.min.js"></script>
+    </body></html>`
+  const CHALLENGE = `<html><body>secondaryvalidationcontroller
+    ${TOKEN_INPUT}
+    <p>Enter the code we sent to ***-***-1234</p>
+    </body></html>`
+
+  it('asks for the challenge page itself, and reads delivery off that', async () => {
+    const { calls } = fakeMyChart({
+      doLogin: { body: SHELL, url: `https://${HOST}/MyChart/Authentication/SecondaryValidation` },
+      secondaryValidationPage: CHALLENGE,
+    })
+
+    const result = await myChartUserPassLogin({ hostname: HOST, user: 'u', pass: SECRET_PASSWORD })
+
+    expect(result.state).toBe('need_2fa')
+    expect(result.twoFaDelivery?.method).toBe('sms')
+    expect(result.twoFaDelivery?.contact).toBe('***-***-1234')
+    expect(calls.some((c) => c.url.includes('ranDeviceCheck=1'))).toBe(true)
+  })
+
+  it('does not take the hop when the page carries the challenge as well', async () => {
+    // Some instances load both scripts on the real page; the device check
+    // having run is not a reason to go round again.
+    const { calls } = fakeMyChart({
+      doLogin: {
+        body: CHALLENGE.replace('<html><body>', '<html><body><script src="devicecheckcontroller.min.js"></script>'),
+        url: `https://${HOST}/MyChart/Authentication/SecondaryValidation`,
+      },
+    })
+
+    const result = await myChartUserPassLogin({ hostname: HOST, user: 'u', pass: SECRET_PASSWORD })
+
+    expect(result.state).toBe('need_2fa')
+    expect(calls.some((c) => c.url.includes('ranDeviceCheck'))).toBe(false)
+  })
+
+  it('does not take the hop when the challenge page came back directly', async () => {
+    const { calls } = fakeMyChart({
+      doLogin: { body: CHALLENGE, url: `https://${HOST}/MyChart/Authentication/SecondaryValidation` },
+    })
+
+    const result = await myChartUserPassLogin({ hostname: HOST, user: 'u', pass: SECRET_PASSWORD })
+
+    expect(result.state).toBe('need_2fa')
+    expect(calls.some((c) => c.url.includes('ranDeviceCheck'))).toBe(false)
+  })
+})
+
 describe('login response classification', () => {
   it('reports logged_in when the response is the MyChart home page', async () => {
     fakeMyChart({ doLogin: { body: HOME_PAGE } })
@@ -338,5 +406,123 @@ describe('login response classification', () => {
     const result = await myChartUserPassLogin({ hostname: HOST, user: 'u', pass: 'p' })
     expect(result.state).toBe('error')
     expect(result.error).toBe('could not find request verification token')
+  })
+
+  // The controller is lowercased in the script URL and capitalised in the script
+  // itself, and an instance carries one or the other. The check used to run
+  // against the raw body, so a page that only names the class went unrecognised
+  // unless the landing URL happened to say SecondaryValidation too.
+  it('recognises the 2FA page when only the capitalised controller name is on it', async () => {
+    fakeMyChart({
+      doLogin: {
+        body: `<html><body>
+          <input name="__RequestVerificationToken" value="2fa_token_123" />
+          <script>new SecondaryValidationController({ workflow: 1 });</script>
+          <button>Email to me</button>
+        </body></html>`,
+        url: `https://${HOST}/MyChart/Authentication/Challenge`,
+      },
+    })
+    const result = await myChartUserPassLogin({ hostname: HOST, user: 'u', pass: 'p' })
+    expect(result.state).toBe('need_2fa')
+    expect(result.twoFaDelivery?.method).toBe('email')
+  })
+
+  // A React-rendered 2FA page has no buttons and no paragraphs — the choice and
+  // the masked contact are in the model JSON. This markup is modelled on that
+  // shape, not captured from an instance; what it pins down is that the only
+  // hint being inside a script still produces a delivery method, and one
+  // SendCode rather than a walk through every shape.
+  it('reads the delivery method out of an embedded model when the page has no buttons', async () => {
+    const { calls } = fakeMyChart({
+      doLogin: {
+        body: `<html><body><div id="react-root"></div>
+          <input name="__RequestVerificationToken" value="2fa_token_123" />
+          <script>window.model = {"twoFactor":{"maskedPhone":"***-***-1234","workflow":1}};</script>
+        </body></html>`,
+        url: `https://${HOST}/MyChart/Authentication/SecondaryValidation`,
+      },
+    })
+    const result = await myChartUserPassLogin({ hostname: HOST, user: 'u', pass: 'p' })
+    expect(result.state).toBe('need_2fa')
+    expect(result.twoFaDelivery?.method).toBe('sms')
+    expect(result.twoFaDelivery?.contact).toBe('***-***-1234')
+
+    const sendCodes = calls.filter((c) => c.url.includes('SendCode'))
+    expect(sendCodes).toHaveLength(1)
+    expect(sendCodes[0]!.body).toContain('deliveryMethodSMS=true')
+  })
+
+  it('tries the newer SMS shape before the legacy one', async () => {
+    const { calls } = fakeMyChart({
+      doLogin: {
+        body: `<html><body>secondaryvalidationcontroller
+          <input name="__RequestVerificationToken" value="2fa_token_123" />
+          <button>Text to my phone</button>
+        </body></html>`,
+      },
+      sendCodeOnlyAccepts: 'deliveryMethodEmail=false',
+    })
+    const result = await myChartUserPassLogin({ hostname: HOST, user: 'u', pass: 'p' })
+    expect(result.twoFaDelivery?.method).toBe('sms')
+
+    const bodies = calls.filter((c) => c.url.includes('SendCode')).map((c) => c.body)
+    expect(bodies).toEqual([
+      'deliveryMethodSMS=true&resendCode=false&workflow=1',
+      'deliveryMethodEmail=false&resendCode=false&workflow=1',
+    ])
+  })
+
+  // Every SendCode POST is a chance that the instance texts or emails the
+  // person, so the walk must never send the same shape twice and must never
+  // exceed the three shapes that exist. The previous code re-tried the detected
+  // channel's shape inside the fallback: an SMS page refusing the legacy shape
+  // got it posted twice, and an email page got the email shape posted twice.
+  const detectionCases: Array<[string, string]> = [
+    ['both channels', '<button>Email to me</button><button>Text to my phone</button>'],
+    ['email only', '<button>Email to me</button>'],
+    ['SMS only', '<button>Text to my phone</button>'],
+    ['no channel named', '<p>Enter your code</p>'],
+  ]
+
+  for (const [label, choice] of detectionCases) {
+    it(`never posts the same SendCode shape twice (${label})`, async () => {
+      const { calls } = fakeMyChart({
+        doLogin: {
+          body: `<html><body>secondaryvalidationcontroller
+            <input name="__RequestVerificationToken" value="2fa_token_123" />
+            ${choice}
+          </body></html>`,
+        },
+        // The worst case: nothing is accepted, so the walk runs to the end.
+        sendCodeSucceeds: false,
+      })
+      await myChartUserPassLogin({ hostname: HOST, user: 'u', pass: 'p' })
+
+      const bodies = calls.filter((c) => c.url.includes('SendCode')).map((c) => c.body)
+      expect(new Set(bodies).size).toBe(bodies.length)
+      expect(bodies.length).toBeLessThanOrEqual(3)
+    })
+  }
+
+  // Every shape refused means no code was sent anywhere. Reporting SMS here —
+  // which the old `else` branch did — sends a person to watch a phone that will
+  // never buzz, so the result has to say nothing instead.
+  it('reports no delivery method when every SendCode shape is refused', async () => {
+    const { calls } = fakeMyChart({
+      doLogin: {
+        body: `<html><body>secondaryvalidationcontroller
+          <input name="__RequestVerificationToken" value="2fa_token_123" />
+          <button>Text to my phone</button>
+        </body></html>`,
+      },
+      sendCodeSucceeds: false,
+    })
+    const result = await myChartUserPassLogin({ hostname: HOST, user: 'u', pass: 'p' })
+    expect(result.state).toBe('need_2fa')
+    expect(result.twoFaDelivery).toBeUndefined()
+
+    // The detected channel's shapes, then the rest — each shape tried once.
+    expect(calls.filter((c) => c.url.includes('SendCode'))).toHaveLength(3)
   })
 })

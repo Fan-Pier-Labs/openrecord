@@ -21,7 +21,7 @@ export {
   type ProxySelectorModel,
 } from './proxySelector';
 
-export { homePage, messagesPage, visitsPage } from './overview';
+export { cancelAppointmentPage, homePage, messagesPage, visitsPage } from './overview';
 
 export {
   medicationsPage, allergiesPage, healthIssuesPage, immunizationsPage,

@@ -67,6 +67,11 @@ Clinical documents and visit records filed to the chart — the "Document Center
   body and no Content-Type**. `text/html` is a real document type here — an
   e-signed document is HTML, 8 of 42 — so "a web page where the file should be"
   is only a failure when MyChart itself did not say the file was HTML.
+- **An HTML document is served as a bare `<main>` fragment** (7 of 7 on another
+  live instance): no doctype, charset or `<body>`. `fetchDcsFile` wraps one in a
+  minimal document (doctype, `<meta charset>` from the response or UTF-8, the
+  display name as `<title>`) so it opens as a page; a body that is already a
+  document is left alone. MyChart's stylesheet is not inlined.
 - **The identifiers are long.** `dcsID` measured 85-94 characters, `docID` 82-114,
   `dat` 82-92 — all past the 60-character table-cell limit in
   [`processors/markdown.ts`](../../processors/markdown.ts), which is why concise

@@ -2,8 +2,10 @@
 
 import type { McpHost } from '../../shared/mcp-server/host';
 import { version } from '../manifest.json';
+import { registerBrowserImportTools } from './browser-import-tools';
 import { registerCalendarTools } from './calendar-tools';
 import { calendarSyncStatus } from './google-calendar/applet';
+import { registerTelemetryTool } from './telemetry-tool';
 
 /**
  * The extension as a host of the shared MCP server. The setup widget's page is
@@ -12,6 +14,12 @@ import { calendarSyncStatus } from './google-calendar/applet';
 export const MCPB_HOST: McpHost = {
   app: 'mcpb',
   version,
-  registerExtraTools: registerCalendarTools,
+  registerExtraTools: (server) => {
+    registerBrowserImportTools(server);
+    registerCalendarTools(server);
+    registerTelemetryTool(server);
+  },
   listAccountsExtra: () => ({ calendarSync: calendarSyncStatus() }),
+  // Someone trying OpenRecord out can find the demo MyChart by searching for it.
+  searchFindsSandbox: true,
 };

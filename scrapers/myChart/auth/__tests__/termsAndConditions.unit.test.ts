@@ -2,7 +2,7 @@
 
 import { describe, it, expect, mock } from 'bun:test'
 import { MyChartRequest } from '../../core/myChartRequest'
-import { acceptTermsAndConditions } from '../termsAndConditions'
+import { acceptTermsAndConditions, landedOnTermsAndConditions } from '../termsAndConditions'
 
 /**
  * Helper to create a MyChartRequest with a mocked transport.
@@ -219,5 +219,34 @@ describe('acceptTermsAndConditions', () => {
       expect(calledUrls.length).toBe(3)
       expect(calledUrls[2]).toContain('/UCSFMyChart/Authentication/AcceptTerms')
     })
+  })
+})
+
+describe('landedOnTermsAndConditions', () => {
+  it('matches on the URL', () => {
+    expect(landedOnTermsAndConditions(
+      'https://ucsfmychart.ucsfmedicalcenter.org/UCSFMyChart/Authentication/TermsConditions',
+      '<html><body>Please accept</body></html>',
+    )).toBe(true)
+  })
+
+  it('matches on the body when the URL is not Home', () => {
+    expect(landedOnTermsAndConditions(
+      'https://example.com/MyChart/Authentication/Login',
+      '<html><body>Please accept the Terms and Conditions</body></html>',
+    )).toBe(true)
+  })
+
+  it('does not match a Home page whose assets are named termsconditions', () => {
+    // UCSF's Home page links /areas/authentication/scripts/termsconditions.min.js;
+    // matching on the body alone sent every login into the T&C flow.
+    expect(landedOnTermsAndConditions(
+      'https://ucsfmychart.ucsfmedicalcenter.org/UCSFMyChart/Home',
+      '<html><head><script src="/UCSFMyChart/areas/authentication/scripts/termsconditions.min.js"></script></head><body>Welcome</body></html>',
+    )).toBe(false)
+  })
+
+  it('does not match an ordinary page', () => {
+    expect(landedOnTermsAndConditions('https://example.com/MyChart/Home', '<html><body>Welcome</body></html>')).toBe(false)
   })
 })

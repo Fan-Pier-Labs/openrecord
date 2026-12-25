@@ -4,14 +4,19 @@ import { afterAll, beforeAll, describe, it, expect, mock } from 'bun:test'
 import { MyChartRequest } from '../../core/myChartRequest'
 import {
   checkProxyContext,
+  isOnAccountHolder,
+  ensureAccountOwnerIsSelected,
   compareProfileNames,
   discoverProxyTargets,
   findProxyTarget,
+  ProxyDiscoveryFailedError,
   switchProxyTarget,
   verifyActiveProxyTarget,
   withProxyTarget,
   type ProxyTarget,
 } from '../proxyContext'
+import { SessionExpiredError } from '../../core/makeAuthenticatedRequest'
+import { myChartErrorCode } from '../../../../shared/errorCodes'
 import type { RequestConfig } from '../../core/types'
 import { resetLogSink, silenceLogger } from '../../../../shared/logger'
 
@@ -54,6 +59,18 @@ function htmlResponse(body: string, init?: ResponseInit): Response {
     headers: { 'Content-Type': 'text/html' },
     ...init,
   })
+}
+
+/**
+ * Epic's error surface on the November 2025 release: the FiveHundred →
+ * `/Home/Error?code=14` bounce ends on a **200 HTML page**, so the only trace
+ * of the failure is the URL the response came from. `Response.url` is
+ * read-only on a constructed response, hence the defineProperty.
+ */
+function errorPageResponse(): Response {
+  const resp = htmlResponse('<html><head><title>MyChart - Oops!</title></head><body>Try again later.</body></html>')
+  Object.defineProperty(resp, 'url', { value: 'https://mychart.example.org/MyChart/Home/Error?code=14' })
+  return resp
 }
 
 function profileHtml(name = 'Alex Patient', dob = '1/2/2000'): string {
@@ -277,6 +294,131 @@ describe('proxyContext', () => {
     const targets = await discoverProxyTargets(req)
     expect(targets[0]!.isSelf).toBe(true)
     expect(targets[0]!.id).toBe(SELF_ID)
+  })
+
+  // ── Empty is not the same as unknown (#646) ─────────────────────────────
+  // An empty result and a failed discovery used to be the same value, so a
+  // consumer deciding "am I reading the account holder's chart?" from the list
+  // read a failure as "nothing to worry about". Each case below pins one side.
+
+  it('reports no records for a single-patient account the portal answered about', async () => {
+    // The JSON surface answered, and the account reaches nothing else. The
+    // empty array is a fact here, and nothing may throw.
+    const req = requestWithMockedResponses((config) => {
+      if (config.path?.startsWith('/ProxySwitch')) return jsonResponse({ ProxySubjectList: [] })
+      if (config.path === '/Home') return htmlResponse('<html><body><h1>Welcome</h1></body></html>')
+      throw new Error(`Unexpected request ${JSON.stringify(config)}`)
+    })
+
+    expect(await discoverProxyTargets(req)).toEqual([])
+  })
+
+  it('reports no records when the portal serves no proxy surface at all', async () => {
+    // /ProxySwitch is not deployed and Home carries no selector. A healthy
+    // Home page with nothing to parse is the portal saying there is nothing
+    // to switch to — the shape every single-patient account on an
+    // HTML-discovery instance has, which must keep working.
+    const req = requestWithMockedResponses((config) => {
+      if (config.path?.startsWith('/ProxySwitch')) return new Response('Not Found', { status: 404 })
+      if (config.path === '/Home') return htmlResponse('<html><body><h1>Welcome</h1></body></html>')
+      throw new Error(`Unexpected request ${JSON.stringify(config)}`)
+    })
+
+    expect(await discoverProxyTargets(req)).toEqual([])
+  })
+
+  it('throws rather than reporting no records when neither surface answered', async () => {
+    // The JSON surface broke and Home came back as Epic's error page — a 200
+    // HTML body, so only the URL it came from gives the failure away.
+    const req = requestWithMockedResponses((config) => {
+      if (config.path?.startsWith('/ProxySwitch')) return new Response('boom', { status: 500 })
+      if (config.path === '/Home') return errorPageResponse()
+      throw new Error(`Unexpected request ${JSON.stringify(config)}`)
+    })
+
+    const err = await discoverProxyTargets(req).then(() => null, (e: unknown) => e)
+    expect(err).toBeInstanceOf(ProxyDiscoveryFailedError)
+    expect((err as ProxyDiscoveryFailedError).reasons).toHaveLength(2)
+    expect((err as ProxyDiscoveryFailedError).message).toContain('HTTP 500')
+    // The whole point: it must not read as "this account has no other records".
+    expect((err as ProxyDiscoveryFailedError).message).toContain('not the same as having no family-member records')
+    // Branching on the cause must not mean matching on that prose.
+    expect(myChartErrorCode(err)).toBe('MYCHART_PROXY_DISCOVERY_FAILED')
+  })
+
+  it('throws when the Home selector is present but no record can be read from it', async () => {
+    // A failed parse of markup that IS the proxy selector — the instance
+    // changed its class names, or an anchor lost its name span. Zero targets
+    // here says nothing about the account.
+    const req = requestWithMockedResponses((config) => {
+      if (config.path?.startsWith('/ProxySwitch')) return new Response('Not Found', { status: 404 })
+      if (config.path === '/Home') {
+        return htmlResponse(`
+          <a class="proxySubjectLink" data-id="${SELF_ID}" href="/MyChart/inside.asp"><span class="renamed-class">Account Holder</span></a>
+          <a class="proxySubjectLink" data-id="${CHILD_ID}" href="/MyChart/inside.asp?mode=proxyswitch&eid=${CHILD_ID}"><span class="renamed-class">Jordan Patient</span></a>
+        `)
+      }
+      throw new Error(`Unexpected request ${JSON.stringify(config)}`)
+    })
+
+    await expect(discoverProxyTargets(req)).rejects.toBeInstanceOf(ProxyDiscoveryFailedError)
+  })
+
+  it('throws when the ProxySwitch payload lists records none of which can be read', async () => {
+    const req = requestWithMockedResponses((config) => {
+      if (config.path?.startsWith('/ProxySwitch')) {
+        // Every entry missing the one field that makes it usable.
+        return jsonResponse({ ProxySubjectList: [{ Id: SELF_ID, IsSelf: true }, { Id: CHILD_ID }] })
+      }
+      if (config.path === '/Home') return errorPageResponse()
+      throw new Error(`Unexpected request ${JSON.stringify(config)}`)
+    })
+
+    await expect(discoverProxyTargets(req)).rejects.toBeInstanceOf(ProxyDiscoveryFailedError)
+  })
+
+  it('throws when ProxySwitch answers something that is not the proxy payload', async () => {
+    const req = requestWithMockedResponses((config) => {
+      if (config.path?.startsWith('/ProxySwitch')) return jsonResponse({ Message: 'An error has occurred.' })
+      if (config.path === '/Home') return errorPageResponse()
+      throw new Error(`Unexpected request ${JSON.stringify(config)}`)
+    })
+
+    const err = await discoverProxyTargets(req).then(() => null, (e: unknown) => e)
+    expect(err).toBeInstanceOf(ProxyDiscoveryFailedError)
+    expect((err as ProxyDiscoveryFailedError).message).toContain('no ProxySubjectList array')
+  })
+
+  it('still reports a proxy-capable account when only the JSON surface answers', async () => {
+    const req = requestWithMockedResponses((config) => {
+      if (config.path?.startsWith('/ProxySwitch')) return jsonResponse(proxySwitchPayload())
+      throw new Error(`Unexpected request ${JSON.stringify(config)}`)
+    })
+
+    const targets = await discoverProxyTargets(req)
+    expect(targets).toHaveLength(2)
+    expect(targets.filter(t => t.isSelf)).toHaveLength(1)
+  })
+
+  it('takes the portal\'s own empty payload even when the Home fallback then fails', async () => {
+    // /ProxySwitch parsed and listed nothing. That is the one surface captured
+    // from live instances, so its answer stands; the broken Home page does not
+    // turn a real answer into an error.
+    const req = requestWithMockedResponses((config) => {
+      if (config.path?.startsWith('/ProxySwitch')) return jsonResponse({ ProxySubjectList: [] })
+      if (config.path === '/Home') return errorPageResponse()
+      throw new Error(`Unexpected request ${JSON.stringify(config)}`)
+    })
+
+    expect(await discoverProxyTargets(req)).toEqual([])
+  })
+
+  it('rethrows SessionExpiredError instead of turning it into a discovery failure', async () => {
+    const req = requestWithMockedResponses(() => htmlResponse(
+      '<html><body class="isPrelogin"><form action="/MyChart/Authentication/Login/DoLogin"></form></body></html>',
+    ))
+
+    await expect(discoverProxyTargets(req, { autoRenew: false })).rejects.toBeInstanceOf(SessionExpiredError)
   })
 
   it('switches proxy context and verifies the selected target', async () => {
@@ -917,5 +1059,83 @@ describe('checkProxyContext', () => {
     const check = await checkProxyContext(r)
     expect(check.active).toBe(true)
     expect(check.wanted).toBeNull()
+  })
+
+  describe('isOnAccountHolder', () => {
+    it('true on the account holder\'s own record', async () => {
+      expect(await isOnAccountHolder(req(SELF_ID))).toBe(true)
+    })
+
+    it('false on a family member\'s record', async () => {
+      expect(await isOnAccountHolder(req(CHILD_ID))).toBe(false)
+    })
+
+    it('true by the profile name when the portal reports no selection', async () => {
+      expect(await isOnAccountHolder(req(SELF_ID, { reportSelection: false }))).toBe(true)
+    })
+
+    it('null when the portal can\'t tell which record is active', async () => {
+      expect(await isOnAccountHolder(req(CHILD_ID, { reportSelection: false, profileName: 'Someone Unrelated' }))).toBeNull()
+    })
+
+    it('true on an account that reaches no other record', async () => {
+      const r = requestWithMockedResponses((config) => {
+        if (config.path?.startsWith('/ProxySwitch')) return jsonResponse({ ProxySubjectList: [] })
+        if (config.path === '/Home') return htmlResponse(profileHtml('Solo Patient'))
+        throw new Error(`Unexpected request ${JSON.stringify(config)}`)
+      })
+      expect(await isOnAccountHolder(r)).toBe(true)
+    })
+  })
+})
+
+describe('ensureAccountOwnerIsSelected', () => {
+  /** A family account whose /ProxySwitch and /Home both follow the active record, as a real portal's do. */
+  function family(start: string, opts?: { switchLandsOn?: string }) {
+    let activeId = start
+    const switched: string[] = []
+    const req = requestWithMockedResponses((config) => {
+      if (config.path?.startsWith('/ProxySwitch')) return jsonResponse(proxySwitchPayload(activeId))
+      if (config.url?.includes('/MyChart/inside.asp')) {
+        switched.push(config.url)
+        activeId = opts?.switchLandsOn ?? SELF_ID
+        return new Response('', { status: 302, headers: { Location: '/MyChart/Home' } })
+      }
+      if (config.url?.endsWith('/MyChart/Home')) return htmlResponse('ok')
+      if (config.path === '/Home') {
+        const name = proxySwitchPayload(activeId).ProxySubjectList.find((t) => t.Id === activeId)!.DisplayName
+        return htmlResponse(profileHtml(name, '1/1/1980'))
+      }
+      throw new Error(`Unexpected request ${JSON.stringify(config)}`)
+    })
+    return { req, switched }
+  }
+
+  it('returns without switching when the account holder\'s record is active', async () => {
+    const { req, switched } = family(SELF_ID)
+    await ensureAccountOwnerIsSelected(req)
+    expect(switched).toEqual([])
+  })
+
+  it('switches back to the account holder when a family member\'s record is active', async () => {
+    const { req, switched } = family(CHILD_ID)
+    await ensureAccountOwnerIsSelected(req)
+    expect(switched).toEqual(['https://mychart.example.org/MyChart/inside.asp'])
+    expect(await isOnAccountHolder(req)).toBe(true)
+  })
+
+  it('throws MYCHART_ACCOUNT_OWNER_NOT_SELECTED when the switch back lands elsewhere', async () => {
+    const { req } = family(CHILD_ID, { switchLandsOn: CHILD_ID })
+    const err = (await ensureAccountOwnerIsSelected(req).then(() => null, (e: unknown) => e)) as { code?: string } | null
+    expect(err?.code).toBe('MYCHART_ACCOUNT_OWNER_NOT_SELECTED')
+  })
+
+  it('returns on an account that reaches no other record', async () => {
+    const req = requestWithMockedResponses((config) => {
+      if (config.path?.startsWith('/ProxySwitch')) return jsonResponse({ ProxySubjectList: [] })
+      if (config.path === '/Home') return htmlResponse(profileHtml('Solo Patient'))
+      throw new Error(`Unexpected request ${JSON.stringify(config)}`)
+    })
+    await ensureAccountOwnerIsSelected(req)
   })
 })

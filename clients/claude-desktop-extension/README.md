@@ -49,10 +49,12 @@ in [`docs/mcpb-setup-flow.md`](../../docs/mcpb-setup-flow.md).
 1. **Pick a health system** — an autocomplete dropdown over the full MyChart
    directory. Results appear only once you type (no default list); each shows
    the system's banner logo. A portal the directory lacks can be reached by
-   typing its web address, which adds a "Use <host>" row. Search **test**, **springfield**, or
-   **fake-mychart** to find the **Springfield General Hospital (test)** entry,
-   which points at the `fake-mychart.fanpierlabs.com` sandbox (Homer Simpson
-   fake data, no real credentials needed — sign in with `homer` / `donuts123`).
+   typing its web address, which adds a "Use <host>" row. Search **fake
+   mychart**, **test** or **springfield** to find the **Springfield General
+   Hospital (test)** entry, which points at the `fake-mychart.fanpierlabs.com`
+   sandbox (Homer Simpson fake data, no real credentials needed — sign in with
+   `homer` / `donuts123`). It is listed only while the sandbox is up. This is
+   the extension's own search: the npm package's never lists the sandbox.
 2. **Sign in** — the chosen system's logo sits above username + password
    fields. Submitting runs the real login scrapers via `setup_account`.
    Validation/login errors show inline beneath the button.
@@ -126,7 +128,7 @@ Or skip typing a password entirely, if your browser already has one saved:
 Anything it cannot confirm is left out rather than guessed at — use
 `setup_account` for those, or run the import again later if a portal was
 temporarily unreachable. See
-[`clients/shared/read-local-passwords/README.md`](../shared/read-local-passwords/README.md) for what is
+[`src/read-local-passwords/README.md`](src/read-local-passwords/README.md) for what is
 read and how confirmation works.
 3. **`complete_2fa(pending_id, code)`** — if MyChart requires 2FA, Claude
    asks you for the 6-digit code.
@@ -392,8 +394,12 @@ The short version, for what this extension does:
   by Anthropic's terms and privacy policy. Nothing passes through Fan Pier Labs.
 - **Telemetry.** We record basic usage stats and basic user info (eg email) to
   help improve our product. We do not send any medical information to our
-  server or to analytics services. You can disable by setting
-  `MYCHART_CLI_TELEMETRY_DISABLED=1`.
+  server or to analytics services. To turn it off, ask Claude to — the
+  `set_telemetry` tool. The choice is saved as `telemetryDisabled` in
+  `~/.openrecord.json`, so it outlasts restarts and updates and also covers the
+  calendar sync app and `mychart-cli` on that computer; asking Claude to turn it
+  back on reverses it. Setting `MYCHART_CLI_TELEMETRY_DISABLED=1` in the
+  extension's environment turns it off too.
 - **Update check.** At startup and daily it reads
   `openrecord.fanpierlabs.com/mcpb_version.json`; when this copy is behind, every tool result
   ends with a one-line notice (`clients/shared/mcp-server/update-notice.ts`). It sends nothing but the request,
@@ -415,9 +421,10 @@ The short version, for what this extension does:
   native binding used to reach the OS credential store — see below.
 - **Secrets live in the OS keystore** — the macOS Keychain, Windows Credential
   Manager, or the Secret Service on Linux, under service `openrecord-mcpb`,
-  three items per identity:
+  up to four items per identity:
   - `password:<hostname>:<username>`
   - `totp:<hostname>:<username>`
+  - `device:<hostname>:<username>` (health systems with their own login portal only — the remembered device id that lets a login skip 2FA)
   - `passkey:<hostname>:<username>` — a raw P-256 private key that logs in with
     neither password nor 2FA
 
@@ -480,6 +487,7 @@ clients/claude-desktop-extension/
     ├── index.ts            # stdio entry: startServer(MCPB_HOST) + the setup widget page
     ├── host.ts             # what this extension adds to the shared server (McpHost)
     ├── calendar-tools.ts   # connect_google_calendar / disconnect_google_calendar
+    ├── telemetry-tool.ts   # set_telemetry
     ├── google-calendar/    # the macOS menu-bar sync app
     └── setup-widget/       # the MCP Apps setup widget (React)
 ```
