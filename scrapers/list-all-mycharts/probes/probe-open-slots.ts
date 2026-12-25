@@ -70,7 +70,7 @@ export async function probeHost(entry: HostEntry): Promise<SlotProbeResult> {
     await Promise.race([
       determineFirstPathPart(req),
       new Promise<never>((_, reject) => {
-        setTimeout(() => reject(new Error('host timed out')), HOST_TIMEOUT_MS);
+        setTimeout(() => reject(new Error('host timed out')), HOST_TIMEOUT_MS).unref();
       }),
     ]);
     const search = await fetchOpenSlots(req, { maxPages: 1, maxPairs: 30 });
