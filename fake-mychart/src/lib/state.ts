@@ -8,14 +8,17 @@
 // the server back to a clean slate without restarting the process.
 
 import * as homer from '@/data/homer';
+import { resetOutbox } from './outbox';
 import { HOMER_PROXY_RECORDS } from '@/data/kids';
 import { buildDataset, selfDataset, resetDatasetCache, type PatientDataset } from './dataset';
 import { resetSessions } from './session';
 import { resetMountMode } from './mount';
 import { resetProxyDiscoveryMode } from './proxy';
 import { resetRequireTerms } from './terms';
+import { resetCreatePasskeyAnswer } from './passkeyRegistration';
 import { resetEpicVersion } from './epicVersion';
 import { resetFailingEndpoints } from './outage';
+import { resetPasskeyChallenges } from './passkeyChallenge';
 
 /**
  * Homer's own patient record id. Real instances give the account holder a real
@@ -31,6 +34,14 @@ const MARGE_SELF_PROXY_ID =
 type Passkey = {
   rawId: string;
   name: string;
+  /**
+   * The credential's COSE public key (base64), lifted out of the attestation
+   * `CreatePasskey` was given. Every assertion's signature is checked against
+   * it at login. **Never serialized into an endpoint's response** — no real
+   * instance hands the public key back, and the passkey endpoints project it
+   * out (`publicPasskey` in `src/handlers/passkeys.ts`).
+   */
+  publicKey: string | null;
   createdOnDevice: string;
   creationInstant: string;
   lastUsedInstant: string | null;
@@ -184,6 +195,16 @@ function seedUsers(): Record<string, FakeUser> {
   };
 }
 
+export type SchedulingChanges = {
+  booked: Array<Record<string, unknown>>;
+  movedAwayCsns: string[];
+  cancelledCsns: string[];
+  /** The CSN whose cancel page was opened last: what a cancel POST's Dat refers to. */
+  cancelPageCsn: string | null;
+  /** ReservationKey → the held slot's provider, department and instant. */
+  holds: Record<string, { providerId: string; departmentId: string; instantMs: number }>;
+};
+
 type State = {
   users: Record<string, FakeUser>;
   /**
@@ -202,6 +223,15 @@ type State = {
    * chart from listing the account holder's contacts.
    */
   emergencyContactsByRecord: Record<string, typeof homer.emergencyContacts>;
+  /**
+   * Record releases submitted during this session, keyed by patient record id
+   * — what `CreateROIRelease` files and `GetReleaseRecords` then lists under
+   * `pendingReleases`. Mutable and per-patient, so it sits here rather than in
+   * the immutable per-record dataset, which holds the seeded released and
+   * expired ones.
+   */
+  pendingReleasesByRecord: Record<string, Array<Record<string, unknown>>>;
+  releaseIdCounter: number;
   ecIdCounter: number;
   composeIdCounter: number;
   /**
@@ -211,17 +241,14 @@ type State = {
   uploadedFiles: Record<string, { recordId: string; name: string; fileExtension: string; mimeType: string; base64: string }>;
   uploadIdCounter: number;
   passkeyIdCounter: number;
-  bookedAppointments: Array<{
-    confirmationNumber: string;
-    slotId: string;
-    provider: string;
-    department: string;
-    location: string;
-    visitType: string;
-    date: string;
-    time: string;
-    reason: string;
-  }>;
+  /**
+   * What `Scheduling/*` has changed on each record's calendar, keyed by record
+   * id: appointments booked (as upcoming-visit rows), CSNs a reschedule moved
+   * away, and slot holds `ReserveAppointment` handed out. LoadUpcoming lays
+   * the first two over the record's seeded visits.
+   */
+  schedulingByRecord: Record<string, SchedulingChanges>;
+  schedulingCounter: number;
 };
 
 function freshState(): State {
@@ -240,12 +267,15 @@ function freshState(): State {
       [HOMER_SELF_PROXY_ID]: JSON.parse(JSON.stringify(homer.emergencyContacts)),
       ...Object.fromEntries(HOMER_PROXY_RECORDS.map(kid => [kid.id, { relationships: [] }])),
     },
+    pendingReleasesByRecord: {},
+    releaseIdCounter: 500,
     ecIdCounter: 100,
     composeIdCounter: 1000,
     uploadedFiles: {},
     uploadIdCounter: 0,
     passkeyIdCounter: 0,
-    bookedAppointments: [],
+    schedulingByRecord: {},
+    schedulingCounter: 0,
   };
 }
 
@@ -256,19 +286,25 @@ export function resetState(): void {
   state.users = next.users;
   state.conversationsByRecord = next.conversationsByRecord;
   state.emergencyContactsByRecord = next.emergencyContactsByRecord;
+  state.pendingReleasesByRecord = next.pendingReleasesByRecord;
+  state.releaseIdCounter = next.releaseIdCounter;
   state.ecIdCounter = next.ecIdCounter;
   state.composeIdCounter = next.composeIdCounter;
   state.uploadedFiles = next.uploadedFiles;
   state.uploadIdCounter = next.uploadIdCounter;
   state.passkeyIdCounter = next.passkeyIdCounter;
-  state.bookedAppointments.length = 0;
+  state.schedulingByRecord = next.schedulingByRecord;
+  state.schedulingCounter = next.schedulingCounter;
   resetSessions();
   resetMountMode();
   resetProxyDiscoveryMode();
   resetRequireTerms();
+  resetCreatePasskeyAnswer();
   resetEpicVersion();
   resetFailingEndpoints();
   resetDatasetCache();
+  resetOutbox();
+  resetPasskeyChallenges();
 }
 
 export type ActiveRecord = {

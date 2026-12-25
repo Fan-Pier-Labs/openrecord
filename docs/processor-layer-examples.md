@@ -25,22 +25,24 @@ so this script has nothing to run them against — see [`scrapers/npi/README.md`
 | `get_preventive_care` | 5097 | 5146 | 6303 | 354 |
 | `get_medical_history` | 1596 | 1178 | 1266 | 501 |
 | `get_goals` | 2849 | 942 | 1100 | 1100 |
-| `get_upcoming_visits` | 6373 | 1983 | 2492 | 619 |
+| `get_upcoming_visits` | 6371 | 2029 | 2548 | 675 |
 | `get_past_visits` | 145519 | 42623 | 53629 | 12551 |
 | `get_visit_notes` | 353 | 352 | 424 | 247 |
-| `get_note_content` | 687 | 482 | 497 | 497 |
+| `get_note_content` | 2714 | 482 | 497 | 497 |
 | `get_visit_avs` | 712 | 497 | 526 | 526 |
-| `get_lab_results` | 42001 | 17190 | 21363 | 5338 |
-| `get_imaging_results` | 42725 | 5210 | 6090 | 2781 |
+| `get_scheduling_options` | 14306 | 526 | 540 | 293 |
+| `get_lab_results` | 42001 | 17190 | 21363 | 5440 |
+| `get_imaging_results` | 42725 | 5210 | 6090 | 2823 |
 | `get_messages` | 67450 | 45421 | 55469 | 6390 |
 | `get_message_thread` | 3828 | 1489 | 1807 | 1140 |
 | `get_message_recipients` | 983 | 862 | 597 | 277 |
 | `get_message_topics` | 259 | 239 | 188 | 188 |
-| `get_billing` | 82635 | 10627 | 12497 | 3389 |
+| `get_billing` | 82720 | 10627 | 12497 | 3389 |
 | `get_insurance` | 2002 | 2056 | 2667 | 433 |
-| `get_insurance_benefits` | 55091 | 5175 | 6812 | 2890 |
+| `get_insurance_benefits` | 55161 | 5175 | 6812 | 2890 |
 | `get_insurance_payers` | 1613 | 1936 | 2213 | 502 |
 | `get_care_team` | 25061 | 1144 | 855 | 599 |
+| `get_provider_details` | 1511 | 487 | 561 | 291 |
 | `get_referrals` | 414 | 360 | 413 | 264 |
 | `get_letters` | 637 | 577 | 503 | 424 |
 | `get_letter_details` | 483 | 460 | 475 | 475 |
@@ -51,8 +53,11 @@ so this script has nothing to run them against — see [`scrapers/npi/README.md`
 | `get_activity_feed` | 3220 | 1119 | 1429 | 549 |
 | `get_education_materials` | 862 | 463 | 391 | 151 |
 | `get_ehi_export` | 524 | 165 | 195 | 122 |
+| `get_requested_records` | 792 | 840 | 1038 | 576 |
 | `get_linked_accounts` | 1828 | 571 | 721 | 278 |
 | `get_emergency_contacts` | 2177 | 679 | 833 | 456 |
+| `get_notification_preferences` | 7107 | 4433 | 4879 | 839 |
+| `get_account_settings` | 8485 | 1283 | 1526 | 510 |
 
 ## Examples
 
@@ -3968,7 +3973,7 @@ Care team goals and patient-set goals.
 Upcoming appointments.
 
 <details>
-<summary><code>mode: raw</code> (6373 chars)</summary>
+<summary><code>mode: raw</code> (6371 chars)</summary>
 
 ```json
 {
@@ -4172,7 +4177,7 @@ Upcoming appointments.
       },
       "CanRequestCancel": false,
       "IsCanceled": false,
-      "CanReschedule": false,
+      "CanReschedule": true,
       "RescheduledDat": "",
       "IsDetailsEnabled": false,
       "IsInHomeVisit": false,
@@ -4221,7 +4226,7 @@ Upcoming appointments.
       "ConfirmationStatus": 0,
       "IsConfirmed": false,
       "IsCancelRequestSent": false,
-      "CanDirectlyCancel": false,
+      "CanDirectlyCancel": true,
       "IsUsingFallbackVisitTypeName": false,
       "ChiefComplaint": "",
       "Diagnoses": null,
@@ -4276,7 +4281,7 @@ Upcoming appointments.
 </details>
 
 <details>
-<summary><code>mode: standard</code> (2492 chars)</summary>
+<summary><code>mode: standard</code> (2548 chars)</summary>
 
 - **count**: 1
 
@@ -4380,12 +4385,14 @@ Upcoming appointments.
 - **HasDownloadSummaryLink**: false
 - **IsNotViewed**: (none)
 - **IsVisitAmbulatory**: (none)
+- **CanReschedule**: true
+- **CanDirectlyCancel**: true
 - **bucket**: later
 
 </details>
 
 <details>
-<summary><code>mode: concise</code> (619 chars)</summary>
+<summary><code>mode: concise</code> (675 chars)</summary>
 
 - **count**: 1
 
@@ -4412,12 +4419,14 @@ Upcoming appointments.
 - **status**: scheduled
 - **IsClinicalNoteAvailable**: false
 - **IsVisitSummaryEnabled**: true
+- **CanReschedule**: true
+- **CanDirectlyCancel**: true
 - **bucket**: later
 
 </details>
 
 <details>
-<summary><code>mode: json</code> (1983 chars)</summary>
+<summary><code>mode: json</code> (2029 chars)</summary>
 
 ```json
 {
@@ -4516,6 +4525,8 @@ Upcoming appointments.
       "HasDownloadSummaryLink": false,
       "IsNotViewed": null,
       "IsVisitAmbulatory": null,
+      "CanReschedule": true,
+      "CanDirectlyCancel": true,
       "bucket": "later"
     }
   ]
@@ -8050,14 +8061,74 @@ Arguments: ```json
 ```
 
 <details>
-<summary><code>mode: raw</code> (687 chars)</summary>
+<summary><code>mode: raw</code> (2714 chars)</summary>
 
 ```json
 {
-  "reportContent": "<div class=\"note-body\"><h3>Progress Note - Annual Physical</h3><p><strong>Patient:</strong> Homer J. Simpson, age 69</p><p><strong>Provider:</strong> Julius Hibbert, MD</p><p><strong>Subjective:</strong> Patient reports overall feeling well. No acute complaints. Continues to work at Springfield Nuclear Power Plant.</p><p><strong>Objective:</strong> BP 145/95, HR 88, BMI 35.3 (obese).</p><p><strong>Assessment:</strong> Obesity. Hypertension, not at goal. Hypercholesterolemia.</p><p><strong>Plan:</strong> Reinforce dietary counseling. Continue current medications. Return in 3 months for re-evaluation.</p></div>",
-  "reportCss": "",
-  "baseFontSize": 0,
-  "stylesheets": []
+  "requests": [
+    {
+      "path": "/api/report-content/LoadReportContent",
+      "method": "POST",
+      "requestBody": {
+        "reportMnemonic": "OPEN_NOTES",
+        "reportID": "LRP-HOMER-002",
+        "contextID": "HNO-HOMER-002-A",
+        "contextDAT": "67800",
+        "contextINI": "HNO",
+        "csn": "CSN-HOMER-002",
+        "isFullReportPage": false,
+        "uniqueClass": "EID-1",
+        "nonce": ""
+      },
+      "status": 200,
+      "contentType": "application/json;charset=utf-8",
+      "body": {
+        "reportContent": "<div class=\"note-body\"><h3>Progress Note - Annual Physical</h3><p><strong>Patient:</strong> Homer J. Simpson, age 69</p><p><strong>Provider:</strong> Julius Hibbert, MD</p><p><strong>Subjective:</strong> Patient reports overall feeling well. No acute complaints. Continues to work at Springfield Nuclear Power Plant.</p><p><strong>Objective:</strong> BP 145/95, HR 88, BMI 35.3 (obese).</p><p><strong>Assessment:</strong> Obesity. Hypertension, not at goal. Hypercholesterolemia.</p><p><strong>Plan:</strong> Reinforce dietary counseling. Continue current medications. Return in 3 months for re-evaluation.</p></div>",
+        "reportCss": "",
+        "baseFontSize": 0,
+        "stylesheets": []
+      }
+    },
+    {
+      "path": "/api/visit-notes/GetVisitNotes",
+      "method": "POST",
+      "requestBody": {
+        "CSN": "CSN-HOMER-002",
+        "FromPvdPage": true
+      },
+      "status": 200,
+      "contentType": "application/json;charset=utf-8",
+      "body": {
+        "lrpID": "LRP-HOMER-002",
+        "depPhoneNumber": "555-0100",
+        "isAtLeastOneNoteSensitive": false,
+        "noteList": [
+          {
+            "hnoID": "HNO-HOMER-002-A",
+            "hnoDAT": "67800",
+            "displayName": "Progress Note",
+            "iso": "2026-01-10T09:30:00Z",
+            "isAddendum": false,
+            "provider": {
+              "name": "Julius Hibbert, MD",
+              "hasPhotoOnBlob": false,
+              "magicID": "PROV-HIBBERT"
+            },
+            "isNoteSensitive": false,
+            "attachments": []
+          }
+        ]
+      }
+    },
+    {
+      "path": "/Visits/VisitsList",
+      "method": "GET",
+      "status": 200,
+      "contentType": "text/html; charset=utf-8",
+      "body": "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" dir=\"ltr\">\n<head>\n  <title>MyChart</title>\n  <meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\" />\n</head>\n<body>\n  <div class='hidden' id='__CSRFContainer'><input name=\"__RequestVerificationToken\" type=\"hidden\" value=\"fake-csrf-token-00000000000000000000000000000000\" /></div>\n  <script>\n(function () {\n  var originalFetch = window.fetch;\n  window.fetch = function (url, opts) {\n    opts = opts || {};\n    if ((opts.method || 'GET').toUpperCase() === 'POST') {\n      var el = document.querySelector('#__CSRFContainer input[name=__RequestVerificationToken]');\n      if (el) {\n        opts.headers = opts.headers || {};\n        if (!opts.headers['__RequestVerificationToken']) {\n          opts.headers['__RequestVerificationToken'] = el.value;\n        }\n      }\n    }\n    return originalFetch.call(this, url, opts);\n  };\n})();\n</script>\n  <div></div>\n</body>\n</html>",
+      "purpose": "token"
+    }
+  ]
 }
 ```
 
@@ -8216,6 +8287,515 @@ Follow up in 3 months. Schedule lipid panel before next visit.
 ```json
 {
   "reportContentText": "After Visit Summary\n\nPatient: Homer J. Simpson\n\nVisit Date: January 10, 2026\n\nProvider: Julius Hibbert, MD\n\nReason for Visit: Annual Physical\n\n\nWhat we discussed today\n\n- Weight management - referred to dietitian\n- Blood pressure not at goal - continue current medications\n- Lipid panel results - reviewed\n\n\nMedications\n\n- Lisinopril 10mg daily\n- Atorvastatin 20mg daily\n\n\nNext Steps\n\nFollow up in 3 months. Schedule lipid panel before next visit."
+}
+```
+
+</details>
+
+---
+
+### `get_scheduling_options`
+
+The providers this patient has seen before that MyChart lets them book online, with each one’s locations and the reasons for visit it can be booked for. Start here: pass a provider ID and reason Id to get_appointment_slots.
+
+<details>
+<summary><code>mode: raw</code> (14306 chars)</summary>
+
+```json
+{
+  "WorkflowSettings": {
+    "WorkflowType": 0,
+    "FromMinutesOffset": null,
+    "FromDaysOffset": 0,
+    "ToDaysOffset": 180,
+    "NewProvFromDaysOffset": 0,
+    "NewProvToDaysOffset": 0,
+    "TicketId": null,
+    "Csn": null,
+    "RootDecisionTreeId": "",
+    "DecisionTreeNodeId": "",
+    "DecisionTreeAnswerId": null,
+    "DecisionTreeNodeCsn": "",
+    "AllowedProviderIds": null,
+    "PreselectedProviderIds": null,
+    "AllowedDepartmentIds": null,
+    "PreselectedDepartmentIds": null,
+    "PreselectedPatientType": 0,
+    "AllowedReasonForVisitIds": null,
+    "AllowedVisitTypeIds": null,
+    "PreselectedReasonForVisitIds": null,
+    "AllowedSpecialtyIds": [],
+    "PreselectedSpecialtyId": null,
+    "PreselectedSlotUID": null,
+    "PromotedSpecialtyIds": [],
+    "StartDate": null,
+    "EndDate": null,
+    "CampaignId": "",
+    "LinkSource": null,
+    "ReferringPage": null,
+    "TermIds": null,
+    "InsuranceId": null,
+    "ProviderStepSettings": {
+      "ReadOnly": false,
+      "Hide": false,
+      "HideIfOne": false,
+      "Collapse": false,
+      "CollapseIfOne": false
+    },
+    "DepartmentStepSettings": {
+      "ReadOnly": false,
+      "Hide": false,
+      "HideIfOne": false,
+      "Collapse": false,
+      "CollapseIfOne": false
+    },
+    "ReasonForVisitStepSettings": {
+      "ReadOnly": false,
+      "Hide": false,
+      "HideIfOne": false,
+      "Collapse": false,
+      "CollapseIfOne": false
+    },
+    "QuickScheduleStepSettings": null,
+    "SpecialtyStepSettings": {
+      "ReadOnly": false,
+      "Hide": false,
+      "HideIfOne": false,
+      "Collapse": false,
+      "CollapseIfOne": false
+    },
+    "DateRangeSettings": null,
+    "TimePreferences": null,
+    "UseOnFileTimePreferences": false,
+    "SchedulePreferences": {
+      "Days": [],
+      "Times": [],
+      "TimeStrings": []
+    },
+    "DaysOfWeekList": [],
+    "PreselectedFilters": [],
+    "AvailableFilters": [],
+    "AllowTeamScheduling": 0,
+    "ShowTeamBeforeSearch": 0,
+    "SchedulingVerificationSteps": null,
+    "AllowODVVComments": false,
+    "RequireODVVComments": false,
+    "RequireRequestComments": false,
+    "ShowOtherProviderOption": false,
+    "ShowOtherRfvOption": false,
+    "MaxCommentsLength": 0,
+    "RequireECheckInForTelemedicine": false,
+    "MultiPhaseECheckInOn": false,
+    "AllowOpenSchedulingWizard": false,
+    "CanShowProviderFinderDefaultLink": false,
+    "CanShowLocationFinderDefaultLink": false,
+    "AllowOnMyWay": false,
+    "DisableFavoriteAppointments": false,
+    "RequestReasons": [],
+    "RequireRescheduleReason": false,
+    "RescheduleReasons": [],
+    "LocationGroupMethod": 0,
+    "LocationGroupingBehavior": 0,
+    "ProviderNameDisplayFormat": 0,
+    "Viewers": [],
+    "AllowSelectViewers": false,
+    "ShowViewers": false,
+    "ShowInsuranceVerificationStep": true,
+    "ShowDemographicVerificationStep": false,
+    "HasOnDemandVideoVisitSecurity": false,
+    "ShowVideoVisitSidebar": false,
+    "HasQuickScheduleSecurity": false,
+    "ShowEVisitSidebar": false,
+    "HasAppointmentDetailsSecurity": false,
+    "HasProviderDetailsSecurity": false,
+    "IsAlwaysSelfPay": false,
+    "ShowSidebarLinks": false,
+    "GeolocationNumLocationsToSelect": 0,
+    "GeolocationInnerRadius": 0,
+    "GeolocationOuterRadius": 0,
+    "MaxOpenSchedulingApptCount": 0,
+    "CurrentDTE": 0,
+    "IsReservationAllowed": false,
+    "GeolocationDistanceUnits": 0,
+    "GeolocationStreetAddress": [],
+    "Banners": [],
+    "AllowSelfSignup": false,
+    "IsLoginEnabled": false,
+    "TopicIds": [],
+    "TopicNames": [],
+    "IsWorkflowTurnedOn": false,
+    "IsSortingByAvailability": false,
+    "ServiceAreas": null,
+    "StringKey": null,
+    "DisableScheduleAsGuest": false,
+    "DefaultProviderLanguages": [],
+    "IsStandaloneWidget": false,
+    "IsFromPrelogin": false,
+    "IsFromShopperState": false,
+    "HasSeparateLocationSelectionInTicketBundles": false,
+    "IsPatientLocationStepRequired": false,
+    "IsProxy": false,
+    "ProxyContextName": "",
+    "IsAdminLoginFromHyperspace": false,
+    "SkipMobileLogout": false,
+    "AllowMobileSchedulingInlineRedirects": false,
+    "HasPatientLocationRule": false,
+    "EmbeddedConsecutiveSlotLoadLimit": 0,
+    "CanUseCadenceAppointmentRequests": false,
+    "IsInSchedulingDebugMode": false,
+    "DebugModeBanner": null,
+    "SourceWorkflow": 0,
+    "HideBackNavigation": false,
+    "IsDemoMode": false,
+    "FinderType": null,
+    "FromVisits": null,
+    "CanAccessMOVisits": false,
+    "DxoId": null,
+    "UseLegacyQuestionnaires": false
+  },
+  "Providers": [
+    {
+      "Name": "Julius Hibbert, MD",
+      "NameLastFirst": "Hibbert, Julius, MD",
+      "BioSlug": "",
+      "BioId": "",
+      "PcpType": null,
+      "SpecialtyIds": [],
+      "Specialties": [
+        {
+          "Value": "",
+          "Number": "",
+          "Title": "Internal Medicine",
+          "Abbreviation": "IM",
+          "Abbr": null,
+          "Comment": null,
+          "IsInactive": false,
+          "TitleUtf8": "",
+          "AbbreviationUtf8": "",
+          "IsFallbackUsed": false
+        }
+      ],
+      "PhotoUrl": "",
+      "WebPageUrl": "",
+      "AllowedTelemedicineLocations": "",
+      "PhotoClass": "",
+      "IsStandardProvider": true,
+      "IsPCP": true,
+      "TeamProviders": [],
+      "Languages": [],
+      "Gender": "",
+      "Credentials": "MD",
+      "ClinicalInterests": [],
+      "Affiliations": null,
+      "SpecialtySearchTerms": [],
+      "ID": "PROV-HIBBERT",
+      "NameUTF8": null
+    }
+  ],
+  "Departments": [
+    {
+      "Name": "Springfield General Hospital",
+      "Address": [
+        "123 Main Street",
+        "Springfield, NT 49007"
+      ],
+      "Coordinates": {
+        "Latitude": 0,
+        "Longitude": 0
+      },
+      "PhoneNumber": "555-0100",
+      "OverridePhoneNumber": "",
+      "IsUsingOverridePhoneNumber": false,
+      "TimeZone": {
+        "CacheTimeZone": {
+          "Value": null,
+          "Number": "",
+          "Title": "",
+          "Abbreviation": null,
+          "Abbr": "",
+          "Comment": "",
+          "IsInactive": false,
+          "TitleUtf8": null,
+          "AbbreviationUtf8": null,
+          "IsFallbackUsed": false
+        },
+        "DisplayName": "Eastern Time"
+      },
+      "FromMinutesOffset": null,
+      "FromDaysOffset": 0,
+      "ToDaysOffset": 180,
+      "LookbackDays": 0,
+      "AllowTeamScheduling": null,
+      "AllowAppointmentRequest": false,
+      "DistanceFromHome": 0,
+      "SpecialtyGroupId": "",
+      "IsEnabledForNewProviderWorkflow": false,
+      "HoursOfOperation": [],
+      "PhotoUrl": "",
+      "CanLoginToSchedule": false,
+      "ID": "DEP-SGH-PRIMARY",
+      "NameUTF8": null
+    }
+  ],
+  "Locations": [],
+  "TelehealthLocations": null,
+  "HomeOrganizationName": "",
+  "ProviderDepartmentPairs": [
+    {
+      "ProviderId": "PROV-HIBBERT",
+      "DepartmentId": "DEP-SGH-PRIMARY",
+      "ChildProviderIds": [],
+      "IsTeamMember": false,
+      "CanRequest": false,
+      "CanScheduleTelemedicine": false,
+      "CanLoginToSchedule": false,
+      "VisitTypeInformation": [],
+      "IsInNetwork": false,
+      "PoolLine": null,
+      "PoolTier": null
+    }
+  ],
+  "ReasonsForVisit": [
+    {
+      "Id": "RFV-FOLLOW-UP",
+      "CategoryValue": "10",
+      "Title": "Follow-up visit",
+      "DisplayName": "Follow-up visit",
+      "CanDirectSchedule": true,
+      "CanRequest": false,
+      "CanRequestWithoutOverrides": false,
+      "DefaultVisitTypeId": "VT-FOLLOW-UP",
+      "AllowProviderSelect": true,
+      "ReasonForVisitFirst": true,
+      "ProviderFirst": false,
+      "ProviderDisplayString": null,
+      "LocationDisplayString": null,
+      "NumberOfAvailableProviders": 0,
+      "NumberOfAvailableLocations": 0,
+      "ProviderIds": null,
+      "DepartmentIds": null,
+      "DirectProviderDepartmentPairIDs": [
+        "PROV-HIBBERT^DEP-SGH-PRIMARY"
+      ],
+      "RequestProviderDepartmentPairIDs": [],
+      "QuickScheduleProviderDepartmentPairIDs": [],
+      "RawApptComponents": null,
+      "ApptComponentItems": {
+        "FromDte": 0,
+        "ExpirationDte": 0
+      },
+      "PhotoUrl": null,
+      "PhotoFileName": "",
+      "SortOrder": 0,
+      "AppointmentRequestIds": [],
+      "SpecialtyGroupId": "",
+      "EnabledForOnDemandVideoVisits": false,
+      "TelemedicineVendorId": null,
+      "TelemedicineVisitTypeId": null,
+      "ScheduledTelemedicineVendorId": null,
+      "OnDemandTelemedicineVendorId": null,
+      "TelemedicineHardwareTestFdiId": null,
+      "UseDeepLinkForHardwareTest": false,
+      "TelemedicineMobileHardwareTestFdiId": null,
+      "EnabledForQuickSchedule": false,
+      "AllowedTelemedicineLocations": null,
+      "AvailablePlatformsForLocalQuickSchedule": null,
+      "AvailablePlatformsForLocalOnDemand": null,
+      "InternallyAvailableForTelehealth": false,
+      "ExternallyAvailableForTelehealth": false,
+      "OnDemandRFV": null,
+      "OnDemandOrganization": null,
+      "OnDemandSlot": null,
+      "LineInWDF40040": null,
+      "LineInWDF15000": null,
+      "InitiallyHidden": false,
+      "Description": "",
+      "IconCategoryId": 0,
+      "CustomImage": "",
+      "HasIncompleteSchedulingData": false,
+      "ExpectedPatientType": 0,
+      "HasPool": false,
+      "Pool": null,
+      "IconImageUrl": null,
+      "IsPlaceholder": false
+    },
+    {
+      "Id": "RFV-VIDEO",
+      "CategoryValue": "50",
+      "Title": "Video visit",
+      "DisplayName": "Video visit",
+      "CanDirectSchedule": true,
+      "CanRequest": false,
+      "CanRequestWithoutOverrides": false,
+      "DefaultVisitTypeId": "VT-VIDEO",
+      "AllowProviderSelect": true,
+      "ReasonForVisitFirst": true,
+      "ProviderFirst": false,
+      "ProviderDisplayString": null,
+      "LocationDisplayString": null,
+      "NumberOfAvailableProviders": 0,
+      "NumberOfAvailableLocations": 0,
+      "ProviderIds": null,
+      "DepartmentIds": null,
+      "DirectProviderDepartmentPairIDs": [
+        "PROV-HIBBERT^DEP-SGH-PRIMARY"
+      ],
+      "RequestProviderDepartmentPairIDs": [],
+      "QuickScheduleProviderDepartmentPairIDs": [],
+      "RawApptComponents": null,
+      "ApptComponentItems": {
+        "FromDte": 0,
+        "ExpirationDte": 0
+      },
+      "PhotoUrl": null,
+      "PhotoFileName": "",
+      "SortOrder": 0,
+      "AppointmentRequestIds": [],
+      "SpecialtyGroupId": "",
+      "EnabledForOnDemandVideoVisits": false,
+      "TelemedicineVendorId": null,
+      "TelemedicineVisitTypeId": null,
+      "ScheduledTelemedicineVendorId": null,
+      "OnDemandTelemedicineVendorId": null,
+      "TelemedicineHardwareTestFdiId": null,
+      "UseDeepLinkForHardwareTest": false,
+      "TelemedicineMobileHardwareTestFdiId": null,
+      "EnabledForQuickSchedule": false,
+      "AllowedTelemedicineLocations": null,
+      "AvailablePlatformsForLocalQuickSchedule": null,
+      "AvailablePlatformsForLocalOnDemand": null,
+      "InternallyAvailableForTelehealth": false,
+      "ExternallyAvailableForTelehealth": false,
+      "OnDemandRFV": null,
+      "OnDemandOrganization": null,
+      "OnDemandSlot": null,
+      "LineInWDF40040": null,
+      "LineInWDF15000": null,
+      "InitiallyHidden": false,
+      "Description": "",
+      "IconCategoryId": 0,
+      "CustomImage": "",
+      "HasIncompleteSchedulingData": false,
+      "ExpectedPatientType": 0,
+      "HasPool": false,
+      "Pool": null,
+      "IconImageUrl": null,
+      "IsPlaceholder": false
+    },
+    {
+      "Id": "RFV-PHYSICAL",
+      "CategoryValue": "2",
+      "Title": "Annual physical exam",
+      "DisplayName": "Annual physical exam",
+      "CanDirectSchedule": true,
+      "CanRequest": false,
+      "CanRequestWithoutOverrides": false,
+      "DefaultVisitTypeId": "VT-PHYSICAL",
+      "AllowProviderSelect": true,
+      "ReasonForVisitFirst": true,
+      "ProviderFirst": false,
+      "ProviderDisplayString": null,
+      "LocationDisplayString": null,
+      "NumberOfAvailableProviders": 0,
+      "NumberOfAvailableLocations": 0,
+      "ProviderIds": null,
+      "DepartmentIds": null,
+    
+… (truncated; 6857 more characters)
+```
+
+</details>
+
+<details>
+<summary><code>mode: standard</code> (540 chars)</summary>
+
+## providers (1)
+
+### providers 1
+
+- **ID**: PROV-HIBBERT
+- **Name**: Julius Hibbert, MD
+- **Specialties**: Internal Medicine
+
+#### departments (1)
+
+| ID | Name | Address | PhoneNumber |
+| - | - | - | - |
+| DEP-SGH-PRIMARY | Springfield General Hospital | 123 Main Street, Springfield, NT 49007 | 555-0100 |
+
+#### reasonsForVisit (3)
+
+| Id | Title | visitTypeName |
+| - | - | - |
+| RFV-FOLLOW-UP | Follow-up visit | Follow Up Appointment |
+| RFV-VIDEO | Video visit | Video Visit |
+| RFV-PHYSICAL | Annual physical exam | Annual Physical |
+
+</details>
+
+<details>
+<summary><code>mode: concise</code> (293 chars)</summary>
+
+## providers (1)
+
+### providers 1
+
+- **ID**: PROV-HIBBERT
+- **Name**: Julius Hibbert, MD
+- **departments**: Springfield General Hospital
+
+#### reasonsForVisit (3)
+
+| Id | Title |
+| - | - |
+| RFV-FOLLOW-UP | Follow-up visit |
+| RFV-VIDEO | Video visit |
+| RFV-PHYSICAL | Annual physical exam |
+
+</details>
+
+<details>
+<summary><code>mode: json</code> (526 chars)</summary>
+
+```json
+{
+  "providers": [
+    {
+      "ID": "PROV-HIBBERT",
+      "Name": "Julius Hibbert, MD",
+      "Specialties": [
+        "Internal Medicine"
+      ],
+      "departments": [
+        {
+          "ID": "DEP-SGH-PRIMARY",
+          "Name": "Springfield General Hospital",
+          "Address": [
+            "123 Main Street",
+            "Springfield, NT 49007"
+          ],
+          "PhoneNumber": "555-0100"
+        }
+      ],
+      "reasonsForVisit": [
+        {
+          "Id": "RFV-FOLLOW-UP",
+          "Title": "Follow-up visit",
+          "visitTypeName": "Follow Up Appointment"
+        },
+        {
+          "Id": "RFV-VIDEO",
+          "Title": "Video visit",
+          "visitTypeName": "Video Visit"
+        },
+        {
+          "Id": "RFV-PHYSICAL",
+          "Title": "Annual physical exam",
+          "visitTypeName": "Annual Physical"
+        }
+      ]
+    }
+  ]
 }
 ```
 
@@ -9600,7 +10180,7 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
 </details>
 
 <details>
-<summary><code>mode: concise</code> (5338 chars)</summary>
+<summary><code>mode: concise</code> (5440 chars)</summary>
 
 ## orders (5)
 
@@ -9632,6 +10212,7 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
 - **resultNote**: (empty)
 - **resultLetter**: (empty)
 - **reportContentText**: (none)
+- **scans**: (none)
 
 #### historicalResults
 
@@ -9664,6 +10245,7 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
 - **resultNote**: (empty)
 - **resultLetter**: (empty)
 - **reportContentText**: (none)
+- **scans**: (none)
 
 #### historicalResults
 
@@ -9719,6 +10301,7 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
 - **resultNote**: (empty)
 - **resultLetter**: (empty)
 - **reportContentText**: (none)
+- **scans**: (none)
 
 #### historicalResults
 
@@ -9750,6 +10333,8 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
   
 View Images
 
+- **scans**: (none)
+
 #### historicalResults
 
 (empty)
@@ -9777,6 +10362,8 @@ View Images
 CT Head without Contrast  
   
 FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent with crayons (at least 5).
+
+- **scans**: (none)
 
 #### historicalResults
 
@@ -10746,7 +11333,7 @@ FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent wit
 </details>
 
 <details>
-<summary><code>mode: concise</code> (2781 chars)</summary>
+<summary><code>mode: concise</code> (2823 chars)</summary>
 
 ## orders (2)
 
@@ -10778,6 +11365,8 @@ XR Skull 2 Views
 FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent with crayons.  
   
 View Images
+
+- **scans**: (none)
 
 ###### imageStudies (1)
 
@@ -10815,6 +11404,8 @@ View Images
 CT Head without Contrast  
   
 FINDINGS: Multiple radiopaque foreign bodies within cranial vault consistent with crayons (at least 5).
+
+- **scans**: (none)
 
 ###### imageStudies (1)
 
@@ -14833,7 +15424,7 @@ Topics/categories a new message can be filed under.
 Billing history and account balances.
 
 <details>
-<summary><code>mode: raw</code> (82635 chars)</summary>
+<summary><code>mode: raw</code> (82720 chars)</summary>
 
 ```json
 {
@@ -14844,7 +15435,7 @@ Billing history and account balances.
       "status": 200,
       "contentType": "text/html; charset=utf-8",
       "body": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\" />\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n  <title>MyChart - Billing Details</title>\n  <style>\n* { margin: 0; padding: 0; box-sizing: border-box; }\nbody { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, sans-serif; background: #f0f2f5; color: #1a1a2e; }\na { color: #1a6fa5; text-decoration: none; }\na:hover { text-decoration: underline; }\n\n/* Header */\n.mc-header { background: #1a5276; color: #fff; height: 56px; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; position: fixed; top: 0; left: 0; right: 0; z-index: 100; }\n.mc-header .logo { font-size: 22px; font-weight: 700; letter-spacing: -0.5px; }\n.mc-header .logo span { color: #5dade2; }\n.mc-header .user-info { display: flex; align-items: center; gap: 16px; font-size: 14px; }\n.mc-header .user-info a { color: #aed6f1; }\n.mc-header .user-info a:hover { color: #fff; }\n\n/* Layout */\n.mc-layout { display: flex; margin-top: 56px; min-height: calc(100vh - 56px); }\n\n/* Sidebar */\n.mc-sidebar { width: 240px; background: #fff; border-right: 1px solid #dde; padding: 16px 0; position: fixed; top: 56px; bottom: 0; overflow-y: auto; }\n.mc-sidebar .nav-group { margin-bottom: 8px; }\n.mc-sidebar .nav-group-title { font-size: 11px; font-weight: 600; text-transform: uppercase; color: #888; padding: 8px 20px 4px; letter-spacing: 0.5px; }\n.mc-sidebar a { display: flex; align-items: center; gap: 10px; padding: 8px 20px; font-size: 14px; color: #333; transition: background 0.15s; }\n.mc-sidebar a:hover { background: #e8f4fd; text-decoration: none; }\n.mc-sidebar a.active { background: #d4eaf7; color: #1a5276; font-weight: 600; border-right: 3px solid #1a5276; }\n.mc-sidebar .nav-icon { width: 18px; text-align: center; font-size: 15px; }\n\n/* Main content */\n.mc-main { margin-left: 240px; flex: 1; padding: 24px 32px; min-width: 0; }\n.mc-main h1 { font-size: 24px; font-weight: 600; margin-bottom: 20px; color: #1a1a2e; }\n.mc-main h2 { font-size: 18px; font-weight: 600; margin: 20px 0 12px; color: #333; }\n\n/* Cards */\n.card { background: #fff; border-radius: 8px; border: 1px solid #e0e0e0; padding: 16px 20px; margin-bottom: 12px; }\n.card:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.06); }\n.card h3 { font-size: 16px; font-weight: 600; margin-bottom: 6px; }\n.card .meta { font-size: 13px; color: #666; margin-top: 4px; }\n.card .detail { font-size: 14px; color: #444; margin-top: 4px; }\n\n/* Grid cards */\n.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; margin-bottom: 20px; }\n.card-grid .card { margin-bottom: 0; }\n\n/* Dashboard cards */\n.dash-card { background: #fff; border-radius: 8px; border: 1px solid #e0e0e0; padding: 20px; text-align: center; }\n.dash-card .dash-icon { font-size: 32px; margin-bottom: 8px; }\n.dash-card .dash-value { font-size: 24px; font-weight: 700; color: #1a5276; }\n.dash-card .dash-label { font-size: 13px; color: #666; margin-top: 4px; }\n\n/* Badges */\n.badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 12px; font-weight: 600; }\n.badge-red { background: #fde8e8; color: #c0392b; }\n.badge-yellow { background: #fef9e7; color: #b7950b; }\n.badge-green { background: #e8f8f5; color: #1e8449; }\n.badge-blue { background: #d4eaf7; color: #1a5276; }\n.badge-gray { background: #eee; color: #666; }\n\n/* Tables */\ntable { width: 100%; border-collapse: collapse; background: #fff; border-radius: 8px; overflow: hidden; border: 1px solid #e0e0e0; margin-bottom: 16px; }\nth { background: #f7f8fa; text-align: left; padding: 10px 16px; font-size: 13px; font-weight: 600; color: #555; border-bottom: 2px solid #e0e0e0; }\ntd { padding: 10px 16px; font-size: 14px; border-bottom: 1px solid #f0f0f0; }\ntr:last-child td { border-bottom: none; }\ntr:hover td { background: #fafbfc; }\n.abnormal { color: #c0392b; font-weight: 600; }\n\n/* Messages */\n.msg-list { display: flex; flex-direction: column; gap: 2px; }\n.msg-item { background: #fff; border: 1px solid #e0e0e0; border-radius: 8px; padding: 14px 20px; cursor: pointer; transition: background 0.15s; }\n.msg-item:hover { background: #f0f7fd; }\n.msg-item.unread { border-left: 4px solid #1a5276; }\n.msg-subject { font-weight: 600; font-size: 15px; }\n.msg-preview { font-size: 13px; color: #666; margin-top: 2px; }\n.msg-meta { font-size: 12px; color: #999; margin-top: 4px; }\n.msg-thread { background: #fff; border: 1px solid #e0e0e0; border-radius: 8px; padding: 20px; margin-top: 16px; display: none; }\n.msg-thread.visible { display: block; }\n.msg-bubble { padding: 12px 16px; border-radius: 12px; margin-bottom: 8px; max-width: 80%; }\n.msg-bubble.provider { background: #f0f2f5; align-self: flex-start; }\n.msg-bubble.patient { background: #d4eaf7; align-self: flex-end; margin-left: auto; }\n.msg-bubble .author { font-weight: 600; font-size: 13px; margin-bottom: 4px; }\n.msg-bubble .time { font-size: 11px; color: #888; margin-top: 4px; }\n.msg-bubble .body { font-size: 14px; line-height: 1.5; }\n\n/* Tabs */\n.tabs { display: flex; gap: 0; border-bottom: 2px solid #e0e0e0; margin-bottom: 20px; }\n.tab { padding: 10px 20px; font-size: 14px; font-weight: 500; color: #666; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px; transition: all 0.15s; }\n.tab:hover { color: #1a5276; }\n.tab.active { color: #1a5276; font-weight: 600; border-bottom-color: #1a5276; }\n\n/* Loading */\n.loading { text-align: center; padding: 40px; color: #888; }\n\n/* Print header (scraper compat) */\n.proxy-switcher { position: relative; }\n.proxy-switcher > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; background: #12405e; border: 1px solid #2e6f9c; color: #fff; padding: 6px 12px; border-radius: 999px; font-size: 14px; }\n.proxy-switcher > summary::-webkit-details-marker { display: none; }\n.proxy-switcher > summary:hover { background: #17527a; }\n.proxy-switcher > summary .proxy-switcher-label { color: #aed6f1; font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px; }\n.proxy-switcher > summary .proxy-switcher-caret { color: #aed6f1; font-size: 11px; }\n.proxy-switcher .proxySelectorDropDown { position: absolute; right: 0; top: calc(100% + 8px); background: #fff; border: 1px solid #dde; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.18); min-width: 260px; padding: 6px; z-index: 200; }\n.proxy-switcher .proxySubjectLink { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 6px; color: #1a1a2e; text-decoration: none; }\n.proxy-switcher .proxySubjectLink:hover { background: #eef4f9; text-decoration: none; }\n.proxy-switcher .proxySubjectLink.currentContext { background: #e8f4fb; font-weight: 600; }\n.proxy-switcher .proxySubjectLink.currentContext::after { content: 'Viewing'; font-size: 11px; color: #1a6fa5; font-weight: 600; }\n.proxy-switcher .proxy-switcher-heading { padding: 8px 12px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; color: #888; }\n.printheader { font-size: 13px; color: #666; padding: 8px 0; margin-bottom: 16px; border-bottom: 1px solid #e0e0e0; }\n\n/* Letter detail */\n.letter-body { background: #fff; border: 1px solid #e0e0e0; border-radius: 8px; padding: 24px; line-height: 1.6; }\n.letter-body h2 { margin: 0 0 12px; }\n.letter-body p { margin: 8px 0; }\n\n/* Vitals chart placeholder */\n.vital-chart { display: flex; align-items: flex-end; gap: 4px; height: 60px; margin-top: 8px; }\n.vital-bar { background: #5dade2; border-radius: 3px 3px 0 0; min-width: 24px; }\n</style>\n</head>\n<body>\n  <div class='hidden' style='display:none' id='__CSRFContainer'><input name=\"__RequestVerificationToken\" type=\"hidden\" value=\"fake-csrf-token-00000000000000000000000000000000\" /></div>\n  <script>\n(function () {\n  var originalFetch = window.fetch;\n  window.fetch = function (url, opts) {\n    opts = opts || {};\n    if ((opts.method || 'GET').toUpperCase() === 'POST') {\n      var el = document.querySelector('#__CSRFContainer input[name=__RequestVerificationToken]');\n      if (el) {\n        opts.headers = opts.headers || {};\n        if (!opts.headers['__RequestVerificationToken']) {\n          opts.headers['__RequestVerificationToken'] = el.value;\n        }\n      }\n    }\n    return originalFetch.call(this, url, opts);\n  };\n})();\n</script>\n  <header class=\"mc-header\">\n    <div class=\"logo\">My<span>Chart</span></div>\n    <div class=\"user-info\">\n      <details class=\"proxy-switcher\">\n      <summary><span class=\"proxy-switcher-label\">Viewing</span><strong>Homer Jay Simpson</strong><span class=\"proxy-switcher-caret\">▾</span></summary>\n      <div class=\"proxySelectorDropDown\">\n        <div class=\"proxy-switcher-heading\">Switch patient record</div>\n        <a class=\"proxySubjectLink currentContext\" data-id=\"WP-2KQZ8XVC5MJH4RTLN9PWY7BDF3SGA6EU1KXNQZ2RVJM8HTCBW5YLDP4FGS7AKEN3QRXZ6UVJ9MTHW1C\" href=\"/MyChart/inside.asp\" aria-label=\"Access your record\"><span class=\"proxySelectorDropDownNameEllipsis\">Homer Jay Simpson</span></a>\n        <a class=\"proxySubjectLink\" data-id=\"WP-7NQK4XZC2VJH8RTLM3PWY6BDF9SGA5EU1KXNQZ7RVJM2HTCBW4YLDP8FGS3AKEN6QRXZ9UVJ5MTHW2C\" href=\"/MyChart/inside.asp?mode=proxyswitch&amp;action=switchcontext&amp;src=0&amp;eid=WP-7NQK4XZC2VJH8RTLM3PWY6BDF9SGA5EU1KXNQZ7RVJM2HTCBW4YLDP8FGS3AKEN6QRXZ9UVJ5MTHW2C\" aria-label=\"Access Bart Simpson's record\"><span class=\"proxySelectorDropDownNameEllipsis\">Bart Simpson</span></a>\n        <a class=\"proxySubjectLink\" data-id=\"WP-3MFTJ9WQ2XKVN7RBZ5HLC8PYDA4GSEU6KMWJ1QRXTV9NZBHFC2LPD7YSGA5EK3UNQXWRJ8MVTZ6HC4\" href=\"/MyChart/inside.asp?mode=proxyswitch&amp;action=switchcontext&amp;src=0&amp;eid=WP-3MFTJ9WQ2XKVN7RBZ5HLC8PYDA4GSEU6KMWJ1QRXTV9NZBHFC2LPD7YSGA5EK3UNQXWRJ8MVTZ6HC4\" aria-label=\"Access Lisa Simpson's record\"><span class=\"proxySelectorDropDownNameEllipsis\">Lisa Simpson</span></a>\n        <a class=\"proxySubjectLink\" data-id=\"WP-9XVKZ2QM7WTNJ5RBH3LFC8PYDA6GSEU4KMWJ1QRXTV2NZBHFC9LPD5YSGA7EK3UNQXWRJ4MVTZ8HC6\" href=\"/MyChart/inside.asp?mode=proxyswitch&amp;action=switchcontext&amp;src=0&amp;eid=WP-9XVKZ2QM7WTNJ5RBH3LFC8PYDA6GSEU4KMWJ1QRXTV2NZBHFC9LPD5YSGA7EK3UNQXWRJ4MVTZ8HC6\" aria-label=\"Access Maggie Simpson's record\"><span class=\"proxySelectorDropDownNameEllipsis\">Maggie Simpson</span></a>\n        <a class=\"proxySubjectLink\" data-id=\"WP-5HCQ8NWZ3KTVJ2RBM7LFX9PYDA1GSEU4KMWJ6QRXTV8NZBHFC3LPD2YSGA9EK7UNQXWRJ5MVTZ1HC8\" href=\"/MyChart/inside.asp?mode=proxyswitch&amp;action=switchcontext&amp;src=0&amp;eid=WP-5HCQ8NWZ3KTVJ2RBM7LFX9PYDA1GSEU4KMWJ6QRXTV8NZBHFC3LPD2YSGA9EK7UNQXWRJ5MVTZ1HC8\" aria-label=\"Access Lisa (Shelbyville Clinic)'s record\"><span class=\"proxySelectorDropDownNameEllipsis\">Lisa (Shelbyville Clinic)</span></a>\n      </div>\n    </details>\n      <a href=\"/MyChart/Authentication/Login\">Sign out</a>\n    </div>\n  </header>\n  <div class=\"mc-layout\">\n    <nav class=\"mc-sidebar\">\n    <div class=\"nav-group\">\n      <div class=\"nav-group-title\">Overview</div>\n      \n        <a href=\"/MyChart/Home\" class=\"\">\n          <span class=\"nav-icon\">🏠</span>Home\n        </a>\n      \n        <a href=\"/MyChart/Messaging\" class=\"\">\n          <span class=\"nav-icon\">💬</span>Messages\n        </a>\n      \n        <a href=\"/MyChart/Visits\" class=\"\">\n          <span class=\"nav-icon\">📅</span>Visits\n        </a>\n      \n    </div>\n  \n    <div class=\"nav-group\">\n      <div class=\"nav-group-title\">Health</div>\n      \n        <a href=\"/MyChart/TestResults\" class=\"\">\n          <spa
-… (truncated; 91504 more characters)
+… (truncated; 91605 more characters)
 ```
 
 </details>
@@ -15937,7 +16528,7 @@ Insurance coverages on file: payer, plan, member and group numbers, effective da
 How much of the deductible and the out-of-pocket maximum has been used, how much is left, and when each resets. MyChart keys these to a billing guarantor account rather than to a coverage, so a patient with two accounts gets one set per account. For the coverages themselves — payer, plan, member id — use get_insurance.
 
 <details>
-<summary><code>mode: raw</code> (55091 chars)</summary>
+<summary><code>mode: raw</code> (55161 chars)</summary>
 
 ```json
 {
@@ -16198,7 +16789,7 @@ How much of the deductible and the out-of-pocket maximum has been used, how much
       "status": 200,
       "contentType": "text/html; charset=utf-8",
       "body": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\" />\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n  <title>MyChart - Billing Details</title>\n  <style>\n* { margin: 0; padding: 0; box-sizing: border-box; }\nbody { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, sans-serif; background: #f0f2f5; color: #1a1a2e; }\na { color: #1a6fa5; text-decoration: none; }\na:hover { text-decoration: underline; }\n\n/* Header */\n.mc-header { background: #1a5276; color: #fff; height: 56px; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; position: fixed; top: 0; left: 0; right: 0; z-index: 100; }\n.mc-header .logo { font-size: 22px; font-weight: 700; letter-spacing: -0.5px; }\n.mc-header .logo span { color: #5dade2; }\n.mc-header .user-info { display: flex; align-items: center; gap: 16px; font-size: 14px; }\n.mc-header .user-info a { color: #aed6f1; }\n.mc-header .user-info a:hover { color: #fff; }\n\n/* Layout */\n.mc-layout { display: flex; margin-top: 56px; min-height: calc(100vh - 56px); }\n\n/* Sidebar */\n.mc-sidebar { width: 240px; background: #fff; border-right: 1px solid #dde; padding: 16px 0; position: fixed; top: 56px; bottom: 0; overflow-y: auto; }\n.mc-sidebar .nav-group { margin-bottom: 8px; }\n.mc-sidebar .nav-group-title { font-size: 11px; font-weight: 600; text-transform: uppercase; color: #888; padding: 8px 20px 4px; letter-spacing: 0.5px; }\n.mc-sidebar a { display: flex; align-items: center; gap: 10px; padding: 8px 20px; font-size: 14px; color: #333; transition: background 0.15s; }\n.mc-sidebar a:hover { background: #e8f4fd; text-decoration: none; }\n.mc-sidebar a.active { background: #d4eaf7; color: #1a5276; font-weight: 600; border-right: 3px solid #1a5276; }\n.mc-sidebar .nav-icon { width: 18px; text-align: center; font-size: 15px; }\n\n/* Main content */\n.mc-main { margin-left: 240px; flex: 1; padding: 24px 32px; min-width: 0; }\n.mc-main h1 { font-size: 24px; font-weight: 600; margin-bottom: 20px; color: #1a1a2e; }\n.mc-main h2 { font-size: 18px; font-weight: 600; margin: 20px 0 12px; color: #333; }\n\n/* Cards */\n.card { background: #fff; border-radius: 8px; border: 1px solid #e0e0e0; padding: 16px 20px; margin-bottom: 12px; }\n.card:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.06); }\n.card h3 { font-size: 16px; font-weight: 600; margin-bottom: 6px; }\n.card .meta { font-size: 13px; color: #666; margin-top: 4px; }\n.card .detail { font-size: 14px; color: #444; margin-top: 4px; }\n\n/* Grid cards */\n.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; margin-bottom: 20px; }\n.card-grid .card { margin-bottom: 0; }\n\n/* Dashboard cards */\n.dash-card { background: #fff; border-radius: 8px; border: 1px solid #e0e0e0; padding: 20px; text-align: center; }\n.dash-card .dash-icon { font-size: 32px; margin-bottom: 8px; }\n.dash-card .dash-value { font-size: 24px; font-weight: 700; color: #1a5276; }\n.dash-card .dash-label { font-size: 13px; color: #666; margin-top: 4px; }\n\n/* Badges */\n.badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 12px; font-weight: 600; }\n.badge-red { background: #fde8e8; color: #c0392b; }\n.badge-yellow { background: #fef9e7; color: #b7950b; }\n.badge-green { background: #e8f8f5; color: #1e8449; }\n.badge-blue { background: #d4eaf7; color: #1a5276; }\n.badge-gray { background: #eee; color: #666; }\n\n/* Tables */\ntable { width: 100%; border-collapse: collapse; background: #fff; border-radius: 8px; overflow: hidden; border: 1px solid #e0e0e0; margin-bottom: 16px; }\nth { background: #f7f8fa; text-align: left; padding: 10px 16px; font-size: 13px; font-weight: 600; color: #555; border-bottom: 2px solid #e0e0e0; }\ntd { padding: 10px 16px; font-size: 14px; border-bottom: 1px solid #f0f0f0; }\ntr:last-child td { border-bottom: none; }\ntr:hover td { background: #fafbfc; 
-… (truncated; 46303 more characters)
+… (truncated; 46373 more characters)
 ```
 
 </details>
@@ -17646,6 +18237,191 @@ Providers on the care team, including outside providers, each with their role, s
       "CanMessage": false
     }
   ]
+}
+```
+
+</details>
+
+---
+
+### `get_provider_details`
+
+One provider's profile: credentials, specialties, NPI, clinic locations with phone numbers, state licenses and photo URL. Identify the provider with the `ID` from get_care_team.
+
+Arguments: ```json
+{"provider_id":"PROV-HIBBERT"}
+```
+
+<details>
+<summary><code>mode: raw</code> (1511 chars)</summary>
+
+```json
+{
+  "name": "Julius Hibbert, MD",
+  "photoUrl": "/MyChart/Content/Photos/julius-hibbert.jpg",
+  "staticPhotoUrl": "",
+  "bioPath": "/MyChart/app/providers/details?id=PROV-HIBBERT",
+  "bioSlug": "julius-hibbert",
+  "bioId": "PROV-HIBBERT-BIO",
+  "nameLastFirst": "Hibbert, Julius, MD",
+  "providerPatientRelation": 1,
+  "gender": "Male",
+  "race": [],
+  "ethnicity": [],
+  "credentials": "MD",
+  "languages": [],
+  "clinicalInterests": [],
+  "specialtyIds": [
+    "17"
+  ],
+  "locations": [
+    {
+      "id": "LOC-IM-1",
+      "recordType": 1,
+      "name": "Springfield General Hospital Internal Medicine",
+      "address": [
+        "742 Evergreen Terrace",
+        "Springfield, IL 62701"
+      ],
+      "discreteAddress": {
+        "streetAddress": [
+          "742 Evergreen Terrace"
+        ],
+        "city": "Springfield",
+        "state": "IL",
+        "stateName": "Illinois",
+        "zip": "62701",
+        "country": "USA"
+      },
+      "coordinates": {
+        "latitude": 39.7817,
+        "longitude": -89.6501
+      },
+      "phoneNumber": "555-555-0110",
+      "accessRestrictions": [],
+      "telehealthStyles": [],
+      "isInNetwork": true,
+      "seesNewPatients": "",
+      "bioSlug": "",
+      "bioId": ""
+    }
+  ],
+  "aboutMe": "",
+  "videos": [],
+  "webPageUrl": "",
+  "npi": "1000000004",
+  "patientGroupsSeen": [],
+  "seesNewPatients": "",
+  "specialties": [
+    "Internal Medicine"
+  ],
+  "standardFilterNames": [],
+  "nrxFilterNames": [],
+  "managedCareFilterName": "",
+  "rating": {
+    "ratingValue": 0,
+    "ratingMaxValue": 0,
+    "ratingCount": 0
+  },
+  "reviews": [],
+  "educationEntries": [],
+  "publications": [],
+  "allPublicationsUrl": "",
+  "affiliations": [],
+  "keywords": [],
+  "boardCertifications": [],
+  "licenses": [
+    {
+      "state": "Illinois",
+      "licenseNumber": "036-118220"
+    }
+  ],
+  "hospitalAffiliations": [],
+  "isInternal": true,
+  "completedCulturalTraining": "",
+  "specialtySearchTerms": [],
+  "id": "PROV-HIBBERT-DETAILS"
+}
+```
+
+</details>
+
+<details>
+<summary><code>mode: standard</code> (561 chars)</summary>
+
+- **name**: Julius Hibbert, MD
+- **nameLastFirst**: Hibbert, Julius, MD
+- **credentials**: MD
+- **gender**: Male
+- **specialties**: Internal Medicine
+- **npi**: 1000000004
+- **isInternal**: true
+
+## locations (1)
+
+| name | address | phoneNumber | isInNetwork |
+| - | - | - | - |
+| Springfield General Hospital Internal Medicine | 742 Evergreen Terrace, Springfield, IL 62701 | 555-555-0110 | true |
+
+## licenses (1)
+
+| state | licenseNumber |
+| - | - |
+| Illinois | 036-118220 |
+- **photoUrl**: /MyChart/Content/Photos/julius-hibbert.jpg
+- **aboutMe**: (empty)
+
+</details>
+
+<details>
+<summary><code>mode: concise</code> (291 chars)</summary>
+
+- **name**: Julius Hibbert, MD
+- **credentials**: MD
+- **specialties**: Internal Medicine
+- **npi**: 1000000004
+
+## locations (1)
+
+| name | address | phoneNumber |
+| - | - | - |
+| Springfield General Hospital Internal Medicine | 742 Evergreen Terrace, Springfield, IL 62701 | 555-555-0110 |
+
+</details>
+
+<details>
+<summary><code>mode: json</code> (487 chars)</summary>
+
+```json
+{
+  "name": "Julius Hibbert, MD",
+  "nameLastFirst": "Hibbert, Julius, MD",
+  "credentials": "MD",
+  "gender": "Male",
+  "specialties": [
+    "Internal Medicine"
+  ],
+  "npi": "1000000004",
+  "isInternal": true,
+  "locations": [
+    {
+      "name": "Springfield General Hospital Internal Medicine",
+      "address": [
+        "742 Evergreen Terrace",
+        "Springfield, IL 62701"
+      ],
+      "phoneNumber": "555-555-0110",
+      "isInNetwork": true
+    }
+  ],
+  "licenses": [
+    {
+      "state": "Illinois",
+      "licenseNumber": "036-118220"
+    }
+  ],
+  "photoUrl": "/MyChart/Content/Photos/julius-hibbert.jpg",
+  "aboutMe": ""
 }
 ```
 
@@ -20227,6 +21003,152 @@ Electronic Health Information export templates this instance offers.
 
 ---
 
+### `get_requested_records`
+
+Record releases MyChart is preparing or holding for the patient: EHI exports (type "EHI"), "download my record" packages (type "VDT") and releases sent to a third party. This is the status poll for request_ehi_export — read statusName, and download it with download_requested_record once it is Available.
+
+<details>
+<summary><code>mode: raw</code> (792 chars)</summary>
+
+```json
+{
+  "pendingReleases": [],
+  "currentReleases": [
+    {
+      "releaseId": "REL-EHI-001",
+      "documentId": "DOC-EHI-001",
+      "packageName": "EHI Export.zip",
+      "title": null,
+      "description": "Complete export of all health information",
+      "type": "EHI",
+      "status": "2",
+      "requestDate": "01/14/2026",
+      "requester": "Homer Simpson",
+      "recipient": "",
+      "expireDateAndTime": "02/13/2026 11:59 PM",
+      "isEncrypted": true,
+      "password": "KX7F2QJ9",
+      "isDownloadable": null
+    }
+  ],
+  "pastReleases": [
+    {
+      "releaseId": "REL-VDT-001",
+      "documentId": "DOC-VDT-001",
+      "packageName": "Visit Records.zip",
+      "title": "",
+      "description": "Download my record",
+      "type": "VDT",
+      "status": "4",
+      "requestDate": "09/02/2025",
+      "requester": "Homer Simpson",
+      "recipient": "",
+      "expireDateAndTime": "10/02/2025 11:59 PM",
+      "isEncrypted": false,
+      "password": "",
+      "isDownloadable": false
+    }
+  ],
+  "isNotify": false,
+  "hideDownloadWarning": false
+}
+```
+
+</details>
+
+<details>
+<summary><code>mode: standard</code> (1038 chars)</summary>
+
+- **pendingReleases**: (none)
+
+## currentReleases (1)
+
+| releaseId | documentId | packageName | title | description | type | status | statusName | requestDate | requester | recipient | expireDateAndTime | isEncrypted | password | isDownloadable |
+| - | - | - | - | - | - | - | - | - | - | - | - | - | - | - |
+| REL-EHI-001 | DOC-EHI-001 | EHI Export.zip | (none) | Complete export of all health information | EHI | 2 | Available | 01/14/2026 | Homer Simpson | (empty) | 02/13/2026 11:59 PM | true | KX7F2QJ9 | (none) |
+
+## pastReleases (1)
+
+| releaseId | documentId | packageName | title | description | type | status | statusName | requestDate | requester | recipient | expireDateAndTime | isEncrypted | password | isDownloadable |
+| - | - | - | - | - | - | - | - | - | - | - | - | - | - | - |
+| REL-VDT-001 | DOC-VDT-001 | Visit Records.zip | (empty) | Download my record | VDT | 4 | Expired | 09/02/2025 | Homer Simpson | (empty) | 10/02/2025 11:59 PM | false | (empty) | false |
+- **isNotify**: false
+- **hideDownloadWarning**: false
+
+</details>
+
+<details>
+<summary><code>mode: concise</code> (576 chars)</summary>
+
+- **pendingReleases**: (none)
+
+## currentReleases (1)
+
+| releaseId | packageName | type | statusName | requestDate | expireDateAndTime | isDownloadable | isEncrypted |
+| - | - | - | - | - | - | - | - |
+| REL-EHI-001 | EHI Export.zip | EHI | Available | 01/14/2026 | 02/13/2026 11:59 PM | (none) | true |
+
+## pastReleases (1)
+
+| releaseId | packageName | type | statusName | requestDate | expireDateAndTime | isDownloadable | isEncrypted |
+| - | - | - | - | - | - | - | - |
+| REL-VDT-001 | Visit Records.zip | VDT | Expired | 09/02/2025 | 10/02/2025 11:59 PM | false | false |
+
+</details>
+
+<details>
+<summary><code>mode: json</code> (840 chars)</summary>
+
+```json
+{
+  "pendingReleases": [],
+  "currentReleases": [
+    {
+      "releaseId": "REL-EHI-001",
+      "documentId": "DOC-EHI-001",
+      "packageName": "EHI Export.zip",
+      "title": null,
+      "description": "Complete export of all health information",
+      "type": "EHI",
+      "status": "2",
+      "statusName": "Available",
+      "requestDate": "01/14/2026",
+      "requester": "Homer Simpson",
+      "recipient": "",
+      "expireDateAndTime": "02/13/2026 11:59 PM",
+      "isEncrypted": true,
+      "password": "KX7F2QJ9",
+      "isDownloadable": null
+    }
+  ],
+  "pastReleases": [
+    {
+      "releaseId": "REL-VDT-001",
+      "documentId": "DOC-VDT-001",
+      "packageName": "Visit Records.zip",
+      "title": "",
+      "description": "Download my record",
+      "type": "VDT",
+      "status": "4",
+      "statusName": "Expired",
+      "requestDate": "09/02/2025",
+      "requester": "Homer Simpson",
+      "recipient": "",
+      "expireDateAndTime": "10/02/2025 11:59 PM",
+      "isEncrypted": false,
+      "password": "",
+      "isDownloadable": false
+    }
+  ],
+  "isNotify": false,
+  "hideDownloadWarning": false
+}
+```
+
+</details>
+
+---
+
 ### `get_linked_accounts`
 
 MyChart accounts at other organizations that are linked to this one.
@@ -20732,6 +21654,1402 @@ Emergency contacts on file.
       "isEmergencyContact": true
     }
   ]
+}
+```
+
+</details>
+
+---
+
+### `get_notification_preferences`
+
+Which notifications this MyChart sends and on which channels (email, text, push, phone, mail), topic by topic, as this health system arranges them — including the ones locked on — plus the email and mobile number they go to.
+
+<details>
+<summary><code>mode: raw</code> (7107 chars)</summary>
+
+```json
+{
+  "requests": [
+    {
+      "path": "/api/communicationPreferences/GetContactInformation",
+      "method": "POST",
+      "requestBody": {},
+      "status": 200,
+      "contentType": "application/json;charset=utf-8",
+      "body": {
+        "email": "homer.simpson@springfieldnuclear.example.com",
+        "mobilePhone": "",
+        "emailPending": false,
+        "mobilePending": false,
+        "showLinkToContactInfo": true,
+        "mediaTypesMissingContactMethod": [],
+        "proxyContextName": "",
+        "mobileIsVerified": false
+      }
+    },
+    {
+      "path": "/api/communicationPreferences/GetPreferences",
+      "method": "POST",
+      "requestBody": {},
+      "status": 200,
+      "contentType": "application/json;charset=utf-8",
+      "body": {
+        "groupers": {
+          "WP-24GRP0": {
+            "hstId": "WP-24GRP0",
+            "title": "Appointments",
+            "description": "Reminders and updates about upcoming appointments",
+            "conceptIds": [
+              "WP-24CPT0x0",
+              "WP-24CPT0x1"
+            ]
+          },
+          "WP-24GRP1": {
+            "hstId": "WP-24GRP1",
+            "title": "Messages",
+            "description": "New messages and letters",
+            "conceptIds": [
+              "WP-24CPT1x0",
+              "WP-24CPT1x1"
+            ]
+          },
+          "WP-24GRP2": {
+            "hstId": "WP-24GRP2",
+            "title": "Health",
+            "description": "Test results and prescriptions",
+            "conceptIds": [
+              "WP-24CPT2x0",
+              "WP-24CPT2x1"
+            ]
+          },
+          "WP-24GRP3": {
+            "hstId": "WP-24GRP3",
+            "title": "Billing",
+            "description": "Statements and payment reminders",
+            "conceptIds": [
+              "WP-24CPT3x0"
+            ]
+          },
+          "WP-24GRP4": {
+            "hstId": "WP-24GRP4",
+            "title": "Account Management",
+            "description": "Changes to your account",
+            "conceptIds": [
+              "WP-24CPT4x0"
+            ]
+          },
+          "WP-24GRP5": {
+            "hstId": "WP-24GRP5",
+            "title": "Care Companion",
+            "description": "Tasks in your care plan",
+            "conceptIds": [
+              "WP-24CPT5x0"
+            ],
+            "otherPreferencesLinkPath": "/app/care-companion/settings",
+            "otherPreferencesLinkText": "Care Companion Settings"
+          }
+        },
+        "concepts": {
+          "WP-24CPT0x0": {
+            "hstId": "WP-24CPT0x0",
+            "title": "Status Updates",
+            "description": "Receive a notification when an appointment changes.",
+            "mediaIds": [
+              "WP-24MED0x0x0",
+              "WP-24MED0x0x1",
+              "WP-24MED0x0x2"
+            ],
+            "additionalItemSectionId": "WP-24SEC0x0"
+          },
+          "WP-24CPT0x1": {
+            "hstId": "WP-24CPT0x1",
+            "title": "Wait List Offer",
+            "description": "Receive a notification when an earlier appointment opens up.",
+            "mediaIds": [
+              "WP-24MED0x1x0",
+              "WP-24MED0x1x1"
+            ],
+            "additionalItemSectionId": "WP-24SEC0x1"
+          },
+          "WP-24CPT1x0": {
+            "hstId": "WP-24CPT1x0",
+            "title": "New Message",
+            "description": "Receive a notification when you have a new message.",
+            "mediaIds": [
+              "WP-24MED1x0x0",
+              "WP-24MED1x0x1",
+              "WP-24MED1x0x2"
+            ],
+            "additionalItemSectionId": ""
+          },
+          "WP-24CPT1x1": {
+            "hstId": "WP-24CPT1x1",
+            "title": "Letters",
+            "description": "Receive a notification when a new letter is available.",
+            "mediaIds": [
+              "WP-24MED1x1x0",
+              "WP-24MED1x1x1"
+            ],
+            "additionalItemSectionId": ""
+          },
+          "WP-24CPT2x0": {
+            "hstId": "WP-24CPT2x0",
+            "title": "Test Result",
+            "description": "Receive a notification when a new test result is available.",
+            "mediaIds": [
+              "WP-24MED2x0x0",
+              "WP-24MED2x0x1",
+              "WP-24MED2x0x2"
+            ],
+            "additionalItemSectionId": ""
+          },
+          "WP-24CPT2x1": {
+            "hstId": "WP-24CPT2x1",
+            "title": "Prescription",
+            "description": "Receive a notification when a prescription is ready.",
+            "mediaIds": [
+              "WP-24MED2x1x0",
+              "WP-24MED2x1x1"
+            ],
+            "additionalItemSectionId": ""
+          },
+          "WP-24CPT3x0": {
+            "hstId": "WP-24CPT3x0",
+            "title": "Statement",
+            "description": "Receive a notification when a new statement is available.",
+            "mediaIds": [
+              "WP-24MED3x0x0",
+              "WP-24MED3x0x1"
+            ],
+            "additionalItemSectionId": ""
+          },
+          "WP-24CPT4x0": {
+            "hstId": "WP-24CPT4x0",
+            "title": "Password Changed",
+            "description": "Receive a notification when your password is changed.",
+            "mediaIds": [
+              "WP-24MED4x0x0",
+              "WP-24MED4x0x1"
+            ],
+            "additionalItemSectionId": ""
+          },
+          "WP-24CPT5x0": {
+            "hstId": "WP-24CPT5x0",
+            "title": "New Task",
+            "description": "Receive a notification when a new task is assigned.",
+            "mediaIds": [
+              "WP-24MED5x0x0"
+            ],
+            "additionalItemSectionId": ""
+          }
+        },
+        "medias": {
+          "WP-24MED0x0x0": {
+            "mediaId": "WP-24MED0x0x0",
+            "type": "1",
+            "toggleStatus": 1
+          },
+          "WP-24MED0x0x1": {
+            "mediaId": "WP-24MED0x0x1",
+            "type": "100",
+            "toggleStatus": 0
+          },
+          "WP-24MED0x0x2": {
+            "mediaId": "WP-24MED0x0x2",
+            "type": "6",
+            "toggleStatus": 1
+          },
+          "WP-24MED0x1x0": {
+            "mediaId": "WP-24MED0x1x0",
+            "type": "1",
+            "toggleStatus": 1
+          },
+          "WP-24MED0x1x1": {
+            "mediaId": "WP-24MED0x1x1",
+            "type": "100",
+            "toggleStatus": 0
+          },
+          "WP-24MED1x0x0": {
+            "mediaId": "WP-24MED1x0x0",
+            "type": "1",
+            "toggleStatus": 1
+          },
+          "WP-24MED1x0x1": {
+            "mediaId": "WP-24MED1x0x1",
+            "type": "100",
+            "toggleStatus": 0
+          },
+          "WP-24MED1x0x2": {
+            "mediaId": "WP-24MED1x0x2",
+            "type": "6",
+            "toggleStatus": 1
+          },
+          "WP-24MED1x1x0": {
+            "mediaId": "WP-24MED1x1x0",
+            "type": "1",
+            "toggleStatus": 0
+          },
+          "WP-24MED1x1x1": {
+            "mediaId": "WP-24MED1x1x1",
+            "type": "6",
+            "toggleStatus": 0
+          },
+          "WP-24MED2x0x0": {
+            "mediaId": "WP-24MED2x0x0",
+            "type": "1",
+            "toggleStatus": 1
+          },
+          "WP-24MED2x0x1": {
+            "mediaId": "WP-24MED2x0x1",
+            "type": "100",
+            "toggleStatus": 0
+          },
+          "WP-24MED2x0x2": {
+            "mediaId": "WP-24MED2x0x2",
+            "type": "6",
+            "toggleStatus": 1
+          },
+          "WP-24MED2x1x0": {
+            "mediaId": "WP-24MED2x1x0",
+            "type": "1",
+            "toggleStatus": 0
+          },
+          "WP-24MED2x1x1": {
+            "mediaId": "WP-24MED2x1x1",
+            "type": "100",
+            "toggleStatus": 0
+          },
+          "WP-24MED3x0x0": {
+            "mediaId": "WP-24MED3x0x0",
+            "type": "1",
+            "toggleStatus": 1
+          },
+          "WP-24MED3x0x1": {
+            "mediaId": "WP-24MED3x0x1",
+            "type": "3",
+            "toggleStatus": 0
+          },
+          "WP-24MED4x0x0": {
+            "mediaId": "WP-24MED4x0x0",
+            "type": "1",
+            "toggleStatus": 3
+          },
+          "WP-24MED4x0x1": {
+            "mediaId": "WP-24MED4x0x1",
+            "type": "100",
+            "toggleStatus": 0
+          },
+          "WP-24MED5x0x0": {
+            "mediaId": "WP-24MED5x0x0",
+            "type": "6",
+            "toggleStatus": 1
+          }
+        },
+        "additionalItemSections": {
+          "WP-24SEC0x0": {
+            "sectionType": "Checkbox",
+            "optionDescriptionMap": {
+              "WP-24OPT0x0x0": "Scheduled",
+              "WP-24OPT0x0x1": "Changed",
+              "WP-24OPT0x0x2": "Canceled",
+              "WP-24OPT0x0x3": "Missed"
+            },
+            "optionSelectionMap": {
+              "WP-24OPT0x0x0": true,
+              "WP-24OPT0x0x1": true,
+              "WP-24OPT0x0x2": true,
+              "WP-24OPT0x0x3": false
+            },
+            "optionIds": [
+              "WP-24OPT0x0x0",
+              "WP-24OPT0x0x1",
+              "WP-24OPT0x0x2",
+              "WP-24OPT0x0x3"
+            ],
+            "sectionDescription": "Receive reminders when your appointment has been: ",
+            "sectionId": "WP-24SEC0x0",
+            "dropDownAdditionalItemId": ""
+          },
+          "WP-24SEC0x1": {
+            "sectionType": "Checkbox",
+            "optionDescriptionMap": {
+              "WP-24OPT0x1x0": "Automatically sign up my appointments for earlier offers"
+            },
+            "optionSelectionMap": {
+              "WP-24OPT0x1x0": true
+            },
+            "optionIds": [
+              "WP-24OPT0x1x0"
+            ],
+            "sectionDescription": "",
+            "sectionId": "WP-24SEC0x1",
+            "dropDownAdditionalItemId": ""
+          }
+        },
+        "grouperOrder": [
+          "WP-24GRP0",
+          "WP-24GRP1",
+          "WP-24GRP2",
+          "WP-24GRP3",
+          "WP-24GRP4",
+          "WP-24GRP5"
+        ],
+        "paperlessBillingRequiredConcepts": [
+          "WP-24CPT3x0"
+        ],
+        "canApplyToAll": false,
+        "smsFlagOn": true,
+        "userAcceptsSms": false,
+        "showContactInformation": true,
+        "grouperIdToExpandOnLoad": ""
+      }
+    },
+    {
+      "path": "/app/communication-preferences",
+      "method": "GET",
+      "status": 200,
+      "contentType": "text/html; charset=utf-8",
+      "body": "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" dir=\"ltr\">\n<head>\n  <title>MyChart</title>\n  <meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\" />\n</head>\n<body>\n  <div class='hidden' id='__CSRFContainer'><input name=\"__RequestVerificationToken\" type=\"hidden\" value=\"fake-csrf-token-00000000000000000000000000000000\" /></div>\n  <script>\n(function () {\n  var originalFetch = window.fetch;\n  window.fetch = function (url, opts) {\n    opts = opts || {};\n    if ((opts.method || 'GET').toUpperCase() === 'POST') {\n      var el = document.querySelector('#__CSRFContainer input[name=__RequestVerificationToken]');\n      if (el) {\n        opts.headers = opts.headers || {};\n        if (!opts.headers['__RequestVerificationToken']) {\n          opts.headers['__RequestVerificationToken'] = el.value;\n        }\n      }\n    }\n    return originalFetch.call(this, url, opts);\n  };\n})();\n</script>\n  <div></div>\n</body>\n</html>",
+      "purpose": "token"
+    }
+  ]
+}
+```
+
+</details>
+
+<details>
+<summary><code>mode: standard</code> (4879 chars)</summary>
+
+## groupers (6)
+
+### groupers 1
+
+- **title**: Appointments
+- **description**: Reminders and updates about upcoming appointments
+
+#### concepts (2)
+
+##### concepts 1
+
+- **title**: Status Updates
+- **description**: Receive a notification when an appointment changes.
+
+###### medias (3)
+
+| type | channel | toggleStatus | status |
+| - | - | - | - |
+| 1 | Email | 1 | On |
+| 100 | Text | 0 | Off |
+| 6 | Push | 1 | On |
+- **channelsOn**: Email, Push
+- **requiredForPaperlessBilling**: false
+
+###### additionalItemSection
+
+- **sectionType**: Checkbox
+- **sectionDescription**: Receive reminders when your appointment has been: 
+
+###### options (4)
+
+| description | selected |
+| - | - |
+| Scheduled | true |
+| Changed | true |
+| Canceled | true |
+| Missed | false |
+
+##### concepts 2
+
+- **title**: Wait List Offer
+- **description**: Receive a notification when an earlier appointment opens up.
+
+###### medias (2)
+
+| type | channel | toggleStatus | status |
+| - | - | - | - |
+| 1 | Email | 1 | On |
+| 100 | Text | 0 | Off |
+- **channelsOn**: Email
+- **requiredForPaperlessBilling**: false
+
+###### additionalItemSection
+
+- **sectionType**: Checkbox
+- **sectionDescription**: (empty)
+
+###### options (1)
+
+| description | selected |
+| - | - |
+| Automatically sign up my appointments for earlier offers | true |
+
+- **otherPreferencesLinkText**: (none)
+
+### groupers 2
+
+- **title**: Messages
+- **description**: New messages and letters
+
+#### concepts (2)
+
+##### concepts 1
+
+- **title**: New Message
+- **description**: Receive a notification when you have a new message.
+
+###### medias (3)
+
+| type | channel | toggleStatus | status |
+| - | - | - | - |
+| 1 | Email | 1 | On |
+| 100 | Text | 0 | Off |
+| 6 | Push | 1 | On |
+- **channelsOn**: Email, Push
+- **requiredForPaperlessBilling**: false
+- **additionalItemSection**: (none)
+
+##### concepts 2
+
+- **title**: Letters
+- **description**: Receive a notification when a new letter is available.
+
+###### medias (2)
+
+| type | channel | toggleStatus | status |
+| - | - | - | - |
+| 1 | Email | 0 | Off |
+| 6 | Push | 0 | Off |
+- **channelsOn**: (none)
+- **requiredForPaperlessBilling**: false
+- **additionalItemSection**: (none)
+
+- **otherPreferencesLinkText**: (none)
+
+### groupers 3
+
+- **title**: Health
+- **description**: Test results and prescriptions
+
+#### concepts (2)
+
+##### concepts 1
+
+- **title**: Test Result
+- **description**: Receive a notification when a new test result is available.
+
+###### medias (3)
+
+| type | channel | toggleStatus | status |
+| - | - | - | - |
+| 1 | Email | 1 | On |
+| 100 | Text | 0 | Off |
+| 6 | Push | 1 | On |
+- **channelsOn**: Email, Push
+- **requiredForPaperlessBilling**: false
+- **additionalItemSection**: (none)
+
+##### concepts 2
+
+- **title**: Prescription
+- **description**: Receive a notification when a prescription is ready.
+
+###### medias (2)
+
+| type | channel | toggleStatus | status |
+| - | - | - | - |
+| 1 | Email | 0 | Off |
+| 100 | Text | 0 | Off |
+- **channelsOn**: (none)
+- **requiredForPaperlessBilling**: false
+- **additionalItemSection**: (none)
+
+- **otherPreferencesLinkText**: (none)
+
+### groupers 4
+
+- **title**: Billing
+- **description**: Statements and payment reminders
+
+#### concepts (1)
+
+##### concepts 1
+
+- **title**: Statement
+- **description**: Receive a notification when a new statement is available.
+
+###### medias (2)
+
+| type | channel | toggleStatus | status |
+| - | - | - | - |
+| 1 | Email | 1 | On |
+| 3 | Mail | 0 | Off |
+- **channelsOn**: Email
+- **requiredForPaperlessBilling**: true
+- **additionalItemSection**: (none)
+
+- **otherPreferencesLinkText**: (none)
+
+### groupers 5
+
+- **title**: Account Management
+- **description**: Changes to your account
+
+#### concepts (1)
+
+##### concepts 1
+
+- **title**: Password Changed
+- **description**: Receive a notification when your password is changed.
+
+###### medias (2)
+
+| type | channel | toggleStatus | status |
+| - | - | - | - |
+| 1 | Email | 3 | LockedOn |
+| 100 | Text | 0 | Off |
+- **channelsOn**: Email
+- **requiredForPaperlessBilling**: false
+- **additionalItemSection**: (none)
+
+- **otherPreferencesLinkText**: (none)
+
+### groupers 6
+
+- **title**: Care Companion
+- **description**: Tasks in your care plan
+
+#### concepts (1)
+
+##### concepts 1
+
+- **title**: New Task
+- **description**: Receive a notification when a new task is assigned.
+
+###### medias (1)
+
+| type | channel | toggleStatus | status |
+| - | - | - | - |
+| 6 | Push | 1 | On |
+- **channelsOn**: Push
+- **requiredForPaperlessBilling**: false
+- **additionalItemSection**: (none)
+
+- **otherPreferencesLinkText**: Care Companion Settings
+
+- **smsFlagOn**: true
+- **userAcceptsSms**: false
+
+## contactInformation
+
+- **email**: homer.simpson@springfieldnuclear.example.com
+- **mobilePhone**: (empty)
+- **emailPending**: false
+- **mobilePending**: false
+- **mobileIsVerified**: false
+- **mediaTypesMissingContactMethod**: (none)
+- **proxyContextName**: (empty)
+
+</details>
+
+<details>
+<summary><code>mode: concise</code> (839 chars)</summary>
+
+## groupers (6)
+
+### groupers 1
+
+- **title**: Appointments
+
+#### concepts (2)
+
+| title | channelsOn |
+| - | - |
+| Status Updates | Email, Push |
+| Wait List Offer | Email |
+
+### groupers 2
+
+- **title**: Messages
+
+#### concepts (2)
+
+| title | channelsOn |
+| - | - |
+| New Message | Email, Push |
+| Letters | |
+
+### groupers 3
+
+- **title**: Health
+
+#### concepts (2)
+
+| title | channelsOn |
+| - | - |
+| Test Result | Email, Push |
+| Prescription | |
+
+### groupers 4
+
+- **title**: Billing
+
+#### concepts (1)
+
+| title | channelsOn |
+| - | - |
+| Statement | Email |
+
+### groupers 5
+
+- **title**: Account Management
+
+#### concepts (1)
+
+| title | channelsOn |
+| - | - |
+| Password Changed | Email |
+
+### groupers 6
+
+- **title**: Care Companion
+
+#### concepts (1)
+
+| title | channelsOn |
+| - | - |
+| New Task | Push |
+
+- **userAcceptsSms**: false
+
+</details>
+
+<details>
+<summary><code>mode: json</code> (4433 chars)</summary>
+
+```json
+{
+  "groupers": [
+    {
+      "title": "Appointments",
+      "description": "Reminders and updates about upcoming appointments",
+      "concepts": [
+        {
+          "title": "Status Updates",
+          "description": "Receive a notification when an appointment changes.",
+          "medias": [
+            {
+              "type": "1",
+              "channel": "Email",
+              "toggleStatus": 1,
+              "status": "On"
+            },
+            {
+              "type": "100",
+              "channel": "Text",
+              "toggleStatus": 0,
+              "status": "Off"
+            },
+            {
+              "type": "6",
+              "channel": "Push",
+              "toggleStatus": 1,
+              "status": "On"
+            }
+          ],
+          "channelsOn": [
+            "Email",
+            "Push"
+          ],
+          "requiredForPaperlessBilling": false,
+          "additionalItemSection": {
+            "sectionType": "Checkbox",
+            "sectionDescription": "Receive reminders when your appointment has been: ",
+            "options": [
+              {
+                "description": "Scheduled",
+                "selected": true
+              },
+              {
+                "description": "Changed",
+                "selected": true
+              },
+              {
+                "description": "Canceled",
+                "selected": true
+              },
+              {
+                "description": "Missed",
+                "selected": false
+              }
+            ]
+          }
+        },
+        {
+          "title": "Wait List Offer",
+          "description": "Receive a notification when an earlier appointment opens up.",
+          "medias": [
+            {
+              "type": "1",
+              "channel": "Email",
+              "toggleStatus": 1,
+              "status": "On"
+            },
+            {
+              "type": "100",
+              "channel": "Text",
+              "toggleStatus": 0,
+              "status": "Off"
+            }
+          ],
+          "channelsOn": [
+            "Email"
+          ],
+          "requiredForPaperlessBilling": false,
+          "additionalItemSection": {
+            "sectionType": "Checkbox",
+            "sectionDescription": "",
+            "options": [
+              {
+                "description": "Automatically sign up my appointments for earlier offers",
+                "selected": true
+              }
+            ]
+          }
+        }
+      ],
+      "otherPreferencesLinkText": null
+    },
+    {
+      "title": "Messages",
+      "description": "New messages and letters",
+      "concepts": [
+        {
+          "title": "New Message",
+          "description": "Receive a notification when you have a new message.",
+          "medias": [
+            {
+              "type": "1",
+              "channel": "Email",
+              "toggleStatus": 1,
+              "status": "On"
+            },
+            {
+              "type": "100",
+              "channel": "Text",
+              "toggleStatus": 0,
+              "status": "Off"
+            },
+            {
+              "type": "6",
+              "channel": "Push",
+              "toggleStatus": 1,
+              "status": "On"
+            }
+          ],
+          "channelsOn": [
+            "Email",
+            "Push"
+          ],
+          "requiredForPaperlessBilling": false,
+          "additionalItemSection": null
+        },
+        {
+          "title": "Letters",
+          "description": "Receive a notification when a new letter is available.",
+          "medias": [
+            {
+              "type": "1",
+              "channel": "Email",
+              "toggleStatus": 0,
+              "status": "Off"
+            },
+            {
+              "type": "6",
+              "channel": "Push",
+              "toggleStatus": 0,
+              "status": "Off"
+            }
+          ],
+          "channelsOn": [],
+          "requiredForPaperlessBilling": false,
+          "additionalItemSection": null
+        }
+      ],
+      "otherPreferencesLinkText": null
+    },
+    {
+      "title": "Health",
+      "description": "Test results and prescriptions",
+      "concepts": [
+        {
+          "title": "Test Result",
+          "description": "Receive a notification when a new test result is available.",
+          "medias": [
+            {
+              "type": "1",
+              "channel": "Email",
+              "toggleStatus": 1,
+              "status": "On"
+            },
+            {
+              "type": "100",
+              "channel": "Text",
+              "toggleStatus": 0,
+              "status": "Off"
+            },
+            {
+              "type": "6",
+              "channel": "Push",
+              "toggleStatus": 1,
+              "status": "On"
+            }
+          ],
+          "channelsOn": [
+            "Email",
+            "Push"
+          ],
+          "requiredForPaperlessBilling": false,
+          "additionalItemSection": null
+        },
+        {
+          "title": "Prescription",
+          "description": "Receive a notification when a prescription is ready.",
+          "medias": [
+            {
+              "type": "1",
+              "channel": "Email",
+              "toggleStatus": 0,
+              "status": "Off"
+            },
+            {
+              "type": "100",
+              "channel": "Text",
+              "toggleStatus": 0,
+              "status": "Off"
+            }
+          ],
+          "channelsOn": [],
+          "requiredForPaperlessBilling": false,
+          "additionalItemSection": null
+        }
+      ],
+      "otherPreferencesLinkText": null
+    },
+    {
+      "title": "Billing",
+      "description": "Statements and payment reminders",
+      "concepts": [
+        {
+          "title": "Statement",
+          "description": "Receive a notification when a new statement is available.",
+          "medias": [
+            {
+              "type": "1",
+              "channel": "Email",
+              "toggleStatus": 1,
+              "status": "On"
+            },
+            {
+              "type": "3",
+              "channel": "Mail",
+              "toggleStatus": 0,
+              "status": "Off"
+            }
+          ],
+          "channelsOn": [
+            "Email"
+          ],
+          "requiredForPaperlessBilling": true,
+          "additionalItemSection": null
+        }
+      ],
+      "otherPreferencesLinkText": null
+    },
+    {
+      "title": "Account Management",
+      "description": "Changes to your account",
+      "concepts": [
+        {
+          "title": "Password Changed",
+          "description": "Receive a notification when your password is changed.",
+          "medias": [
+            {
+              "type": "1",
+              "channel": "Email",
+              "toggleStatus": 3,
+              "status": "LockedOn"
+            },
+            {
+              "type": "100",
+              "channel": "Text",
+              "toggleStatus": 0,
+              "status": "Off"
+            }
+          ],
+          "channelsOn": [
+            "Email"
+          ],
+          "requiredForPaperlessBilling": false,
+          "additionalItemSection": null
+        }
+      ],
+      "otherPreferencesLinkText": null
+    },
+    {
+      "title": "Care Companion",
+      "description": "Tasks in your care plan",
+      "concepts": [
+        {
+          "title": "New Task",
+          "description": "Receive a notification when a new task is assigned.",
+          "medias": [
+            {
+              "type": "6",
+              "channel": "Push",
+              "toggleStatus": 1,
+              "status": "On"
+            }
+          ],
+          "channelsOn": [
+            "Push"
+          ],
+          "requiredForPaperlessBilling": false,
+          "additionalItemSection": null
+        }
+      ],
+      "otherPreferencesLinkText": "Care Companion Settings"
+    }
+  ],
+  "smsFlagOn": true,
+  "userAcceptsSms": false,
+  "contactInformation": {
+    "email": "homer.simpson@springfieldnuclear.example.com",
+    "mobilePhone": "",
+    "emailPending": false,
+    "mobilePending": false,
+    "mobileIsVerified": false,
+    "mediaTypesMissingContactMethod": [],
+    "proxyContextName": ""
+  }
+}
+```
+
+</details>
+
+---
+
+### `get_account_settings`
+
+Paperless enrollment (statements, EOBs, invoices, after-visit summaries), when new test results are released, two-step verification and password age, text-message consent, and whether the record is shared through Care Everywhere.
+
+<details>
+<summary><code>mode: raw</code> (8485 chars)</summary>
+
+```json
+{
+  "requests": [
+    {
+      "path": "/api/care-everywhere-opt-out/GetCeConfiguration",
+      "method": "POST",
+      "requestBody": {},
+      "status": 200,
+      "contentType": "application/json;charset=utf-8",
+      "body": {
+        "dxtId": 1001,
+        "isPatientOptedIn": true,
+        "doesPatientReqConsent": false,
+        "authorizationRequirements": 3,
+        "canSignAllOrgAuthorizations": true,
+        "hasNonStandardProspectiveAuth": false,
+        "hasAuthsOnFile": false,
+        "authNotReqReason": 0,
+        "authReqReason": 0,
+        "canAuthOverride": false,
+        "mcesAccessLevel": 0,
+        "hideMCESEduVideo": false,
+        "isThresholdMet": false,
+        "userLocale": "en-US",
+        "canChangeCeStatus": true,
+        "hasPatientRequiredAuth": false,
+        "isPayerOnly": false,
+        "orgLogo": "",
+        "orgAuthPreferences": false,
+        "needsAuthorization": false,
+        "authorizationMnemonic": false,
+        "allowToggleDXT234": true
+      }
+    },
+    {
+      "path": "/api/paperless-settings/GetCombinedPaperless",
+      "method": "POST",
+      "requestBody": {},
+      "status": 200,
+      "contentType": "application/json;charset=utf-8",
+      "body": {
+        "billingInfo": {
+          "isLTCEnabled": false,
+          "hasAnAuthUser": false,
+          "status": 1,
+          "allowSignup": true,
+          "showNoNotifsPopup": false,
+          "allowCancel": true
+        },
+        "eobInfo": {
+          "status": -1,
+          "allowSignup": false,
+          "showNoNotifsPopup": false,
+          "allowCancel": false
+        },
+        "invoiceInfo": {
+          "status": -1,
+          "allowSignup": false,
+          "showNoNotifsPopup": false,
+          "allowCancel": false
+        },
+        "avsInfo": {
+          "status": 3,
+          "allowSignup": true,
+          "showNoNotifsPopup": false,
+          "allowCancel": false
+        },
+        "showContactInfo": true,
+        "expandID": ""
+      }
+    },
+    {
+      "path": "/api/security-settings/GetInitialSettings",
+      "method": "POST",
+      "requestBody": {},
+      "status": 200,
+      "contentType": "application/json;charset=utf-8",
+      "body": {
+        "passwordLastUpdated": "Jan 10, 2026",
+        "twoFactorEmailSmsOn": false,
+        "twoFactorTOTPOn": false,
+        "twoFactorRequired": false,
+        "rememberWebDevices": false,
+        "rememberWebDevicesAllowed": false,
+        "isUserOptedIntoPreviewFeatures": false,
+        "arePreviewFeaturesEnabled": true,
+        "nativeLoginAllowed": true,
+        "passwordChangeAvailable": true,
+        "commPrefAvailable": true,
+        "passkeyLoginAvailable": true,
+        "systemMethodsList": [
+          1,
+          2,
+          3
+        ],
+        "allowEmailSmsToggle": true,
+        "allowTotpToggle": true,
+        "isMyChartCentral": false,
+        "isUserDoubleActivated": false,
+        "deactivateAccountAllowed": true,
+        "hasPersonalInformationSecurity": true
+      }
+    },
+    {
+      "path": "/api/test-results/GetResultsReleasePreferences",
+      "method": "POST",
+      "requestBody": {},
+      "status": 200,
+      "contentType": "application/json;charset=utf-8",
+      "body": {
+        "options": [
+          {
+            "value": "1",
+            "titleUtf8": "Show me test results as soon as possible"
+          },
+          {
+            "value": "2",
+            "titleUtf8": "Wait to show me test results"
+          }
+        ],
+        "chosenRRPreference": ""
+      }
+    },
+    {
+      "path": "/api/textoptin/GetConsentData",
+      "method": "POST",
+      "requestBody": {},
+      "status": 200,
+      "contentType": "application/json;charset=utf-8",
+      "body": {
+        "consentData": {
+          "phone": "",
+          "shortCodesConsent": {}
+        },
+        "primarySender": {
+          "callToAction": "Text messages about your care at Springfield General will be sent to the phone number above. Message and data rates may apply. Text STOP to opt out.",
+          "termsAndConditionsURL": "",
+          "privacyPolicyURL": "",
+          "shortCode": "55555",
+          "displayName": "",
+          "hasRcsSender": false
+        },
+        "secondarySenders": []
+      }
+    },
+    {
+      "path": "/app/care-everywhere-opt-out",
+      "method": "GET",
+      "status": 200,
+      "contentType": "text/html; charset=utf-8",
+      "body": "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" dir=\"ltr\">\n<head>\n  <title>MyChart</title>\n  <meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\" />\n</head>\n<body>\n  <div class='hidden' id='__CSRFContainer'><input name=\"__RequestVerificationToken\" type=\"hidden\" value=\"fake-csrf-token-00000000000000000000000000000000\" /></div>\n  <script>\n(function () {\n  var originalFetch = window.fetch;\n  window.fetch = function (url, opts) {\n    opts = opts || {};\n    if ((opts.method || 'GET').toUpperCase() === 'POST') {\n      var el = document.querySelector('#__CSRFContainer input[name=__RequestVerificationToken]');\n      if (el) {\n        opts.headers = opts.headers || {};\n        if (!opts.headers['__RequestVerificationToken']) {\n          opts.headers['__RequestVerificationToken'] = el.value;\n        }\n      }\n    }\n    return originalFetch.call(this, url, opts);\n  };\n})();\n</script>\n  <div></div>\n</body>\n</html>",
+      "purpose": "token"
+    },
+    {
+      "path": "/app/paperless-settings",
+      "method": "GET",
+      "status": 200,
+      "contentType": "text/html; charset=utf-8",
+      "body": "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" dir=\"ltr\">\n<head>\n  <title>MyChart</title>\n  <meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\" />\n</head>\n<body>\n  <div class='hidden' id='__CSRFContainer'><input name=\"__RequestVerificationToken\" type=\"hidden\" value=\"fake-csrf-token-00000000000000000000000000000000\" /></div>\n  <script>\n(function () {\n  var originalFetch = window.fetch;\n  window.fetch = function (url, opts) {\n    opts = opts || {};\n    if ((opts.method || 'GET').toUpperCase() === 'POST') {\n      var el = document.querySelector('#__CSRFContainer input[name=__RequestVerificationToken]');\n      if (el) {\n        opts.headers = opts.headers || {};\n        if (!opts.headers['__RequestVerificationToken']) {\n          opts.headers['__RequestVerificationToken'] = el.value;\n        }\n      }\n    }\n    return originalFetch.call(this, url, opts);\n  };\n})();\n</script>\n  <div></div>\n</body>\n</html>",
+      "purpose": "token"
+    },
+    {
+      "path": "/app/security-settings",
+      "method": "GET",
+      "status": 200,
+      "contentType": "text/html; charset=utf-8",
+      "body": "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" dir=\"ltr\">\n<head>\n  <title>MyChart</title>\n  <meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\" />\n</head>\n<body>\n  <div class='hidden' id='__CSRFContainer'><input name=\"__RequestVerificationToken\" type=\"hidden\" value=\"fake-csrf-token-00000000000000000000000000000000\" /></div>\n  <script>\n(function () {\n  var originalFetch = window.fetch;\n  window.fetch = function (url, opts) {\n    opts = opts || {};\n    if ((opts.method || 'GET').toUpperCase() === 'POST') {\n      var el = document.querySelector('#__CSRFContainer input[name=__RequestVerificationToken]');\n      if (el) {\n        opts.headers = opts.headers || {};\n        if (!opts.headers['__RequestVerificationToken']) {\n          opts.headers['__RequestVerificationToken'] = el.value;\n        }\n      }\n    }\n    return originalFetch.call(this, url, opts);\n  };\n})();\n</script>\n  <div></div>\n</body>\n</html>",
+      "purpose": "token"
+    },
+    {
+      "path": "/app/test-results",
+      "method": "GET",
+      "status": 200,
+      "contentType": "text/html; charset=utf-8",
+      "body": "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" dir=\"ltr\">\n<head>\n  <title>MyChart</title>\n  <meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\" />\n</head>\n<body>\n  <div class='hidden' id='__CSRFContainer'><input name=\"__RequestVerificationToken\" type=\"hidden\" value=\"fake-csrf-token-00000000000000000000000000000000\" /></div>\n  <script>\n(function () {\n  var originalFetch = window.fetch;\n  window.fetch = function (url, opts) {\n    opts = opts || {};\n    if ((opts.method || 'GET').toUpperCase() === 'POST') {\n      var el = document.querySelector('#__CSRFContainer input[name=__RequestVerificationToken]');\n      if (el) {\n        opts.headers = opts.headers || {};\n        if (!opts.headers['__RequestVerificationToken']) {\n          opts.headers['__RequestVerificationToken'] = el.value;\n        }\n      }\n    }\n    return originalFetch.call(this, url, opts);\n  };\n})();\n</script>\n  <div></div>\n</body>\n</html>",
+      "purpose": "token"
+    },
+    {
+      "path": "/app/text-opt-in",
+      "method": "GET",
+      "status": 200,
+      "contentType": "text/html; charset=utf-8",
+      "body": "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" dir=\"ltr\">\n<head>\n  <title>MyChart</title>\n  <meta http-equiv=\"content-type\" content=\"text/html; charset=utf-8\" />\n</head>\n<body>\n  <div class='hidden' id='__CSRFContainer'><input name=\"__RequestVerificationToken\" type=\"hidden\" value=\"fake-csrf-token-00000000000000000000000000000000\" /></div>\n  <script>\n(function () {\n  var originalFetch = window.fetch;\n  window.fetch = function (url, opts) {\n    opts = opts || {};\n    if ((opts.method || 'GET').toUpperCase() === 'POST') {\n      var el = document.querySelector('#__CSRFContainer input[name=__RequestVerificationToken]');\n      if (el) {\n        opts.headers = opts.headers || {};\n        if (!opts.headers['__RequestVerificationToken']) {\n          opts.headers['__RequestVerificationToken'] = el.value;\n        }\n      }\n    }\n    return originalFetch.call(this, url, opts);\n  };\n})();\n</script>\n  <div></div>\n</body>\n</html>",
+      "purpose": "token"
+    }
+  ]
+}
+```
+
+</details>
+
+<details>
+<summary><code>mode: standard</code> (1526 chars)</summary>
+
+## paperless
+
+### billingInfo
+
+- **status**: 1
+- **statusName**: SignedUp
+- **allowSignup**: true
+- **allowCancel**: true
+
+### eobInfo
+
+- **status**: -1
+- **statusName**: NotEligible
+- **allowSignup**: false
+- **allowCancel**: false
+
+### invoiceInfo
+
+- **status**: -1
+- **statusName**: NotEligible
+- **allowSignup**: false
+- **allowCancel**: false
+
+### avsInfo
+
+- **status**: 3
+- **statusName**: NoResponse
+- **allowSignup**: true
+- **allowCancel**: false
+
+## resultsRelease
+
+### options (2)
+
+| value | titleUtf8 |
+| - | - |
+| 1 | Show me test results as soon as possible |
+| 2 | Wait to show me test results |
+- **chosenRRPreference**: (empty)
+- **chosenRRPreferenceTitle**: (none)
+
+## security
+
+- **passwordLastUpdated**: Jan 10, 2026
+- **twoFactorEmailSmsOn**: false
+- **twoFactorTOTPOn**: false
+- **twoFactorRequired**: false
+- **allowEmailSmsToggle**: true
+- **allowTotpToggle**: true
+- **passkeyLoginAvailable**: true
+- **rememberWebDevices**: false
+- **rememberWebDevicesAllowed**: false
+- **passwordChangeAvailable**: true
+- **isMyChartCentral**: false
+- **deactivateAccountAllowed**: true
+
+## textMessaging
+
+### consentData
+
+- **phone**: (empty)
+
+#### shortCodesConsent
+
+(empty)
+
+### primarySender
+
+- **shortCode**: 55555
+- **displayName**: (empty)
+- **termsAndConditionsURL**: (empty)
+- **secondarySenders**: (none)
+
+## careEverywhere
+
+- **isPatientOptedIn**: true
+- **canChangeCeStatus**: true
+- **doesPatientReqConsent**: false
+- **hasAuthsOnFile**: false
+- **needsAuthorization**: false
+- **unavailable**: (none)
+
+</details>
+
+<details>
+<summary><code>mode: concise</code> (510 chars)</summary>
+
+## paperless
+
+### billingInfo
+
+- **statusName**: SignedUp
+
+### eobInfo
+
+- **statusName**: NotEligible
+
+### invoiceInfo
+
+- **statusName**: NotEligible
+
+### avsInfo
+
+- **statusName**: NoResponse
+
+## resultsRelease
+
+- **chosenRRPreferenceTitle**: (none)
+
+## security
+
+- **twoFactorEmailSmsOn**: false
+- **twoFactorTOTPOn**: false
+- **passwordLastUpdated**: Jan 10, 2026
+
+## textMessaging
+
+### consentData
+
+#### shortCodesConsent
+
+(empty)
+
+## careEverywhere
+
+- **isPatientOptedIn**: true
+- **unavailable**: (none)
+
+</details>
+
+<details>
+<summary><code>mode: json</code> (1283 chars)</summary>
+
+```json
+{
+  "paperless": {
+    "billingInfo": {
+      "status": 1,
+      "statusName": "SignedUp",
+      "allowSignup": true,
+      "allowCancel": true
+    },
+    "eobInfo": {
+      "status": -1,
+      "statusName": "NotEligible",
+      "allowSignup": false,
+      "allowCancel": false
+    },
+    "invoiceInfo": {
+      "status": -1,
+      "statusName": "NotEligible",
+      "allowSignup": false,
+      "allowCancel": false
+    },
+    "avsInfo": {
+      "status": 3,
+      "statusName": "NoResponse",
+      "allowSignup": true,
+      "allowCancel": false
+    }
+  },
+  "resultsRelease": {
+    "options": [
+      {
+        "value": "1",
+        "titleUtf8": "Show me test results as soon as possible"
+      },
+      {
+        "value": "2",
+        "titleUtf8": "Wait to show me test results"
+      }
+    ],
+    "chosenRRPreference": "",
+    "chosenRRPreferenceTitle": null
+  },
+  "security": {
+    "passwordLastUpdated": "Jan 10, 2026",
+    "twoFactorEmailSmsOn": false,
+    "twoFactorTOTPOn": false,
+    "twoFactorRequired": false,
+    "allowEmailSmsToggle": true,
+    "allowTotpToggle": true,
+    "passkeyLoginAvailable": true,
+    "rememberWebDevices": false,
+    "rememberWebDevicesAllowed": false,
+    "passwordChangeAvailable": true,
+    "isMyChartCentral": false,
+    "deactivateAccountAllowed": true
+  },
+  "textMessaging": {
+    "consentData": {
+      "phone": "",
+      "shortCodesConsent": {}
+    },
+    "primarySender": {
+      "shortCode": "55555",
+      "displayName": "",
+      "termsAndConditionsURL": ""
+    },
+    "secondarySenders": []
+  },
+  "careEverywhere": {
+    "isPatientOptedIn": true,
+    "canChangeCeStatus": true,
+    "doesPatientReqConsent": false,
+    "hasAuthsOnFile": false,
+    "needsAuthorization": false
+  },
+  "unavailable": []
 }
 ```
 

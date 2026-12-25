@@ -174,6 +174,21 @@ type ActivityFeedEntry = { date: string; type: string; description: string };
 
 type EhiExport = { availableFormats: string[]; lastExport: string; note: string };
 
+/**
+ * One release in the Requested Records activity. The demo record starts with
+ * none; `request_ehi_export` files one, so a visitor sees the real flow —
+ * submit, poll, and a package that is not ready yet.
+ */
+type RequestedRecord = {
+  releaseId: string;
+  packageName: string;
+  type: string;
+  statusName: string;
+  requestDate: string;
+  isDownloadable: boolean;
+  description: string;
+};
+
 type LinkedAccount = { organization: string; hostname: string; status: string };
 
 export type MessageRecipient = { displayName: string; specialty: string; department: string };
@@ -259,6 +274,8 @@ export type Visit = {
   status: string;
   instructions?: string;
   bookedThisSession?: boolean;
+  /** An upcoming visit's id, as `reschedule_appointment` and `cancel_appointment` take it. Assigned when the session is seeded. */
+  csn?: string;
 };
 
 type AppointmentSlot = { date: string; time: string; slotId: string };
@@ -350,6 +367,8 @@ export type PatientState = {
   emergencyContacts: EmergencyContact[];
   upcomingVisits: Visit[];
   availableAppointments: AppointmentOffer[];
+  /** Releases filed during this session. Nothing is pre-seeded. */
+  requestedRecords: RequestedRecord[];
 };
 
 /* ── Session ────────────────────────────────────────────────────────── */
@@ -398,7 +417,7 @@ export type ToolGroup =
   | 'Patients'
   /**
    * Public lookups that need no account at all — CMS's NPI Registry. `public`
-   * in `shared/capabilities.ts`; the demo answers them from its own cast
+   * in `clients/shared/capabilities.ts`; the demo answers them from its own cast
    * rather than calling the real registry, which holds real people.
    */
   | 'Providers'
@@ -416,7 +435,7 @@ export type ToolGroup =
  * It lives on the tool spec rather than in a lookup table beside it so the two
  * cannot drift: declaring a write tool means writing the dialog that gates it,
  * and the type is what enforces that. The real iOS client derives the same
- * three fields from `kind: 'write'` in `shared/capabilities/`.
+ * three fields from `kind: 'write'` in `clients/shared/capabilities/`.
  */
 type WriteMeta = {
   /** Dialog title — the action, not the function name. "Send Message". */

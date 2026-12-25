@@ -24,6 +24,23 @@ per enrollment and verifies against that.
 
 - `homer` logs in directly.
 - `marge` exists for testing the 2FA path — her login always returns the secondary-validation page until you submit the code.
+
+### The outbox: codes the fake "sends"
+
+Every `SendCode` mints a random 6-digit code, as real MyChart does, and delivers it to an
+in-memory outbox instead of a phone or inbox. `Validate` accepts any code sent to that account,
+alongside the fixed `123456` and a live TOTP code. Read it at `GET /outbox`: JSON for a
+test, a page that refreshes itself for a browser. `?username=marge` narrows it to one account.
+`POST /reset` empties it. Like `/mode` and `/reset`, it is test control, not MyChart surface.
+
+```bash
+curl -s 'http://localhost:4000/outbox?username=marge'
+# {"messages":[{"id":1,"username":"marge","channel":"sms","code":"402913","sentAt":"…"}]}
+```
+
+A test can finish a sign-in the way a patient would (read the code, then submit it), or check
+that a flow sent nothing. Helpers: `readOutbox` in
+`scrapers/myChart/__tests__/fake-mychart/outbox.ts`.
 - Toggling TOTP via the settings UI (or the `UpdateTwoFactorTotpOptInStatus` endpoint) only affects the per-user UI flag (`IsTotpEnabled` returned by `GetTwoFactorInfo`). It does NOT change whether login requires 2FA — that's a fixed per-user behavior (off for homer, on for marge). The CLI's `--set-up-totp` / `--disable-totp` flow can therefore keep using username+password without ever needing a 2FA code. Use `POST /reset` to restore both users to their seed state.
 
 ### TOTP setup is cryptographically real
@@ -37,6 +54,56 @@ The authenticator-app setup flow is not stubbed:
 `FAKE_MYCHART_ACCEPT_ANY` **does not** bypass code validation. That knob loosens credential lookup; the code check is the one genuinely computational step in the setup flow, and waving it through would mean a client that fabricated six digits passed CI.
 
 `marge` is seeded with the standard test secret `JBSWY3DPEHPK3PXP`, since she starts with TOTP already enabled.
+
+### Passkey assertions are cryptographically verified
+
+Passkey sign-in is a real WebAuthn ceremony, not a `rawId` lookup.
+
+- `POST /api/passkey-management/CreatePasskey` parses the attestation object it is
+  sent and keeps the credential's **COSE public key** with the stored entry
+  (`src/lib/webauthn.ts`). ES256 (`-7`) and RS256 (`-257`) are both accepted,
+  which are the two algorithms `GenerateCreateRequest` advertises in
+  `pubKeyCredParams` — a credential registered under either one has to be able
+  to sign in afterwards. The key is never serialized back out: no real instance
+  returns it, so the passkey endpoints project it off every response.
+- `POST /Authentication/Login/GetPasskeyGetParams` mints a fresh 32-byte
+  challenge, as a real instance does, and now **holds** it. Each is good for
+  one assertion and expires after the 60 seconds the response's `Timeout` and
+  `ExpirationInstantIso` advertise. `POST /reset` forgets them all.
+- `POST /Authentication/Login/DoLogin` with `Type: "PasskeyLogin"` checks, before
+  the signature-counter rule: the client data parses, its `type` is
+  `webauthn.get`, its `challenge` is one this server issued and has not already
+  spent, its `origin` is this instance, the `rpIdHash` in `authenticatorData` is
+  SHA-256 of the RP id (the origin's hostname — both `rp.id` and `RpId` go out
+  empty, which tells the authenticator to derive it that way), and the signature
+  over `authenticatorData || SHA-256(clientDataJSON)` verifies against the stored
+  public key. So a forged, replayed, tampered or absent signature does not get in,
+  and neither does an assertion over a challenge the server never handed out.
+
+#### The checks come from `@simplewebauthn/server`
+
+Attestation parsing and every check above are
+[`@simplewebauthn/server`](https://simplewebauthn.dev)'s, rather than hand-rolled
+CBOR, COSE and signature code. Two things stay here because they are Epic's
+behaviour, not the spec's: the signature-counter rule (`src/handlers/auth.ts`; the
+library's own counter check is turned off by passing a stored counter of 0), and
+which algorithms a registration may use. `src/lib/__tests__/webauthn.unit.test.ts`
+checks the result against blobs a browser authenticator produced, so a library
+upgrade that started refusing a real browser's assertion would fail there.
+
+**Every refusal answers the same `login failed` page a replayed counter gets.**
+That is deliberate, and it is the one thing here that is not modelled on an
+observation: what a real Epic instance answers for a bad signature has never
+been captured — not on the 9 instances probed nor the one real account (see
+`scrapers/myChart/auth/README.md`). Inventing a distinct surface would hand
+clients a contract no instance was seen to have, so a client **cannot** use this
+server to learn how Epic reports a bad assertion; it can only learn that Epic
+refuses one. If the real surface is ever captured, the branch in
+`src/handlers/auth.ts` is where it goes.
+
+`FAKE_MYCHART_ACCEPT_ANY` does not loosen this, for the same reason it does not
+loosen TOTP code validation: it widens credential lookup, and the signature is
+the one genuinely computational step in the flow.
 
 Set `FAKE_MYCHART_ACCEPT_ANY=true` to accept any username/password (treated as homer).
 Set `FAKE_MYCHART_REQUIRE_2FA=true` to force every login (including homer's) through the 2FA flow.
@@ -153,7 +220,8 @@ curl -X POST http://localhost:4000/mode -H 'Content-Type: application/json' -d '
 curl -X POST http://localhost:4000/mode -H 'Content-Type: application/json' -d '{"epicVersion":"August 2025"}'
 curl -X POST http://localhost:4000/mode -H 'Content-Type: application/json' -d '{"failingEndpoints":["api/allergies/LoadAllergies"]}'
 curl -X POST http://localhost:4000/mode -H 'Content-Type: application/json' -d '{"responseDelaySeconds":110}'
-curl http://localhost:4000/mode   # {"mode":"prefixed","discovery":"redirect","movedHost":null,"proxyDiscovery":"json","requireTerms":false,"epicVersion":"November 2025","failingEndpoints":[],"responseDelaySeconds":0}
+curl -X POST http://localhost:4000/mode -H 'Content-Type: application/json' -d '{"createPasskeyAnswer":"silent-not-kept"}'
+curl http://localhost:4000/mode   # {"mode":"prefixed","discovery":"redirect","movedHost":null,"proxyDiscovery":"json","requireTerms":false,"epicVersion":"November 2025","failingEndpoints":[],"responseDelaySeconds":0,"createPasskeyAnswer":"confirms"}
 ```
 
 - `mode` — **where MyChart is mounted.** `prefixed` (default, under `/MyChart`) or `root` (served from the domain root, the Cleveland Clinic shape). Requires re-login: the session discovered its path prefix at login time.
@@ -171,6 +239,7 @@ curl http://localhost:4000/mode   # {"mode":"prefixed","discovery":"redirect","m
 - `failingEndpoints` — **which endpoints are down.** An array of paths below the mount (`api/allergies/LoadAllergies`; case and query string ignored, whole path only). Each one answers with the active release's server-error surface instead of its data — the FiveHundred → `/Home/Error?code=14` redirect dance ending in a **200** HTML page on November 2025, a bare 500 on August 2025 — exactly what an unhandled exception in that action produces on a real instance. Applied after the antiforgery and session gates, where a real action runs. `[]` restores everything. This is how `scrapers/myChart/__tests__/fake-mychart/serverErrors.integration.test.ts` proves a capability reports an outage instead of an empty chart in every output mode. No re-login needed. An entry can instead be `{"path": …, "contains": …}`: only requests to that path whose query string or body contains the text (case-sensitive) fail, so one account, order or flowsheet can be down while its siblings answer.
 
 - `responseDelaySeconds` — **how slow the instance is.** Every post-login request is held that many seconds before it is answered; login itself stays quick. For exercising a client's handling of a tool call that outruns its host's limit — the Claude Desktop extension's `check_pending_call` — by hand in Claude Desktop. Keep it under 120, the scrapers' per-request deadline, or every request fails instead; a chart read makes at least two gated requests, so `110` pushes any data tool past the extension's 2.5-minute deadline. `0` restores it. No re-login needed.
+- `createPasskeyAnswer` — **how `CreatePasskey` answers a registration.** `confirms` (default: the new passkey, which is stored), `silent` (a bare `{}`, the passkey stored) or `silent-not-kept` (a bare `{}`, nothing stored). No instance has been seen answering `{}`; the two silent shapes reach the client's read-back of `LoadPasskeyInfo`, which returns a passkey MyChart kept and throws `MYCHART_WRITE_NOT_CONFIRMED` for one it didn't. See `src/lib/passkeyRegistration.ts`.
 
 `mode` and `discovery` are orthogonal — every combination works, and whichever
 mount is active serves MyChart from exactly one prefix while the other 404s. A
@@ -286,7 +355,7 @@ Because all state lives in RAM, mutations during a session (sent messages, delet
 - **Browser**: visit [`/reset`](http://localhost:4000/reset) and click the **Reset Fake MyChart RAM** button.
 - **HTTP**: `curl -X POST http://localhost:4000/reset` — returns `{"ok":true}`.
 
-Reset clears all sessions, restores the seeded conversations and emergency contacts, returns each user's TOTP to its seed state (off with no secret for homer, on with the seeded secret for marge — any secret minted during a setup is discarded), removes all passkeys, forgets booked appointments, restores the default mount and proxy-discovery modes, and stops failing any endpoints.
+Reset clears all sessions, restores the seeded conversations and emergency contacts, returns each user's TOTP to its seed state (off with no secret for homer, on with the seeded secret for marge — any secret minted during a setup is discarded), removes all passkeys and any outstanding passkey login challenge, forgets booked appointments, restores the default mount and proxy-discovery modes, and stops failing any endpoints.
 
 ## Running
 
@@ -307,6 +376,97 @@ For production builds:
 bun run build
 bun run start  # Production mode → http://localhost:4000
 ```
+
+## Using It From Another Project
+
+This package is published to npm, so a project that depends on `mychart-cli` can
+start a real MyChart in its own test suite instead of writing a mock of the parts
+of the library it uses. A mock encodes what its author believes the library does;
+this server encodes what MyChart does.
+
+```bash
+npm install --save-dev fake-mychart
+```
+
+```ts
+import { startFakeMyChart, type FakeMyChartHandle } from 'fake-mychart';
+import { myChartUserPassLogin, complete2faFlow } from 'mychart-cli';
+
+let srv: FakeMyChartHandle;
+
+beforeAll(async () => { srv = await startFakeMyChart(); });   // ~0.5s, free port
+afterAll(async () => { await srv.close(); });
+beforeEach(async () => { await srv.reset(); });
+
+it('survives the two-step 2FA handoff', async () => {
+  const pending = await myChartUserPassLogin({
+    hostname: srv.host,          // '127.0.0.1:<port>' — no certificate, so
+    protocol: 'http',            // 'http' is required
+    user: 'marge',
+    pass: 'donuts123',
+  });
+  if (pending.state !== 'need_2fa') throw new Error(`expected 2FA, got ${pending.state}`);
+
+  // The code is minted server-side and delivered out of band, exactly as a real
+  // instance texts it. Read it back from the outbox.
+  const delivered = await srv.outbox('marge');
+  const session = await complete2faFlow({
+    mychartRequest: pending.mychartRequest,
+    code: delivered[0]!.code,
+  });
+  expect(session.state).toBe('logged_in');
+});
+```
+
+`startFakeMyChart({ port?, logs?, timeoutMs? })` spawns the prebuilt server as a
+child process and resolves once it answers `/api/health`. With no `port` it takes
+a free one, so test files can run in parallel. The handle carries:
+
+| Member | What it does |
+|---|---|
+| `url` / `host` / `port` | `http://127.0.0.1:<port>`, `127.0.0.1:<port>`, the number |
+| `reset()` | `POST /reset` — back to seed state. Call it between tests; all state is global to the server |
+| `mode(knobs)` | `POST /mode` — any test knob in [Deployment Shape and Discovery Modes](#deployment-shape-and-discovery-modes), e.g. `{ mode: 'root' }`, `{ requireTerms: true }`, `{ failingEndpoints: [...] }`. Returns the new mode |
+| `outbox(username)` | Every 2FA code the server has "sent" that user since the last reset |
+| `close()` | Stops the process. Idempotent |
+
+What you get to test against, and where it is documented here:
+
+- **`homer` / `donuts123`** — signs in with no 2FA, and has family members on his
+  account (Bart, Lisa, Maggie, plus Lisa's record at a second organization) for
+  the proxy/active-patient rules in
+  [Proxy (Multi-Patient) Records](#proxy-multi-patient-records). 30+ chart
+  categories, listed under [Patient Data](#patient-data-homer-jay-simpson).
+- **`marge` / `donuts123`** — always needs 2FA. Accepts the delivered code from
+  `outbox()`, the fixed `123456`, or a live TOTP code for her seeded secret
+  `JBSWY3DPEHPK3PXP`. See [Credentials](#credentials) and
+  [the outbox](#the-outbox-codes-the-fake-sends).
+- **Unhappy paths** — a wrong password answers `invalid_login`; `mode()` turns on
+  Terms & Conditions, flips the mount shape, fails named endpoints and delays
+  responses.
+- **Passkeys** — registration, listing, deletion, the signature-counter rule,
+  and a real WebAuthn assertion check at sign-in: challenge, origin, `rpIdHash`
+  and signature against the registered key, so a client's signing code is
+  genuinely exercised. See
+  [Passkey assertions are cryptographically verified](#passkey-assertions-are-cryptographically-verified)
+  for the one thing that is still unmodelled — how a real instance *reports* a
+  bad assertion.
+
+Two things the package deliberately does not hide: the server is a separate
+process (so `close()` really disposes of its RAM), and its state is global (so
+`reset()` is not optional). The tarball carries a prebuilt Next server, which is
+why installing it pulls `next` and `react` as dependencies.
+
+**Publishing it.** `npm publish` from this directory is the whole release:
+`prepack` copies the repo's `LICENSE` in, runs `next build`, drops `.next/cache`,
+and builds `dist/launcher.mjs` plus its types — those from `tsconfig.launcher.json`
+rather than `tsconfig.json`, which is Next's: it is `noEmit`, it covers the whole
+app, and the launcher is plain Node glue with no Next types in it. All three of
+those outputs are gitignored
+— the repo keeps one copy of the licence and no build output, and the tarball
+gets its own. The `files` list decides the contents, and
+`tests/fake-mychart-publishable.unit.test.ts` fails the build if a fixture
+directory the server reads at runtime is added without being listed there.
 
 ## Connecting Scrapers
 
@@ -409,9 +569,12 @@ All fake data is shaped to exactly match the JSON/HTML structures that the scrap
 | **Care Team** | `careTeam.ts` | Dr. Julius Hibbert (PCP), Dr. Nick Riviera (Surgery), the health plan itself as a `Payer` entry and a provider whose `Relation` is `null` — both cases real instances send — plus Dr. Marvin Monroe as an outside provider from `LoadExternal`. `providerBios` answers `/api/Providers/GetProviderBioPrivate` for the three clinicians (NPI in plain digits, as the one captured instance serves it); any other id is that instance's 500 |
 | **Insurance** | `insurance.ts` | Springfield Nuclear Power Plant Employee Health Plan |
 | **Emergency Contacts** | `emergencyContacts.ts` | Marge Simpson (Spouse), Barney Gumble (Friend) |
+| **Notification Preferences** | `notificationPreferences.ts` | Six groups, email and push only (Homer never agreed to texts), one LockedOn topic, sub-options on two topics. The fixture is a readable tree; the handler normalises it into the id-keyed maps real `GetPreferences` sends, and a unit test holds that output to the captured skeleton |
+| **Account Settings** | `accountSettings.ts` | Paperless billing signed up, results-release never chosen, no text consent, Care Everywhere opted in. `twoFactorTOTPOn` reads the session user's live TOTP state |
 | **Medical History** | `medicalHistory.ts` | Diagnoses, surgeries (triple bypass, crayon removal), family history |
 | **Lab Results** | `labResults.ts` | CMP, Lipid Panel, CBC — cholesterol and triglycerides high |
-| **Visits** | `visits.ts` | Upcoming: annual physical. Past: ER donut incident, radiation screening |
+| **Visits** | `visits.ts` | Upcoming: annual physical (`CanReschedule`). Past: ER donut incident, radiation screening. Anything booked or moved through `Scheduling/*` shows up here, and anything cancelled through `Visits/Cancel/*` leaves |
+| **Scheduling** | `scheduling.ts` | Dr. Hibbert at Springfield General, bookable online for a follow-up (behind a decision tree that completes without a question), a video visit and an annual physical. See [Self-Scheduling](#self-scheduling-mutable-state) |
 | **Messages** | `conversations.ts` | Threads with Dr. Hibbert (weight mgmt), Dr. Nick (discount surgery, with a PDF and a PNG attached to one message), an 8-message back-pain thread that spans pages, and 48 appointment reminders so the inbox itself spans pages |
 | **Billing** | `bills.ts` | Multiple billing accounts with charges |
 | **Letters** | `letters.ts` | After-visit summaries from Dr. Hibbert |
@@ -426,6 +589,43 @@ All fake data is shaped to exactly match the JSON/HTML structures that the scrap
 | **EHI Export** | `ehiExport.ts` | Full Health Record template |
 | **Upcoming Orders** | `upcomingOrders.ts` | Lipid Panel, HbA1c |
 | **Linked Accounts** | `linkedAccounts.ts` | Shelbyville Medical Center |
+
+## Self-Scheduling (Mutable State)
+
+The signed-in "Schedule an Appointment" exchange, as captured on one instance (December 2026),
+for `scrapers/myChart/chart/scheduling`: `GET /Scheduling` for the token, then
+`Scheduling/GetSchedulingWorkflowData` → `DecisionTrees/DecisionTree/NextStep` →
+`Scheduling/EvaluateQuestionnaireAnswers` → `Scheduling/GetSlots` → `ReserveAppointment` →
+`ReviewAppointment` → `ScheduleAppointment`. Responses are conformed to skeletons from that capture
+(`schedulingWorkflowData`, `schedulingGetSlots`, …, in `realShapes.ts`).
+
+- **Openings** are generated, not stored: Tuesdays and Thursdays at six clinic times, none in the
+  next three weeks, up to `WorkflowSettings.ToDaysOffset` (180 days), less anything on the record's
+  calendar. The clinic's zone is the fixture's `America/New_York`.
+- **`GetSlots` pages by weekly window**, as captured: the first 7-day window with openings on or
+  after where the call starts, one slot per `Solution`, `ContinueInfo` naming that window.
+- **Every reserve, review and schedule answer carries the generic "Oops" error block**, on success
+  too, as the capture did. `ReviewAppointment` asks for comments (`AreCommentsRequired: true`).
+- **A booking lands in Upcoming Visits**, and the slot stops being offered. **A reschedule**
+  (`?workflow=reschedule&csn=…`, then workflow type 6 with the original's `Dat` as `RescheduleDat`)
+  books the new time under a new CSN and takes the original off the list. Only a visit with
+  `CanReschedule` opens the workflow.
+- **A cancellation** is the legacy cancel page, `GET /Visits/Cancel?csn=…`, which hands its data to
+  `CancelAppointmentDirectController` inline (conformed to `cancelAppointmentPage`: no reasons,
+  comments allowed, no linked appointments, as captured), then `POST
+  /Visits/Cancel/CancelAppointmentDirect` with the visit's `Dat` in `datList`, answered
+  `{ Success: true, DepartmentPhone: null, Error: null }`. The visit leaves Upcoming Visits and its
+  time is offered again. This fake's `Dat` is a day number two visits can share, where a real one is
+  encrypted and unique, so the POST is matched to the visit whose cancel page was opened last.
+- Bookings and cancellations are per record, kept in `state.schedulingByRecord`, and `/reset` clears them.
+
+Not captured, so modelled as the nearest thing that was: a slot that is no longer open answers
+`IsSuccess: false`, an unknown hold `Success: false`, a CSN the workflow won't open for the error
+surface, and running past the booking horizon the anonymous search's `IsStopSearch`. A cancel page
+for a CSN that is not upcoming answers the error surface, and a cancel whose `Dat` does not match
+`Success: false`.
+`ScheduleAppointment` does not enforce the comments review asked for — the page never lets you
+try, so what a real instance does is unknown.
 
 ## Messaging (Mutable State)
 
@@ -591,7 +791,7 @@ The two imaging studies deliberately advertise their viewer differently, matchin
 Pre-generated CLO files for each Homer study live in `src/data/clo-images/`:
 
 - **X-ray skull** — `skull_ap_*.clo`, `skull_lateral_*.clo`
-- **CT head** — `checkerboard_512x512_*.clo`, `circle_512x512_*.clo`, `gradient_h_512x512_*.clo`, `gradient_v_512x512_*.clo`, `diagonal_510x510_*.clo` (one per series/instance)
+- **CT head** — `checkerboard_512x512_*.clo`, `circle_512x512_*.clo`, `gradient_h_512x512_*.clo`, `gradient_v_512x512_*.clo`, `diagonal_510x510_*.clo` (one per series/instance), and `checkerboard_8bit_512x512_*.clo` — an 8-bit image in eUnity's single-plane layout (no MSB blocks, overflow bits at bit 8)
 
 Each image is a wrapper + pixel pair. The pixel encoder lives at
 `scrapers/myChart/clo-image-parser/generate_clo.ts` if you need to add more synthetic test
@@ -619,7 +819,7 @@ study stays clean so both shapes are covered.
 
 ### Coverage in CI
 
-`claude-desktop-extension/src/imaging/__tests__/encode.unit.test.ts` exercises the CLO fixtures directly, and the `integration` CI job runs every `*.integration.test.ts` in the repo — the scraper suites, the desktop extension and npm-package included — against a live instance of this server.
+`clients/shared/mcp-server/imaging/__tests__/encode.unit.test.ts` exercises the CLO fixtures directly, and the `integration` CI job runs every `*.integration.test.ts` in the repo — the scraper suites, the desktop extension and clients/npm-package included — against a live instance of this server.
 
 ## The mychart.org Directory
 
@@ -696,6 +896,13 @@ exactly like `realShapes.ts` — they live beside the fake data rather than in t
 generated from captures of real *MyChart* instances, and regenerating it must not have to know about
 CMS.
 
+## The forms Lambda
+
+`POST /fanpierlabs-forms` stands in for the shared `fanpierlabs-forms` Lambda that
+`send_feature_request` posts to (`clients/shared/featureRequest.ts`, `endpoint` option). Copied from that
+Lambda's handler: a non-JSON body or a missing/malformed `email` answers 400 with `{ error }`;
+anything else answers `200 {"ok":true}`. It emails nothing and stores nothing.
+
 ## The Pre-Login Surface
 
 What the instance tells anyone with no account, for `scrapers/myChart/prelogin/`. All three are
@@ -719,6 +926,15 @@ served as the login shell with the activity's data inlined, the way real instanc
   reCAPTCHA-gated step — is not implemented.
 
 ## What's NOT Implemented
+
+### How a real instance refuses a passkey assertion
+
+Assertions are verified — challenge, origin, `rpIdHash` and signature, see
+[Passkey assertions are cryptographically verified](#passkey-assertions-are-cryptographically-verified).
+What is **not** modelled is what a real instance *says* when one fails: no probe
+has ever sent a live instance a bad signature to find out, so every refusal here
+answers the same `login failed` page a replayed counter gets. A client can learn
+from this server that Epic refuses a bad assertion, never how Epic reports it.
 
 ### Draft Persistence
 

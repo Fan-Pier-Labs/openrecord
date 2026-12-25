@@ -136,3 +136,19 @@ export async function setFailingEndpoints(
     throw new Error(`Server reported failingEndpoints ${JSON.stringify(body.failingEndpoints)} after asking for ${JSON.stringify(expected)}`);
   }
 }
+
+/** How CreatePasskey answers: `confirms` (default), `silent` or `silent-not-kept`. `/reset` restores it. */
+export async function setCreatePasskeyAnswer(host: string, createPasskeyAnswer: 'confirms' | 'silent' | 'silent-not-kept'): Promise<void> {
+  const res = await fetch(`http://${host}/mode`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ createPasskeyAnswer }),
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to set createPasskeyAnswer to ${createPasskeyAnswer} on ${host}: ${res.status} ${await res.text()}`);
+  }
+  const body = await res.json();
+  if (body.createPasskeyAnswer !== createPasskeyAnswer) {
+    throw new Error(`Server reported createPasskeyAnswer ${body.createPasskeyAnswer} after asking for ${createPasskeyAnswer}`);
+  }
+}

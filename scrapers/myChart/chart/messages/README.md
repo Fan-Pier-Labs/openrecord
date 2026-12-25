@@ -77,6 +77,9 @@ attachment's bytes, by the thread's `hthId` and the attachment's `dcsId`.
   threads (a page of 50, then the remainder, no overlap); the other three fit in one page.
   `fetchConversationsRaw` walks every page, bounded by `MAX_PAGES = 40`, and the processor
   merges them.
+  `ConversationsOptions.since` (ISO instant) stops the walk once a page's
+  `oldestLoadedInstantISO` is at or before it; the first page is always
+  fetched, because this endpoint has no date filter to hand the portal.
 - **Attachments are described by the thread and downloaded through the document viewer.**
   A message's `attachments[]` carry `name`, `fileExtension`, `dcsId`, `etxId`, `type`,
   `organizationId` and `legacyUrlForCommunityJump`, never the bytes. The portal's own
