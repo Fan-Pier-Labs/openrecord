@@ -1,7 +1,7 @@
 // Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
 
 import { describe, it, expect } from 'bun:test';
-import { createCipheriv, createHash, pbkdf2Sync, randomBytes } from 'crypto';
+import { createCipheriv, createHash, createHmac, pbkdf2Sync, randomBytes } from 'crypto';
 import { parseDer } from '../der';
 import { decryptField, pbeDecrypt } from '../firefox';
 
@@ -49,6 +49,8 @@ const OID_PBES2 = '2a864886f70d01050d';
 const OID_PBKDF2 = '2a864886f70d01050c';
 const OID_AES256_CBC = '60864801650304012a';
 const OID_3DES_CBC = '2a864886f70d0307';
+const OID_PBE_SHA1_3DES = '2a864886f70d010c050103';
+const OID_SCRYPT = '2b06010401da470b';
 
 // ── Builders that reproduce Firefox's own encoding ──────────────────────────
 
@@ -84,6 +86,27 @@ function wrapPbes2(secret: Buffer, globalSalt = GLOBAL_SALT, masterPassword = Bu
       sequence(oid(OID_AES256_CBC), octet(storedIv)),
     ),
   );
+  return { algorithm, ciphertext };
+}
+
+/**
+ * Wrap `secret` the way a long-lived profile's key4.db still holds it:
+ * pbeWithSha1AndTripleDES-CBC, key and IV derived from one HMAC-SHA1 ladder as
+ * NSS does. The entry salt is 20 bytes, the length NSS writes.
+ */
+function wrapLegacy3des(secret: Buffer, masterPassword = Buffer.alloc(0)): { algorithm: Buffer; ciphertext: Buffer } {
+  const sha1 = (...parts: Buffer[]) => parts.reduce((h, p) => h.update(p), createHash('sha1')).digest();
+  const hmac = (key: Buffer, ...parts: Buffer[]) => parts.reduce((h, p) => h.update(p), createHmac('sha1', key)).digest();
+
+  const entrySalt = randomBytes(20);
+  const chp = sha1(sha1(GLOBAL_SALT, masterPassword), entrySalt);
+  const k1 = hmac(chp, entrySalt, entrySalt);
+  const k2 = hmac(chp, hmac(chp, entrySalt), entrySalt);
+  const material = Buffer.concat([k1, k2]);
+
+  const cipher = createCipheriv('des-ede3-cbc', material.subarray(0, 24), material.subarray(material.length - 8));
+  const ciphertext = Buffer.concat([cipher.update(secret), cipher.final()]);
+  const algorithm = sequence(oid(OID_PBE_SHA1_3DES), sequence(octet(entrySalt), integer(1)));
   return { algorithm, ciphertext };
 }
 
@@ -141,6 +164,52 @@ describe('pbeDecrypt (PBES2)', () => {
       recovered = null;
     }
     expect(recovered?.equals(secret) ?? false).toBe(false);
+  });
+});
+
+describe('pbeDecrypt (legacy pbeWithSha1AndTripleDES)', () => {
+  it('recovers the password-check marker', () => {
+    const { algorithm, ciphertext } = wrapLegacy3des(Buffer.from('password-check', 'utf-8'));
+    const decrypted = pbeDecrypt(parseDer(algorithm), ciphertext, GLOBAL_SALT, Buffer.alloc(0));
+
+    expect(decrypted.toString('utf-8')).toBe('password-check');
+  });
+
+  it('recovers a 24-byte 3DES key without eating the padding block', () => {
+    // 24 bytes is a whole number of 8-byte blocks, so a full block of 0x08
+    // padding follows it.
+    const secret = randomBytes(24);
+    const { algorithm, ciphertext } = wrapLegacy3des(secret);
+
+    expect(pbeDecrypt(parseDer(algorithm), ciphertext, GLOBAL_SALT, Buffer.alloc(0)).equals(secret)).toBe(true);
+  });
+
+  it('does not recover the marker without the primary password', () => {
+    const { algorithm, ciphertext } = wrapLegacy3des(Buffer.from('password-check', 'utf-8'), Buffer.from('hunter2'));
+
+    let recovered: string | null;
+    try {
+      recovered = pbeDecrypt(parseDer(algorithm), ciphertext, GLOBAL_SALT, Buffer.alloc(0)).toString('utf-8');
+    } catch {
+      recovered = null;
+    }
+    expect(recovered).not.toBe('password-check');
+  });
+});
+
+describe('pbeDecrypt (PBES2) refusals', () => {
+  it('refuses a key-derivation function other than PBKDF2 instead of guessing', () => {
+    const algorithm = sequence(
+      oid(OID_PBES2),
+      sequence(
+        sequence(oid(OID_SCRYPT), sequence(octet(randomBytes(16)))),
+        sequence(oid(OID_AES256_CBC), octet(randomBytes(14))),
+      ),
+    );
+
+    expect(() => pbeDecrypt(parseDer(algorithm), randomBytes(32), GLOBAL_SALT, Buffer.alloc(0))).toThrow(
+      /unexpected key-derivation function/,
+    );
   });
 });
 

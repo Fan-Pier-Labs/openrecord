@@ -26,6 +26,11 @@ export const MYCHART_ERROR_CODES = [
   'MYCHART_ERROR_PAGE',
   /** The web application firewall in front of MyChart rejected the request; MyChart never saw it. */
   'MYCHART_WAF_BLOCKED',
+  /**
+   * An HTML activity page that is the payload redirected to MyChart's Home page
+   * instead: this account or organization does not offer it. Nothing was read.
+   */
+  'MYCHART_ACTIVITY_NOT_SERVED',
 
   // --- Never reached MyChart at all ---------------------------------------
   /** The host took the connection and did not answer inside the two-minute deadline. */
@@ -114,8 +119,9 @@ export const MYCHART_ERROR_CODES = [
   /** The template asked for is not one this instance offers, or it offers several and none was named. Fixable by the caller. */
   'MYCHART_NO_SUCH_EHI_TEMPLATE',
   /**
-   * A write answered with a success and the read-back after it does not list
-   * what it created. The write is the thing to treat as not done.
+   * A write answered with a success and the read-back after it does not show
+   * it: what it created is not listed, or what it removed still is. The write
+   * is the thing to treat as not done.
    */
   'MYCHART_WRITE_NOT_CONFIRMED',
   /** MyChart already holds an EHI export request for this record, so a second was not submitted. */
@@ -124,8 +130,18 @@ export const MYCHART_ERROR_CODES = [
   // --- Before login --------------------------------------------------------
   /** A pre-login endpoint (discovery, open scheduling) did not answer with its data. */
   'MYCHART_PRELOGIN_ENDPOINT_FAILED',
-  /** The instance does not offer the specialty or reason-for-visit that was asked for. */
+  /** The instance does not offer the specialty, provider, reason for visit, reschedule or cancellation that was asked for. */
   'MYCHART_NO_SCHEDULING_SELECTION',
+
+  // --- Scheduling ----------------------------------------------------------
+  /** The appointment time is no longer open, or MyChart would not hold it. Pick another. */
+  'MYCHART_SLOT_UNAVAILABLE',
+  /** MyChart refused the booking or cancellation itself (its own message is in the detail). Nothing was changed. */
+  'MYCHART_SCHEDULING_REFUSED',
+  /** The visit type asks screening questions first, and this library does not answer clinical questions. */
+  'MYCHART_SCHEDULING_QUESTIONS_REQUIRED',
+  /** MyChart requires something the call did not pass — comments, a reschedule or cancel reason. Fixable by the caller. */
+  'MYCHART_SCHEDULING_DETAILS_REQUIRED',
   /** A shape this library cannot handle yet. Not the instance's fault. */
   'MYCHART_NOT_IMPLEMENTED',
 ] as const;

@@ -32,7 +32,15 @@ void mock.module('os', () => ({
 const KEYCHAIN_SECRET = 'a-fake-safe-storage-secret';
 const CHROME_KEY = pbkdf2Sync(KEYCHAIN_SECRET, Buffer.from('saltysalt', 'utf-8'), 1003, 16, 'sha1');
 
-/** Stub `security find-generic-password` so no real Keychain item is read. */
+/** Windows: the DPAPI-protected master key in `Local State`, and what DPAPI unwraps it to. */
+const DPAPI_BLOB = randomBytes(48);
+const WINDOWS_KEY = randomBytes(32);
+
+/**
+ * Stub `security find-generic-password` and the PowerShell DPAPI unwrap so no
+ * real Keychain item or Windows key is read. The unwrap only answers for the
+ * blob with Chromium's 5-byte "DPAPI" tag stripped, as real DPAPI would.
+ */
 void mock.module('child_process', () => ({
   execFile: (
     file: string,
@@ -45,6 +53,8 @@ void mock.module('child_process', () => ({
       | undefined;
     if (file === 'security' && args[1] === '-wa' && args[2] === 'Chrome') {
       callback?.(null, { stdout: `${KEYCHAIN_SECRET}\n`, stderr: '' });
+    } else if (file === 'powershell.exe' && args.at(-1)?.includes(`FromBase64String('${DPAPI_BLOB.toString('base64')}')`)) {
+      callback?.(null, { stdout: `${WINDOWS_KEY.toString('base64')}\r\n`, stderr: '' });
     } else {
       callback?.(new Error('no such keychain item'), { stdout: '', stderr: '' });
     }
@@ -65,7 +75,10 @@ beforeEach(() => {
 afterEach(() => {
   rmSync(home, { recursive: true, force: true });
   Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });
+  delete process.env.LOCALAPPDATA;
 });
+
+const setPlatform = (value: NodeJS.Platform) => Object.defineProperty(process, 'platform', { value, configurable: true });
 
 // ── Chromium fixture ────────────────────────────────────────────────────────
 
@@ -74,20 +87,50 @@ function encryptChrome(plaintext: string): Buffer {
   return Buffer.concat([Buffer.from('v10', 'latin1'), cipher.update(plaintext, 'utf-8'), cipher.final()]);
 }
 
-async function writeChromeProfile(
-  profile: string,
-  rows: { url: string; user: string; password: string }[],
-): Promise<void> {
+/** Encrypt as Chromium does on Windows: AES-256-GCM, 12-byte nonce, tag appended. */
+function encryptChromeWindows(plaintext: string): Buffer {
+  const nonce = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', WINDOWS_KEY, nonce);
+  const body = Buffer.concat([cipher.update(plaintext, 'utf-8'), cipher.final()]);
+  return Buffer.concat([Buffer.from('v10', 'latin1'), nonce, body, cipher.getAuthTag()]);
+}
+
+async function writeLoginData(dir: string, rows: { url: string; user: string; blob: Buffer | null }[]): Promise<void> {
   const { Database } = await import('node-sqlite3-wasm');
-  const dir = path.join(home, 'Library', 'Application Support', 'Google', 'Chrome', profile);
   mkdirSync(dir, { recursive: true });
 
   const db = new Database(path.join(dir, 'Login Data'));
   db.run('CREATE TABLE logins (origin_url TEXT, username_value TEXT, password_value BLOB)');
   for (const row of rows) {
-    db.run('INSERT INTO logins VALUES (?, ?, ?)', [row.url, row.user, encryptChrome(row.password)]);
+    db.run('INSERT INTO logins VALUES (?, ?, ?)', [row.url, row.user, row.blob]);
   }
   db.close();
+}
+
+const macChromeRoot = () => path.join(home, 'Library', 'Application Support', 'Google', 'Chrome');
+
+async function writeChromeProfile(
+  profile: string,
+  rows: { url: string; user: string; password: string }[],
+): Promise<void> {
+  await writeLoginData(
+    path.join(macChromeRoot(), profile),
+    rows.map(row => ({ url: row.url, user: row.user, blob: encryptChrome(row.password) })),
+  );
+}
+
+/** A Windows Chrome install: `Local State` holding the DPAPI-wrapped key, plus one profile. */
+async function writeWindowsChromeProfile(rows: { url: string; user: string; password: string }[]): Promise<string> {
+  process.env.LOCALAPPDATA = path.join(home, 'AppData', 'Local');
+  const root = path.join(process.env.LOCALAPPDATA, 'Google', 'Chrome', 'User Data');
+  mkdirSync(root, { recursive: true });
+  const encryptedKey = Buffer.concat([Buffer.from('DPAPI', 'latin1'), DPAPI_BLOB]).toString('base64');
+  writeFileSync(path.join(root, 'Local State'), JSON.stringify({ os_crypt: { encrypted_key: encryptedKey } }));
+  await writeLoginData(
+    path.join(root, 'Default'),
+    rows.map(row => ({ url: row.url, user: row.user, blob: encryptChromeWindows(row.password) })),
+  );
+  return root;
 }
 
 // ── Firefox fixture ─────────────────────────────────────────────────────────
@@ -122,11 +165,11 @@ const NSS_KEY = randomBytes(32);
 const ITERATIONS = 1000;
 
 /** Wrap a secret exactly as NSS does: PBES2, with the 14-byte stored IV. */
-function wrapPbes2(secret: Buffer): Buffer {
+function wrapPbes2(secret: Buffer, masterPassword = Buffer.alloc(0)): Buffer {
   const entrySalt = randomBytes(32);
   const storedIv = randomBytes(14);
   const key = pbkdf2Sync(
-    createHash('sha1').update(GLOBAL_SALT).update(Buffer.alloc(0)).digest(),
+    createHash('sha1').update(GLOBAL_SALT).update(masterPassword).digest(),
     entrySalt,
     ITERATIONS,
     32,
@@ -161,9 +204,10 @@ function encodeLoginField(plaintext: string): string {
 async function writeFirefoxProfile(
   name: string,
   logins: { hostname: string; user: string; password: string }[],
-): Promise<void> {
+  { root = path.join(home, 'Library', 'Application Support', 'Firefox', 'Profiles'), primaryPassword = Buffer.alloc(0) } = {},
+): Promise<string> {
   const { Database } = await import('node-sqlite3-wasm');
-  const dir = path.join(home, 'Library', 'Application Support', 'Firefox', 'Profiles', name);
+  const dir = path.join(root, name);
   mkdirSync(dir, { recursive: true });
 
   const db = new Database(path.join(dir, 'key4.db'));
@@ -171,7 +215,7 @@ async function writeFirefoxProfile(
   db.run('INSERT INTO metaData VALUES (?, ?, ?)', [
     'password',
     GLOBAL_SALT,
-    wrapPbes2(Buffer.from('password-check', 'utf-8')),
+    wrapPbes2(Buffer.from('password-check', 'utf-8'), primaryPassword),
   ]);
   db.run('CREATE TABLE nssPrivate (a11 BLOB, a102 BLOB)');
   db.run('INSERT INTO nssPrivate VALUES (?, ?)', [
@@ -190,6 +234,7 @@ async function writeFirefoxProfile(
       })),
     }),
   );
+  return dir;
 }
 
 // ── Tests ───────────────────────────────────────────────────────────────────
@@ -241,6 +286,41 @@ describe('getChromiumLogins', () => {
   it('returns nothing when no browser is installed', async () => {
     expect(await getChromiumLogins()).toEqual([]);
   });
+
+  it('reports a saved login with no password blob as failed, not as an empty password', async () => {
+    await writeLoginData(path.join(macChromeRoot(), 'Default'), [
+      { url: 'https://a.example/', user: 'homer', blob: null },
+    ]);
+
+    expect(await getChromiumLogins()).toEqual([
+      { url: 'https://a.example/', user: 'homer', pass: null, success: false, source: 'Chrome', failureReason: 'no password blob' },
+    ]);
+  });
+
+  it('still reads the other profiles when one will not open', async () => {
+    await writeChromeProfile('Default', [{ url: 'https://a.example/', user: 'homer', password: 'one' }]);
+    mkdirSync(path.join(macChromeRoot(), 'Profile 1'), { recursive: true });
+    writeFileSync(path.join(macChromeRoot(), 'Profile 1', 'Login Data'), 'not a sqlite database');
+
+    expect((await getChromiumLogins()).map(l => l.pass)).toEqual(['one']);
+  });
+
+  it('on Windows, unwraps the Local State key through DPAPI and decrypts AES-GCM rows', async () => {
+    setPlatform('win32');
+    await writeWindowsChromeProfile([{ url: 'https://mychart.example.org/MyChart/', user: 'homer', password: 'donuts123' }]);
+
+    expect(await getChromiumLogins()).toEqual([
+      { url: 'https://mychart.example.org/MyChart/', user: 'homer', pass: 'donuts123', success: true, source: 'Chrome' },
+    ]);
+  });
+
+  it('on Windows, skips a browser whose Local State has no DPAPI-wrapped key', async () => {
+    setPlatform('win32');
+    const root = await writeWindowsChromeProfile([{ url: 'https://a.example/', user: 'homer', password: 'one' }]);
+    writeFileSync(path.join(root, 'Local State'), JSON.stringify({ os_crypt: { app_bound_encrypted_key: 'QVBQQgA=' } }));
+
+    expect(await getChromiumLogins()).toEqual([]);
+  });
 });
 
 describe('getFirefoxLogins', () => {
@@ -273,5 +353,42 @@ describe('getFirefoxLogins', () => {
 
   it('returns nothing when Firefox is not installed', async () => {
     expect(await getFirefoxLogins()).toEqual([]);
+  });
+
+  it('skips a profile protected by a primary password, and still reads the others', async () => {
+    await writeFirefoxProfile('locked.default', [{ hostname: 'https://a.example', user: 'homer', password: 'one' }], {
+      primaryPassword: Buffer.from('hunter2'),
+    });
+    await writeFirefoxProfile('open.default', [{ hostname: 'https://b.example', user: 'marge', password: 'two' }]);
+
+    expect((await getFirefoxLogins()).map(l => l.pass)).toEqual(['two']);
+  });
+
+  it('reports a login it cannot decrypt as a failed entry rather than dropping it', async () => {
+    const dir = await writeFirefoxProfile('abc.default', []);
+    writeFileSync(
+      path.join(dir, 'logins.json'),
+      JSON.stringify({ logins: [{ hostname: 'https://mychart.example.org', encryptedPassword: 'bm90LWRlcg==' }] }),
+    );
+
+    expect(await getFirefoxLogins()).toEqual([
+      { url: 'https://mychart.example.org', user: null, pass: null, success: false, source: 'Firefox' },
+    ]);
+  });
+
+  it('skips a profile whose logins.json will not parse', async () => {
+    const dir = await writeFirefoxProfile('abc.default', []);
+    writeFileSync(path.join(dir, 'logins.json'), '{ truncated');
+
+    expect(await getFirefoxLogins()).toEqual([]);
+  });
+
+  it('reads profiles from ~/.mozilla/firefox on Linux', async () => {
+    setPlatform('linux');
+    await writeFirefoxProfile('abc.default-release', [{ hostname: 'https://a.example', user: 'homer', password: 'one' }], {
+      root: path.join(home, '.mozilla', 'firefox'),
+    });
+
+    expect((await getFirefoxLogins()).map(l => l.pass)).toEqual(['one']);
   });
 });

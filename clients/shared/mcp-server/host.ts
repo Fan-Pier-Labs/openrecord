@@ -17,6 +17,12 @@ export interface McpHost {
   registerExtraTools?: (server: McpServer) => void;
   /** Extra top-level fields for list_accounts' result. */
   listAccountsExtra?: () => Record<string, unknown>;
+  /**
+   * search_mycharts also lists the fake-mychart sandbox, for a query that
+   * matches it ("fake mychart", "test"), while it is up. For openrecord's own
+   * apps only: the npm package's `mcp` command, which customers run, leaves it unset.
+   */
+  searchFindsSandbox?: boolean;
 }
 
 /** Which release the update notice compares against. */
