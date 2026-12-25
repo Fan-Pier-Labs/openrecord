@@ -53,6 +53,13 @@ export class MyChartRequest {
   firstPathPart: string | null = null;
 
   /**
+   * Set by a custom login portal (auth/customPortals.ts): the device id it remembers once it
+   * has passed 2FA. The client saves it with the account's other secrets and passes
+   * it back to the next login, which then skips 2FA. null everywhere else.
+   */
+  trustedDeviceId: string | null = null;
+
+  /**
    * Restore this session to a logged-in state, wired by each client after
    * login (the CLI, the desktop extension and the mobile app each know where
    * their own credentials live — this class deliberately doesn't).
@@ -65,6 +72,18 @@ export class MyChartRequest {
    * instead of being renewed.
    */
   reauthenticate?: () => Promise<boolean>;
+
+  /**
+   * Set once `/Home/CSRFToken` has answered this session with nothing usable.
+   *
+   * Some instances (`mychart.tgh.org`) serve it as an empty 200, and `csrf.ts`
+   * recovers the token from `/Home` instead. That is a property of the
+   * deployment, not of the request, so the next flow in this session — TOTP,
+   * passkey, the imaging handoff — skips the dead endpoint and reads `/Home`
+   * directly. Scoped to the session rather than the process so a stale reading
+   * can never outlive it.
+   */
+  csrfEndpointHasNoToken?: boolean;
 
   /**
    * Opt out of the automatic keepalive enrollment makeAuthenticatedRequest
@@ -127,6 +146,25 @@ export class MyChartRequest {
       count: cookies.length,
       names: cookies.map(c => `${c.key}=${c.domain ?? ''}${c.path ?? ''}`),
     };
+  }
+
+  /**
+   * The earliest expiry among this session's dated cookies, as an ISO string,
+   * or null when there are none — including on platforms that own the cookie
+   * store natively, where this jar stays empty. This is the cookie bound
+   * only: MyChart's server-side session may end sooner, so treat it as the
+   * latest a caller can rely on, never a promise the session lives that long.
+   */
+  sessionCookieExpiresAt(): string | null {
+    if (PLATFORM_OWNS_COOKIES) return null;
+    let earliest: number | null = null;
+    for (const cookie of this.cookieJar.getCookiesSync(`${this.protocol}://${this.hostname}/`)) {
+      if (cookie.expires instanceof Date) {
+        const ms = cookie.expires.getTime();
+        if (earliest === null || ms < earliest) earliest = ms;
+      }
+    }
+    return earliest === null ? null : new Date(earliest).toISOString();
   }
 
   // Promise-typed for API stability (clients/npm-package exposes it); the work is synchronous.

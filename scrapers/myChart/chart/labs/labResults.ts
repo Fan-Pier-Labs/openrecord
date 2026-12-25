@@ -9,6 +9,7 @@ import type { TestResultDetails, TestResultList } from './mychart.types';
 import { logger } from '../../../../shared/logger';
 import { labResultsProcessor, type LabResultsStandard } from './labResults.processor';
 import { fdiContextForOrder, imagingResultsProcessor, isImagingOrder, type ImagingResultsStandard } from './imagingResults.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type {
   LabResultsStandard,
@@ -204,9 +205,12 @@ export async function fetchLabResultsRaw(mychartRequest: MyChartRequest): Promis
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function listLabResults(mychartRequest: MyChartRequest): Promise<LabResultsStandard> {
-  return labResultsProcessor.standard(await fetchLabResultsRaw(mychartRequest));
+/** What `fetchLabResultsRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processLabResults = processorFor(labResultsProcessor, 'fetchLabResultsRaw');
+
+/** `fetchLabResultsRaw`, then `processLabResults` in `mode` (default `json`). */
+export async function listLabResults<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, { mode }: ModeOption<M> = {}): Promise<ModeOutput<LabResultsStandard, M>> {
+  return processLabResults(await fetchLabResultsRaw(mychartRequest), mode);
 }
 
 /**
@@ -232,7 +236,10 @@ export async function fetchImagingResultsRaw(
       const session = await getImageViewerSamlUrl(mychartRequest, fdi, collector);
       if (session && options?.followSaml) {
         const viewer = await followSamlChain(mychartRequest, session.samlUrl);
-        if (viewer) {
+        // Only an eUnity handoff has a page to record. An organization on
+        // another viewer vendor still gets its SAML URL recorded above, which
+        // is what the viewer-link fallback needs.
+        if (viewer?.kind === 'eunity') {
           collector.requests.push({ path: viewer.viewerUrl, method: 'GET', status: 200, contentType: 'text/html', body: viewer.viewerBody });
         }
       }
@@ -245,10 +252,13 @@ export async function fetchImagingResultsRaw(
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function getImagingResults(
+/** What `fetchImagingResultsRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processImagingResults = processorFor(imagingResultsProcessor, 'fetchImagingResultsRaw');
+
+/** `fetchImagingResultsRaw`, then `processImagingResults` in `mode` (default `json`). */
+export async function getImagingResults<M extends OutputMode = 'json'>(
   mychartRequest: MyChartRequest,
-  options?: { followSaml?: boolean },
-): Promise<ImagingResultsStandard> {
-  return imagingResultsProcessor.standard(await fetchImagingResultsRaw(mychartRequest, options));
+  options: { followSaml?: boolean } & ModeOption<M> = {},
+): Promise<ModeOutput<ImagingResultsStandard, M>> {
+  return processImagingResults(await fetchImagingResultsRaw(mychartRequest, options), options.mode);
 }

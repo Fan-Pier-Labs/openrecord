@@ -28,6 +28,12 @@
     "allowSyntheticDefaultImports": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src/**/*", "scripts/**/*.ts", "tsup.config.ts"],
+  "include": [
+    "src/**/*",
+    "scripts/**/*.ts",
+    "tsup.config.ts",
+    // Ambient shim for an untyped dependency; nothing imports a .d.ts, so name it here.
+    "../../scrapers/myChart/pureweb/jpeg-lossless-decoder-js.d.ts"
+  ],
   "exclude": ["node_modules", "dist"]
 }

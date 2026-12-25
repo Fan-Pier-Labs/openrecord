@@ -14,8 +14,12 @@
  *     `RequestVerificationToken` in either casing
  *   - the bare token as the entire response body
  *   - a full HTML page with the usual hidden input
- *   - an empty 200 (seen on at least one live instance), which is why the
- *     `/Home` page fallback exists
+ *   - an empty 200 with no `content-type` (seen on `mychart.tgh.org` and at
+ *     least one other live instance), which is why the `/Home` page fallback
+ *     exists. Nothing breaks, but the dead request costs every TOTP, passkey and
+ *     imaging flow on such a host a round trip, so the first flow to find it out
+ *     marks the session (`csrfEndpointHasNoToken`) and the rest go straight to
+ *     `/Home`.
  *
  * Getting this wrong doesn't fail loudly — it produces a token-less POST that
  * the instance answers with ASP.NET's redirect dance, which reads downstream as
@@ -101,26 +105,42 @@ function parseTokenFromCsrfEndpoint(body: string): string | undefined {
  * as an empty chart.
  */
 export async function fetchSessionCsrfToken(mychartRequest: MyChartRequest): Promise<string | null> {
-  const res = await makeAuthenticatedRequest(mychartRequest, {
-    // Cache-busted so no proxy between us and the instance can serve a stale token.
-    path: '/Home/CSRFToken?noCache=' + Math.random(),
-  });
-  logger.debug('CSRFToken response status:', res.status);
+  if (mychartRequest.csrfEndpointHasNoToken) {
+    logger.debug('CSRFToken endpoint has nothing to give on', mychartRequest.hostname, '— reading /Home directly');
+  } else {
+    const res = await makeAuthenticatedRequest(mychartRequest, {
+      // Cache-busted so no proxy between us and the instance can serve a stale token.
+      path: '/Home/CSRFToken?noCache=' + Math.random(),
+    });
+    logger.debug('CSRFToken response status:', res.status);
 
-  const body = await res.text();
+    const body = await res.text();
 
-  const lowered = body.toLowerCase();
-  if (lowered.includes('termsconditions') || lowered.includes('terms and conditions')) {
-    logger.debug('CSRF token request landed on Terms & Conditions page');
-    return null;
+    const lowered = body.toLowerCase();
+    if (lowered.includes('termsconditions') || lowered.includes('terms and conditions')) {
+      logger.debug('CSRF token request landed on Terms & Conditions page');
+      return null;
+    }
+
+    const token = parseTokenFromCsrfEndpoint(body);
+    if (token) return token;
+
+    logger.debug('CSRFToken endpoint returned no token (length:', body.length, '), trying /Home page fallback');
+    // Learned, not listed: a hardcoded host table would go stale silently, and
+    // being wrong either way costs one request.
+    mychartRequest.csrfEndpointHasNoToken = true;
   }
 
-  const token = parseTokenFromCsrfEndpoint(body);
-  if (token) return token;
-
-  logger.debug('CSRFToken endpoint returned no token (length:', body.length, '), trying /Home page fallback');
   try {
     const homeRes = await makeAuthenticatedRequest(mychartRequest, { path: '/Home' });
+    // A walled session is bounced here too, and the wall's own page carries a
+    // token that every later POST would be rejected for using. Matched on the
+    // URL only: /Home's asset URLs mention termsconditions, so its body can't
+    // be trusted for this (see auth/termsAndConditions.ts).
+    if ((homeRes.url ?? '').toLowerCase().includes('termsconditions')) {
+      logger.debug('/Home redirected to Terms & Conditions — no CSRF token to be had');
+      return null;
+    }
     const homeToken = getRequestVerificationTokenFromBody(await homeRes.text());
     if (homeToken) {
       logger.debug('Got CSRF token from /Home page fallback');

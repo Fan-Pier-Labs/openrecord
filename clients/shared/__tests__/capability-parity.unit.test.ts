@@ -334,7 +334,7 @@ describe('rendersMedia', () => {
 describe('returnsFile', () => {
   it('is what the clients branch on, so a second file capability needs no edits', async () => {
     const files = CAPABILITIES.filter((c) => c.returnsFile);
-    expect(files.map((c) => c.id).sort()).toEqual(['download_billing_statement', 'download_document', 'get_message_attachment']);
+    expect(files.map((c) => c.id).sort()).toEqual(['download_billing_statement', 'download_document', 'download_requested_record', 'get_message_attachment', 'get_provider_photo']);
     // A file payload is not JSON, so it has no output modes to offer.
     for (const c of files) expect(acceptsModeParam(c)).toBe(false);
     // No capability is both: a study is decoded per client, a file is saved as-is.
@@ -601,11 +601,16 @@ describe('npm library', () => {
       get_insurance_benefits: 'getInsuranceBenefits',
       get_insurance_payers: 'getInsurancePayers',
       get_care_team: 'getCareTeam',
+      get_provider_details: 'getProviderDetails',
+      get_provider_photo: 'getProviderPhoto',
       get_referrals: 'getReferrals',
       get_letters: 'getLetters',
       get_letter_details: 'getLetterDetails',
       get_documents: 'getDocuments',
       download_document: 'downloadDocument',
+      request_ehi_export: 'requestEhiExport',
+      get_requested_records: 'getRequestedRecords',
+      download_requested_record: 'downloadRequestedRecord',
       get_upcoming_orders: 'getUpcomingOrders',
       get_questionnaires: 'getQuestionnaires',
       get_care_journeys: 'getCareJourneys',
@@ -617,6 +622,11 @@ describe('npm library', () => {
       add_emergency_contact: 'addEmergencyContact',
       update_emergency_contact: 'updateEmergencyContact',
       remove_emergency_contact: 'removeEmergencyContact',
+      get_scheduling_options: 'getSchedulingOptions',
+      get_appointment_slots: 'getAppointmentSlots',
+      schedule_appointment: 'scheduleAppointment',
+      reschedule_appointment: 'rescheduleAppointment',
+      cancel_appointment: 'cancelAppointment',
       list_proxy_targets: 'listProxyTargets',
       switch_proxy_target: 'switchToPatient',
       register_passkey: 'setupPasskey',
@@ -718,12 +728,11 @@ describe('the browser demo', () => {
     }
   });
 
-  it('adds only the account and scheduling tools the registry has no id for', async () => {
+  it('adds only the account tools the registry has no id for', async () => {
     const { TOOL_SPECS, resolveToolName } = await import('../../../openrecord-splash/demo/src/tools');
     const extra = TOOL_SPECS.map((t) => resolveToolName(t.name)).filter((name) => !CAPABILITY_IDS.includes(name));
     // Account setup mirrors the extension's meta tools, which are per-machine
-    // and deliberately outside the registry. Scheduling is demo-only until the
-    // real thing ships. `search_mycharts` is no longer here — it became a
+    // and deliberately outside the registry. `search_mycharts` is no longer here — it became a
     // `public` capability, so the demo's copy is now checked against the
     // registry like any other tool. Anything else appearing here is drift.
     expect(extra.sort()).toEqual(
@@ -734,8 +743,6 @@ describe('the browser demo', () => {
         'disconnect_account',
         'list_accounts',
         'setup_account',
-        'get_available_appointments',
-        'book_appointment',
       ].sort(),
     );
   });

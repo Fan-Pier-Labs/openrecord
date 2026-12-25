@@ -1,6 +1,6 @@
 {
   "name": "mychart-cli",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "Programmatic access to Epic MyChart patient portals: login, scrape every section of a patient's chart, and act on it. Provided as-is and used at your own risk; not affiliated with Epic or MyChart, and its use may violate Epic's terms of service.",
   "license": "SEE LICENSE IN LICENSE",
   "mcpName": "io.github.Fan-Pier-Labs/openrecord",
@@ -21,7 +21,7 @@
     "scraper"
   ],
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "type": "module",
   "main": "./dist/index.cjs",
@@ -68,9 +68,11 @@
     "jpeg-js": "^0.4.4",
     "js-base64": "^3.9.6",
     "markdown-table": "^3.1.0",
-    "sharp": "^0.35.5",
     "totp-generator": "^2.0.1",
     "tough-cookie": "^6.1.0"
+  },
+  "optionalDependencies": {
+    "sharp": "^0.35.5"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",

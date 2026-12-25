@@ -696,6 +696,7 @@ describe('labResultsProcessor.concise', () => {
         resultNote: 'Looks good.',
         resultLetter: '',
         reportContentText: 'CBC\n\nAll values within range.',
+        scans: [],
       }],
       historicalResults: {
         'comp-hgb': {
@@ -720,5 +721,33 @@ describe('labResultsProcessor.concise', () => {
     const concise = renderOutput(labResultsProcessor, raw, 'concise') as string
     expect(concise).toContain('Hemoglobin')
     expect(concise).not.toContain('abnormalFlagCategoryValue')
+  })
+})
+
+describe('a result whose only content is a scanned report', () => {
+  // The shape one production instance served: no components, empty study text,
+  // a report that answers NoSecurity, and the result itself in a Document Center scan.
+  const scanned = {
+    ...CBC_DETAILS.results[0],
+    name: 'Office Test',
+    key: 'result-scan',
+    resultComponents: [],
+    resultNote: { isRTF: false, hasContent: false, contentAsString: '', contentAsHtml: '', signingInstantTimestamp: '' },
+    providerComments: [],
+    scans: [{ dcsId: 'WP-DCS-SCAN', fileExtension: 'PDF' }],
+  }
+  const raw = envelope([
+    post('/api/test-results/GetDetails', { orderKey: 'order-scan' }, { orderName: 'Office Test', key: 'order-scan', results: [scanned] }),
+    post('/api/report-content/LoadReportContent', { reportID: 'rpt-1', assumedVariables: { ordId: '1', ordDat: '2' } }, { baseFontSize: 0, errorCode: 'NoSecurity' }),
+    post('/api/past-results/GetMultipleHistoricalResultComponents', { orderID: 'order-scan' }, { historicalResults: {}, orderedComponentIDs: [] }),
+  ])
+
+  it('keeps the scan\'s dcsId, which download_document takes, in standard and concise', () => {
+    const standard = labResultsProcessor.standard(raw)
+    expect(standard.orders[0]!.results[0]!.scans).toEqual([{ dcsId: 'WP-DCS-SCAN', fileExtension: 'PDF' }])
+    expect(standard.orders[0]!.results[0]!.reportContentText).toBeNull()
+
+    const concise = labResultsProcessor.concise(standard) as { orders: LabOrderConcise[] }
+    expect(concise.orders[0]!.results[0]!.scans).toEqual([{ dcsId: 'WP-DCS-SCAN', fileExtension: 'PDF' }])
   })
 })

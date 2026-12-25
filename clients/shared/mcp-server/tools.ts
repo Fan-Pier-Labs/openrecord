@@ -6,8 +6,7 @@
  *
  * Three groups of tools:
  *   1. Meta tools — list_accounts, get_setup_widget (hosts with the widget only),
- *                   setup_account, import_browser_passwords,
- *                   connect_imported_account, complete_2fa,
+ *                   setup_account, complete_2fa,
  *                   disconnect_account, check_pending_call. These are not
  *                   capabilities: most manage the credentials stored on this
  *                   machine, get_setup_widget returns an MCP Apps UI
@@ -16,7 +15,8 @@
  *                   `search_mycharts` and `get_hospital_info` used to be
  *                   meta tools and are now `public` capabilities in the
  *                   shared registry, so every client has them.
- *   2. Host tools — `McpHost.registerExtraTools` (the extension's Google Calendar sync).
+ *   2. Host tools — `McpHost.registerExtraTools` (the extension's Google Calendar sync,
+ *                   telemetry opt-out and browser password import).
  *   3. Capability tools — one per entry in `clients/shared/capabilities/`, which is
  *                   the single source of truth for what OpenRecord can do with
  *                   a MyChart account. Nothing in this file decides what the
@@ -36,7 +36,7 @@
  *
  * Setup is a sequence of explicit tool calls (no MCP elicitation):
  *   list_accounts                                  // see what's already set up
- *   import_browser_passwords()                     // optional: reuse a password the browser already has
+ *   import_browser_passwords()                     // extension only, optional: reuse a password the browser already has
  *   connect_imported_account(import_id)            //   …then connect the one the user picked
  *   search_mycharts(query="uchealth")              // otherwise, find the hostname for a new account
  *   setup_account(hostname, username, password)    // attempt login
@@ -49,10 +49,12 @@ import { z, type ZodRawShape } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 
 import { myChartUserPassLogin, complete2faFlow } from '../../../scrapers/myChart/auth/login';
+import { supportsPasskeyAndTotp } from '../../../scrapers/myChart/auth/customPortals';
 
 import {
   ACCOUNT_PARAM,
   CAPABILITIES,
+  DEFAULT_PASSKEY_NAME,
   MODE_PARAM,
   MODEL_FACING_OUTPUT_MODE,
   PATIENT_PARAM,
@@ -69,6 +71,7 @@ import {
   type StudyImagePayload,
   type FilePayload,
 } from '../capabilities';
+import { searchMyChartsWithSandbox } from '../capabilities/registry/directory';
 import { readLocalFile } from '../readLocalFile';
 
 import { BACKEND_DESCRIPTION } from './secret-store';
@@ -89,14 +92,13 @@ import {
   readAccountPasskey,
   removeAccount,
   saveAccountPasskey,
+  readAccountTrustedDeviceId,
   saveAccountTotpSecret,
   normalizeHostname,
 } from './credential-store';
 import { addPending, takePending } from './pending-logins';
 import { demoConflict, demoConflictMessage, saveAccount } from './demo-account';
 import { CHECK_TOOL, DEADLINE_LABEL, checkPendingCall, runGuarded, unsettledCallOnAccount } from './pending-call';
-import { releaseImportedCandidate, scanBrowserPasswords, takeImportedCandidates } from './browser-import';
-import { FULL_DISK_ACCESS_STEPS, FULL_DISK_ACCESS_STEPS_OTHER_HOST } from './full-disk-access';
 import type { McpHost } from './host';
 import { decodeStudy, encodeFullResolutionJpegs, type DecodedStudy } from './imaging/download-study';
 import { inlinePreviews } from './imaging/inline-preview';
@@ -125,7 +127,7 @@ function textResult(text: string): ToolResult {
   return { content: [{ type: 'text', text }] };
 }
 
-function errorResult(message: string): ToolResult {
+export function errorResult(message: string): ToolResult {
   return { content: [{ type: 'text', text: `Error: ${message}` }], isError: true };
 }
 
@@ -188,6 +190,8 @@ function recommendPasskeyMessage(id: string): string {
     'never sent to Anthropic; and it registers a new sign-in credential on their MyChart account that stays ' +
     `valid on the portal until it is removed (\`delete_passkey\` with account "${id}", or ` +
     'disconnect_account, which deletes the local copy). ' +
+    `They will find it in MyChart's own security settings, named "${DEFAULT_PASSKEY_NAME}", which is where ` +
+    'they can revoke it without going through you. ' +
     `If — and only if — they say yes, call register_passkey with account "${id}".`
   );
 }
@@ -205,6 +209,14 @@ function recommendPasskeyMessage(id: string): string {
  */
 function loggedInResult(hostname: string, username: string): ToolResult {
   const id = accountId({ hostname, username });
+  // No passkey_saved field: that is what the setup widget and the model offer a passkey on.
+  if (!supportsPasskeyAndTotp(hostname)) {
+    return jsonResult({
+      state: 'logged_in',
+      account: id,
+      message: 'Account connected — nothing further is required to read this chart. This health system signs in through its own portal, so passkeys are not available; this device is remembered instead, and later sign-ins should not need a code.',
+    });
+  }
   // Per (hostname, username): another user's passkey on the same hostname says
   // nothing about this login.
   const hasPasskey = !!readAccountPasskey(normalizeHostname(hostname), username);
@@ -314,6 +326,7 @@ function contextFor(ref: string): CapabilityContext {
 }
 
 const SWITCH_PROXY_TOOL = 'switch_proxy_target';
+const SEARCH_MYCHARTS_TOOL = 'search_mycharts';
 
 /**
  * Register one capability as an MCP tool. `kind` controls the annotations
@@ -331,7 +344,7 @@ const SWITCH_PROXY_TOOL = 'switch_proxy_target';
  * implemented, and warning a patient that a no-op is destructive is a warning
  * they learn to ignore.
  */
-function registerCapabilityTool(server: McpServer, capability: Capability): void {
+function registerCapabilityTool(server: McpServer, capability: Capability, host: McpHost): void {
   const shape: Record<string, z.ZodType> = {};
   // Everything that touches MyChart needs to be told which account. The
   // `public` capabilities — the NPI Registry, the MyChart directory — do not,
@@ -395,12 +408,17 @@ function registerCapabilityTool(server: McpServer, capability: Capability): void
           acceptsModeParam(capability) && !args[MODE_PARAM.name]
             ? { ...args, [MODE_PARAM.name]: MODEL_FACING_OUTPUT_MODE }
             : args;
-        const payload = await executeCapability(
-          session,
-          capability.id,
-          withMode,
-          isPublicCapability(capability) ? undefined : contextFor(account),
-        );
+        // The one exception, and a public capability with no patient to assert:
+        // openrecord's own apps' search also lists the sandbox (McpHost.searchFindsSandbox).
+        const payload =
+          capability.id === SEARCH_MYCHARTS_TOOL && host.searchFindsSandbox
+            ? await searchMyChartsWithSandbox(args)
+            : await executeCapability(
+                session,
+                capability.id,
+                withMode,
+                isPublicCapability(capability) ? undefined : contextFor(account),
+              );
         // The flag, not the id — and it decides how to RENDER the payload,
         // never whether the guard ran.
         if (capability.rendersMedia) {
@@ -560,6 +578,9 @@ export async function imagingResult(
           total_images: study.totalImages,
           returned: study.images.length,
           shown_inline: preview.images.length,
+          ...(study.unsupportedViewer
+            ? { unsupported_viewer: { vendor: study.unsupportedViewer.vendor, viewer_origin: study.unsupportedViewer.viewerOrigin } }
+            : {}),
           ...(notes.length ? { note: notes.join(' ') } : {}),
           ...(errors.length ? { errors } : {}),
         },
@@ -576,11 +597,14 @@ export async function imagingResult(
   if (study.images.length === 0) {
     content.push({
       type: 'text',
-      text:
-        'No images could be downloaded for this study. ' +
-        (errors.length
-          ? 'See the errors above.'
-          : 'The study may not expose viewable image data, or the viewer session expired — try get_imaging_results again for a fresh image_id.'),
+      // An unsupported viewer must not be answered with "try again": it is the
+      // organization's choice of vendor, and no retry changes it.
+      text: study.unsupportedViewer
+        ? `${study.unsupportedViewer.message} The report itself is still available through get_imaging_results.`
+        : 'No images could be downloaded for this study. ' +
+          (errors.length
+            ? 'See the errors above.'
+            : 'The study may not expose viewable image data, or the viewer session expired — try get_imaging_results again for a fresh image_id.'),
     });
   }
 
@@ -606,7 +630,7 @@ function savedResult(study: DecodedStudy, saved: SavedStudy, errors: string[]): 
  * routes get identical 2FA handling, session adoption and the same
  * passkey recommendation — and so a fix to one is a fix to both.
  */
-async function connectWithPassword(hostname: string, username: string, passwords: string[]): Promise<ToolResult> {
+export async function connectWithPassword(hostname: string, username: string, passwords: string[]): Promise<ToolResult> {
   const conflict = demoConflict(hostname);
   if (conflict.length) return jsonResult({ state: 'demo_conflict', accounts: conflict, message: demoConflictMessage(conflict) });
   try {
@@ -614,15 +638,17 @@ async function connectWithPassword(hostname: string, username: string, passwords
     // password moves on to the next: 2FA or any other outcome means MyChart
     // has accepted it or something else is wrong, and either way we stop.
     let password = passwords[0]!;
-    let result = await myChartUserPassLogin({ hostname, user: username, pass: password });
+    // A remembered device saved by an earlier setup can skip the code this time.
+    const trustedDeviceId = readAccountTrustedDeviceId(hostname, username);
+    let result = await myChartUserPassLogin({ hostname, user: username, pass: password, trustedDeviceId });
     for (const next of passwords.slice(1)) {
       if (result.state !== 'invalid_login') break;
       password = next;
-      result = await myChartUserPassLogin({ hostname, user: username, pass: password });
+      result = await myChartUserPassLogin({ hostname, user: username, pass: password, trustedDeviceId });
     }
 
     if (result.state === 'logged_in') {
-      saveAccount(hostname, username, password);
+      saveAccount(hostname, username, password, result.mychartRequest.trustedDeviceId);
       await adoptSession(hostname, username, result.mychartRequest);
       return loggedInResult(hostname, username);
     }
@@ -839,86 +865,6 @@ export function registerAllTools(rawServer: McpServer, host: McpHost): void {
   );
 
   server.registerTool(
-    'import_browser_passwords',
-    {
-      description:
-        "Scan this machine's browser password stores (Chrome, Arc, Brave, Edge, Firefox) for MyChart logins the user has already saved, so they do not have to type a password. " +
-        'Read-only, and it may raise the OS keychain permission prompt. ' +
-        'Returns only accounts confirmed to be MyChart portals — a known Epic instance, or one whose login page was verified. ' +
-        'Passwords are NEVER returned: each entry carries an opaque `import_id`. Show the list to the user, let them choose, then call connect_imported_account with the chosen id.',
-      inputSchema: {
-        check_unknown_hosts: z
-          .boolean()
-          .optional()
-          .describe('Default true. When false, no network requests are made and only hostnames already in the bundled MyChart directory are returned.'),
-      } satisfies ZodRawShape,
-      ...toolMeta('Find MyChart logins saved in the browser', { readOnlyHint: true, openWorldHint: true }),
-    },
-    async ({ check_unknown_hosts }) => {
-      try {
-        const scan = await scanBrowserPasswords({ probeUnknownHosts: check_unknown_hosts ?? true });
-
-        if (!scan.supported) {
-          return jsonResult({ supported: false, message: 'Reading browser password stores is only supported on macOS and Windows.' });
-        }
-        // Ahead of the empty case: with a browser blocked, "none found" is not known to be true.
-        const blockedNote = scan.blocked_browsers.length
-          ? `macOS blocked reading saved passwords from ${scan.blocked_browsers.join(', ')}, so any MyChart logins there are missing. ` +
-            `To include them, the user must: ${(host.app === 'mcpb' ? FULL_DISK_ACCESS_STEPS : FULL_DISK_ACCESS_STEPS_OTHER_HOST).join(' ')} Relay these steps to the user; you cannot change this setting for them.`
-          : '';
-        if (scan.accounts.length === 0) {
-          return jsonResult({
-            ...scan,
-            message: blockedNote ||
-              "No saved MyChart logins were confirmed in this machine's browsers. Set the account up with setup_account instead. " +
-              'If the user believes they have one saved, their portal may have been unreachable just now — this tool can be run again later.',
-          });
-        }
-
-        return jsonResult({
-          ...scan,
-          message:
-            'Show the user these accounts and ask which to connect. Call connect_imported_account with the chosen import_id. ' +
-            'Ids expire 10 minutes after the scan; run this tool again if that happens.' +
-            (blockedNote ? ` ${blockedNote}` : ''),
-        });
-      } catch (err) {
-        return caughtErrorResult(err);
-      }
-    },
-  );
-
-  server.registerTool(
-    'connect_imported_account',
-    {
-      description:
-        'Log into a MyChart account discovered by import_browser_passwords, using the password already saved in the browser, and save it for future calls. ' +
-        'Only call this for an entry the user explicitly chose. When several browsers saved different passwords for the login, each is tried until one is accepted. ' +
-        'Same outcomes as setup_account: `logged_in`, `need_2fa` (call complete_2fa next), or `invalid_login` (every saved password is stale — ask the user for the current one and use setup_account).',
-      inputSchema: {
-        import_id: z.string().describe('The import_id of the chosen entry from import_browser_passwords.'),
-      } satisfies ZodRawShape,
-      ...toolMeta('Connect an account found in the browser', { readOnlyHint: false, destructiveHint: false, openWorldHint: true }),
-    },
-    async ({ import_id }) => {
-      const candidates = takeImportedCandidates(import_id);
-      const candidate = candidates?.[0];
-      if (!candidates || !candidate) {
-        return errorResult('That import_id is unknown or has expired (10-minute TTL). Call import_browser_passwords again.');
-      }
-      if (!candidate.user) {
-        return errorResult(`The saved credential for ${candidate.hostname} has no username. Ask the user for it and call setup_account.`);
-      }
-
-      const result = await connectWithPassword(candidate.hostname, candidate.user, candidates.map((c) => c.pass!));
-      // Keep the credential only while it is still needed: a 2FA flow has
-      // already copied it into the pending-login record.
-      releaseImportedCandidate(import_id);
-      return result;
-    },
-  );
-
-  server.registerTool(
     'complete_2fa',
     {
       description: 'Finish a sign-in that returned `need_2fa` — from setup_account, connect_imported_account, or a data tool that had to sign in. Pass the `pending_id` from that response and the 6-digit code the user gave you. After a data tool\'s `need_2fa`, call that data tool again once this succeeds. On success the account is saved and immediately usable. Like setup_account it changes no sign-in settings; on `logged_in`, treat `passkey_saved` and `message` exactly as you would from setup_account.',
@@ -941,7 +887,7 @@ export function registerAllTools(rawServer: McpServer, host: McpHost): void {
           isTOTP: false,
         });
         if (twoFa.state === 'logged_in') {
-          saveAccount(pending.hostname, pending.username, pending.password);
+          saveAccount(pending.hostname, pending.username, pending.password, twoFa.mychartRequest.trustedDeviceId);
           await adoptSession(pending.hostname, pending.username, twoFa.mychartRequest);
           return loggedInResult(pending.hostname, pending.username);
         }
@@ -1033,6 +979,6 @@ export function registerAllTools(rawServer: McpServer, host: McpHost): void {
   // support less than the CLI or the mobile app does.
 
   for (const capability of CAPABILITIES) {
-    registerCapabilityTool(server, capability);
+    registerCapabilityTool(server, capability, host);
   }
 }

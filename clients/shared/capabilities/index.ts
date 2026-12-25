@@ -89,6 +89,7 @@ export {
   readOutputMode,
 } from './params';
 export { acceptsAccountParam, isPublicCapability } from './public';
+export { DEFAULT_PASSKEY_NAME } from './registry/accountSecurity';
 
 /**
  * The registry, in listing order. The order of these arrays is the order every
