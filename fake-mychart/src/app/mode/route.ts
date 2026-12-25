@@ -100,7 +100,8 @@ function currentSettings() {
 function isFailingEndpointEntry(entry: unknown): boolean {
   if (typeof entry === 'string') return true;
   const e = entry as { path?: unknown; contains?: unknown } | null;
-  return typeof e === 'object' && e !== null && typeof e.path === 'string' && typeof e.contains === 'string';
+  // An empty `contains` would be dropped, leaving a test that thinks it set an outage and didn't.
+  return typeof e === 'object' && e !== null && typeof e.path === 'string' && typeof e.contains === 'string' && e.contains !== '';
 }
 
 export async function GET() {
@@ -173,7 +174,7 @@ export async function POST(request: NextRequest) {
     && (!Array.isArray(failingEndpoints) || !failingEndpoints.every(isFailingEndpointEntry))
   ) {
     return NextResponse.json(
-      { error: 'failingEndpoints must be an array of path strings below the mount, or {"path","contains"} objects that fail only requests whose query or body contains the text, e.g. ["api/allergies/LoadAllergies", {"path":"api/test-results/GetDetails","contains":"ORD-2"}]; [] clears it', received: failingEndpoints },
+      { error: 'failingEndpoints must be an array of path strings below the mount, or {"path","contains"} objects that fail only requests whose query or body contains the (non-empty) text, e.g. ["api/allergies/LoadAllergies", {"path":"api/test-results/GetDetails","contains":"ORD-2"}]; [] clears it', received: failingEndpoints },
       { status: 400 },
     );
   }
