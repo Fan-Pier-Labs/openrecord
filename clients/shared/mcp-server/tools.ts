@@ -71,6 +71,7 @@ import {
   type StudyImagePayload,
   type FilePayload,
 } from '../capabilities';
+import { searchMyChartsWithSandbox } from '../capabilities/registry/directory';
 import { readLocalFile } from '../readLocalFile';
 
 import { BACKEND_DESCRIPTION } from './secret-store';
@@ -326,6 +327,7 @@ function contextFor(ref: string): CapabilityContext {
 }
 
 const SWITCH_PROXY_TOOL = 'switch_proxy_target';
+const SEARCH_MYCHARTS_TOOL = 'search_mycharts';
 
 /**
  * Register one capability as an MCP tool. `kind` controls the annotations
@@ -342,7 +344,7 @@ const SWITCH_PROXY_TOOL = 'switch_proxy_target';
  * implemented, and warning a patient that a no-op is destructive is a warning
  * they learn to ignore.
  */
-function registerCapabilityTool(server: McpServer, capability: Capability): void {
+function registerCapabilityTool(server: McpServer, capability: Capability, host: McpHost): void {
   const shape: Record<string, z.ZodType> = {};
   // Everything that touches MyChart needs to be told which account. The
   // `public` capabilities — the NPI Registry, the MyChart directory — do not,
@@ -405,12 +407,17 @@ function registerCapabilityTool(server: McpServer, capability: Capability): void
           acceptsModeParam(capability) && !args[MODE_PARAM.name]
             ? { ...args, [MODE_PARAM.name]: MODEL_FACING_OUTPUT_MODE }
             : args;
-        const payload = await executeCapability(
-          session,
-          capability.id,
-          withMode,
-          isPublicCapability(capability) ? undefined : contextFor(account),
-        );
+        // The one exception, and a public capability with no patient to assert:
+        // openrecord's own apps' search also lists the sandbox (McpHost.searchFindsSandbox).
+        const payload =
+          capability.id === SEARCH_MYCHARTS_TOOL && host.searchFindsSandbox
+            ? await searchMyChartsWithSandbox(args)
+            : await executeCapability(
+                session,
+                capability.id,
+                withMode,
+                isPublicCapability(capability) ? undefined : contextFor(account),
+              );
         // The flag, not the id — and it decides how to RENDER the payload,
         // never whether the guard ran.
         if (capability.rendersMedia) {
@@ -991,6 +998,6 @@ export function registerAllTools(rawServer: McpServer, host: McpHost): void {
   // support less than the CLI or the mobile app does.
 
   for (const capability of CAPABILITIES) {
-    registerCapabilityTool(server, capability);
+    registerCapabilityTool(server, capability, host);
   }
 }

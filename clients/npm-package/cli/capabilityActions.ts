@@ -386,9 +386,13 @@ export async function writeFilePayload(payload: FilePayload, outputDir: string):
  * The payload, and only the payload, on stdout. Under `--mode json` the CLI
  * points `console.log` at stderr (`cli.ts`), so banners, progress and the
  * request log stay off the stream a caller pipes into `jq`.
+ *
+ * Await it: a pipe takes 64 KB at a time, and `process.exit` drops the rest.
  */
-export function printPayload(text: string): void {
-  process.stdout.write(`${text}\n`);
+export function printPayload(text: string): Promise<void> {
+  return new Promise((resolve) => {
+    process.stdout.write(`${text}\n`, () => resolve());
+  });
 }
 
 /**
@@ -434,7 +438,7 @@ export async function runCapabilityAction(
       // A file payload becomes exactly that: the file, under --output (default: the current directory).
       const { bytes, ...rest } = result as FilePayload;
       const filePath = await writeFilePayload(result as FilePayload, path.resolve(outputDir ?? process.cwd()));
-      printPayload(JSON.stringify({ filePath, sizeBytes: bytes.length, ...rest }, jsonSafeReplacer, 2));
+      await printPayload(JSON.stringify({ filePath, sizeBytes: bytes.length, ...rest }, jsonSafeReplacer, 2));
       return true;
     }
 
@@ -443,7 +447,7 @@ export async function runCapabilityAction(
       const payload = result as StudyImagePayload;
       const dir = path.resolve(outputDir ?? path.join(process.cwd(), 'imaging-output'));
       const files = await writeStudyImages(payload, dir);
-      printPayload(JSON.stringify({
+      await printPayload(JSON.stringify({
         studyName: payload.studyName,
         totalImages: payload.totalImages,
         outputDir: dir,
@@ -460,7 +464,7 @@ export async function runCapabilityAction(
       return true;
     }
     // The markdown modes are text already; the data modes are printed as JSON.
-    printPayload(typeof result === 'string' ? result : JSON.stringify(result, jsonSafeReplacer, 2));
+    await printPayload(typeof result === 'string' ? result : JSON.stringify(result, jsonSafeReplacer, 2));
     return true;
   } catch (err) {
     console.log(`  ${detailedMessage(err)}`);
@@ -488,7 +492,7 @@ export async function runPublicCapabilityAction(
     // executeCapability with no session: a public capability's `run` cannot
     // take one, and this keeps "no client reaches capability.run" absolute.
     const result = await executeCapability(null, capability.id, coerced);
-    printPayload(typeof result === 'string' ? result : JSON.stringify(result, jsonSafeReplacer, 2));
+    await printPayload(typeof result === 'string' ? result : JSON.stringify(result, jsonSafeReplacer, 2));
     return true;
   } catch (err) {
     console.log(`  ${detailedMessage(err)}`);

@@ -721,7 +721,7 @@ describe('capability registry against fake-mychart', () => {
 
   // ── Scheduling writes ─────────────────────────────────────────────────────
 
-  it('books an open slot, then moves it, each confirmed against upcoming visits', async () => {
+  it('books an open slot, moves it, then cancels it, each confirmed against upcoming visits', async () => {
     const { provider, reason } = await firstBookableReason(session)
     const { slots } = (await executeCapability(session, 'get_appointment_slots', {
       provider_id: provider,
@@ -745,6 +745,10 @@ describe('capability registry against fake-mychart', () => {
     expect(moved.rescheduled).toBe(true)
     expect(moved.csn).not.toBe(booked.csn)
     expect(moved.originalStillListed).toBe(false)
+
+    const cancelled = (await executeCapability(session, 'cancel_appointment', { csn: moved.csn })) as { csn: string; cancelled: unknown[] }
+    expect(cancelled.csn).toBe(moved.csn)
+    expect(cancelled.cancelled).toHaveLength(1)
   }, 30_000)
 
   it('says what is missing rather than failing obscurely when there is no password', async () => {
@@ -772,6 +776,7 @@ describe('capability registry against fake-mychart', () => {
       'request_refill',
       'schedule_appointment',
       'reschedule_appointment',
+      'cancel_appointment',
       // Submitting an EHI export files a release that the reads above would
       // then see, so it is exercised end to end in its own suite instead:
       // scrapers/myChart/chart/requestedRecords/__tests__/ehiExportFlow.integration.test.ts

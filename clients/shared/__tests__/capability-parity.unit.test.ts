@@ -681,6 +681,7 @@ describe('npm library', () => {
       get_appointment_slots: 'getAppointmentSlots',
       schedule_appointment: 'scheduleAppointment',
       reschedule_appointment: 'rescheduleAppointment',
+      cancel_appointment: 'cancelAppointment',
       list_proxy_targets: 'listProxyTargets',
       switch_proxy_target: 'switchToPatient',
       register_passkey: 'setupPasskey',

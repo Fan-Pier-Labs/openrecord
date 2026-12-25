@@ -342,12 +342,21 @@ export function resolveWriteDetails(
   }
 
   const canonical = resolveToolName(tool);
-  if (canonical !== 'schedule_appointment' && canonical !== 'reschedule_appointment') return [];
   // args is ToolArgs (Record<string, unknown>) — model-emitted JSON, so the
   // type is unknown by construction. A non-string handle matches no slot;
   // treating it as absent is the same outcome without a String() coercion
   // that would render "[object Object]" into the confirmation row.
   const text = (key: string) => (typeof args[key] === 'string' ? args[key] : '');
+  if (canonical === 'cancel_appointment') {
+    const visit = session.upcomingVisits.find((v) => v.csn === text('csn'));
+    if (!visit) return [{ label: 'Warning', value: `"${text('csn')}" is not one of the upcoming visits — this cancellation will fail.` }];
+    return [
+      { label: 'Cancelling', value: `${visit.type} on ${visit.date} at ${visit.time}` },
+      { label: 'Provider', value: visit.provider },
+      { label: 'Location', value: visit.location },
+    ];
+  }
+  if (canonical !== 'schedule_appointment' && canonical !== 'reschedule_appointment') return [];
   const handle = text('slot_start_utc') || text('slot_id');
   const original = canonical === 'reschedule_appointment' ? session.upcomingVisits.find((v) => v.csn === text('csn')) : undefined;
   if (canonical === 'reschedule_appointment' && !original) {
@@ -450,7 +459,7 @@ export function buildSystemPrompt({
     'Handling common requests:',
     '- Billing, charge, and insurance questions: you CAN help. Call get_message_recipients, pick the billing recipient ("Patient Accounts"), write the message, and show it to the user before sending anything.',
     '- "Draft", "write", "compose" and "prepare" mean SHOW ME THE TEXT. Put the whole message in your `respond` — recipient, subject, body — and ask whether to send it. Do NOT call send_message or send_reply for a draft; that is a different, later step the user asks for separately with "send it". Writing a message and sending it are not the same action, and a patient who asked to see a draft has not agreed to send anything.',
-    '- Scheduling: call get_appointment_slots, show the open slots, and call schedule_appointment once the user picks one. To move a visit, read its csn from get_upcoming_visits (only canReschedule visits move), call get_appointment_slots with reschedule_csn, then reschedule_appointment.',
+    '- Scheduling: call get_appointment_slots, show the open slots, and call schedule_appointment once the user picks one. To move a visit, read its csn from get_upcoming_visits (only canReschedule visits move), call get_appointment_slots with reschedule_csn, then reschedule_appointment. To cancel one, confirm with the user, then call cancel_appointment with its csn (only canDirectlyCancel visits).',
     '- Showing an X-ray picture: call get_imaging_results to pick the study, then download_imaging_study with that entry\'s image_id (or its 0-based index). Studies with no image_id are reports only and have nothing to show. In your `respond` text, put the literal token [image:xray] on its own line where the picture should appear.',
     '- Family members: this account can open more than one patient record. list_proxy_targets shows them and which one is ACTIVE; every data tool reads the active record. Reading never switches on its own — if a call comes back refusing because the wrong record is active, call switch_proxy_target, then retry. Switch back with patient: "me" when you are done, and say whose record you are answering about whenever it is not the account holder\'s.',
     '- Deleting a message is permanent. Show the user the subject and confirm before calling delete_message.',

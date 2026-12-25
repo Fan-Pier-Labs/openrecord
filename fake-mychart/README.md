@@ -573,7 +573,7 @@ All fake data is shaped to exactly match the JSON/HTML structures that the scrap
 | **Account Settings** | `accountSettings.ts` | Paperless billing signed up, results-release never chosen, no text consent, Care Everywhere opted in. `twoFactorTOTPOn` reads the session user's live TOTP state |
 | **Medical History** | `medicalHistory.ts` | Diagnoses, surgeries (triple bypass, crayon removal), family history |
 | **Lab Results** | `labResults.ts` | CMP, Lipid Panel, CBC — cholesterol and triglycerides high |
-| **Visits** | `visits.ts` | Upcoming: annual physical (`CanReschedule`). Past: ER donut incident, radiation screening. Anything booked or moved through `Scheduling/*` shows up here |
+| **Visits** | `visits.ts` | Upcoming: annual physical (`CanReschedule`). Past: ER donut incident, radiation screening. Anything booked or moved through `Scheduling/*` shows up here, and anything cancelled through `Visits/Cancel/*` leaves |
 | **Scheduling** | `scheduling.ts` | Dr. Hibbert at Springfield General, bookable online for a follow-up (behind a decision tree that completes without a question), a video visit and an annual physical. See [Self-Scheduling](#self-scheduling-mutable-state) |
 | **Messages** | `conversations.ts` | Threads with Dr. Hibbert (weight mgmt), Dr. Nick (discount surgery, with a PDF and a PNG attached to one message), an 8-message back-pain thread that spans pages, and 48 appointment reminders so the inbox itself spans pages |
 | **Billing** | `bills.ts` | Multiple billing accounts with charges |
@@ -610,11 +610,20 @@ for `scrapers/myChart/chart/scheduling`: `GET /Scheduling` for the token, then
   (`?workflow=reschedule&csn=…`, then workflow type 6 with the original's `Dat` as `RescheduleDat`)
   books the new time under a new CSN and takes the original off the list. Only a visit with
   `CanReschedule` opens the workflow.
-- Bookings are per record, kept in `state.schedulingByRecord`, and `/reset` clears them.
+- **A cancellation** is the legacy cancel page, `GET /Visits/Cancel?csn=…`, which hands its data to
+  `CancelAppointmentDirectController` inline (conformed to `cancelAppointmentPage`: no reasons,
+  comments allowed, no linked appointments, as captured), then `POST
+  /Visits/Cancel/CancelAppointmentDirect` with the visit's `Dat` in `datList`, answered
+  `{ Success: true, DepartmentPhone: null, Error: null }`. The visit leaves Upcoming Visits and its
+  time is offered again. This fake's `Dat` is a day number two visits can share, where a real one is
+  encrypted and unique, so the POST is matched to the visit whose cancel page was opened last.
+- Bookings and cancellations are per record, kept in `state.schedulingByRecord`, and `/reset` clears them.
 
 Not captured, so modelled as the nearest thing that was: a slot that is no longer open answers
 `IsSuccess: false`, an unknown hold `Success: false`, a CSN the workflow won't open for the error
-surface, and running past the booking horizon the anonymous search's `IsStopSearch`.
+surface, and running past the booking horizon the anonymous search's `IsStopSearch`. A cancel page
+for a CSN that is not upcoming answers the error surface, and a cancel whose `Dat` does not match
+`Success: false`.
 `ScheduleAppointment` does not enforce the comments review asked for — the page never lets you
 try, so what a real instance does is unknown.
 

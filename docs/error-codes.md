@@ -61,6 +61,7 @@ rest, keeps working across minors.
 | `MYCHART_HTTP_ERROR` | A non-2xx status; `status` says which | Yes |
 | `MYCHART_ERROR_PAGE` | Epic's own ASP.NET error page, served 200 or pointed at by a redirect | Yes |
 | `MYCHART_WAF_BLOCKED` | The firewall in front of MyChart rejected the request; MyChart never saw it | Yes |
+| `MYCHART_ACTIVITY_NOT_SERVED` | An activity page that is the payload (`/Billing/Summary`) redirected to Home: this account or organization does not offer it, so nothing was read — not an empty result | No |
 
 ### Never reached MyChart at all
 
@@ -173,7 +174,7 @@ account holder's own chart is unknown, so nothing may be read on the assumption 
 | `MYCHART_EHI_EXPORT_UNAVAILABLE` | This instance serves the activity but publishes no EHI export template | Never |
 | `MYCHART_NO_SUCH_EHI_TEMPLATE` | The template named is not offered, or several are and none was named | No — name one it offers |
 | `MYCHART_EHI_EXPORT_EXISTS` | A request is already on file, so a second was not submitted | Never |
-| `MYCHART_WRITE_NOT_CONFIRMED` | A write answered success and the read-back does not list what it created | Not usefully |
+| `MYCHART_WRITE_NOT_CONFIRMED` | A write answered success and the read-back does not show it: what it created is not listed, or what it removed still is | Not usefully |
 
 `MYCHART_WRITE_NOT_CONFIRMED` is the code for what makes an unwatched write dangerous: an endpoint
 that ignored the body still answers 200. `request_ehi_export` reads Requested Records before and
@@ -184,7 +185,7 @@ after submitting, and raises this rather than reporting an export that is not co
 | Code | Means | Retry? |
 | --- | --- | --- |
 | `MYCHART_PRELOGIN_ENDPOINT_FAILED` | A pre-login endpoint did not answer with its data | Yes |
-| `MYCHART_NO_SCHEDULING_SELECTION` | The instance does not offer that specialty, provider, reason for visit or reschedule — or more than one fits and none was named | No — name one it offers |
+| `MYCHART_NO_SCHEDULING_SELECTION` | The instance does not offer that specialty, provider, reason for visit, reschedule or cancellation — or more than one fits and none was named | No — name one it offers |
 | `MYCHART_NOT_IMPLEMENTED` | A shape this library cannot handle yet; not the instance's fault | No |
 
 ### Scheduling
@@ -192,12 +193,13 @@ after submitting, and raises this rather than reporting an export that is not co
 | Code | Means | Retry? |
 | --- | --- | --- |
 | `MYCHART_SLOT_UNAVAILABLE` | The time is not in a fresh search, or MyChart would not hold it | No — search again and pick another |
-| `MYCHART_SCHEDULING_REFUSED` | MyChart refused the booking itself: `StopScheduling`, or `Success: false` on review or booking (quoted) | Not usefully |
+| `MYCHART_SCHEDULING_REFUSED` | MyChart refused the booking or cancellation itself: `StopScheduling`, or `Success: false` on review, booking or cancel (quoted) | Not usefully |
 | `MYCHART_SCHEDULING_QUESTIONS_REQUIRED` | The visit type asks screening questions, which this library does not answer | Never — book in MyChart |
-| `MYCHART_SCHEDULING_DETAILS_REQUIRED` | The instance requires comments or a reschedule reason that was missing or too long | Yes, with them |
+| `MYCHART_SCHEDULING_DETAILS_REQUIRED` | The instance requires comments, a reschedule reason or a cancel reason that was missing, not offered or too long | Yes, with them |
 
-All four leave nothing booked. A booking MyChart accepted but Upcoming Visits does not list is
-`MYCHART_WRITE_NOT_CONFIRMED`, above.
+All four leave nothing booked or cancelled. A booking MyChart accepted but Upcoming Visits does not
+list, or a cancellation it accepted but Upcoming Visits still lists, is `MYCHART_WRITE_NOT_CONFIRMED`,
+above.
 
 ## Adding one
 

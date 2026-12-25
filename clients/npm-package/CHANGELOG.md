@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased — billing that redirects to Home is an error, not "nothing owed"
+
+On an instance that redirects `/Billing/Summary` to its Home page, `getBillingHistory` returned
+`{ totalDue: 0, accounts: [] }` and `getInsuranceBenefits` an empty list, because Home has no
+billing cards to parse. Both now throw the new code `MYCHART_ACTIVITY_NOT_SERVED`: the account or
+organization does not offer the activity, and nothing was read.
+
+## Unreleased — cancelling appointments
+
+`cancel_appointment`, everywhere: cancels an upcoming appointment MyChart lets the patient cancel
+online, through the same cancel page and request MyChart's Cancel button uses, and reads Upcoming
+Visits back to confirm it is gone. Appointments MyChart links to it are left booked and listed. In
+the library: `cancelAppointment` and `client.cancelAppointment`. `get_upcoming_visits` now carries
+each visit's `CanDirectlyCancel`.
+
 ## Unreleased — booking and rescheduling appointments
 
 Four capabilities, everywhere: `get_scheduling_options` (who the patient can book online, and for
