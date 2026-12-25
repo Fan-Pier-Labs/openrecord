@@ -1,3 +1,5 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 /**
  * Test helper for integration tests.
  * Provides an authenticated MyChartRequest session for Example Health MyChart.
@@ -15,7 +17,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { MyChartRequest } from '../core/myChartRequest'
 import { myChartPasskeyLogin, areCookiesValid } from '../auth/login'
-import { loadPasskeyCredential } from '../../../npm-package/cli/passkeyStore'
+import { loadPasskeyCredential } from '../../../clients/npm-package/cli/passkeyStore'
 
 const TEST_HOSTNAME = 'mychart.example.org'
 const COOKIE_CACHE_DIR = path.resolve(__dirname, '../../../.cookie-cache')

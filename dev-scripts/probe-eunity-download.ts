@@ -1,3 +1,5 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 /**
  * Diagnostic: probe eUnity CustomImageServlet responses per series to see why
  * download_imaging_study returns 0 images. Logs response sizes and magic bytes
@@ -13,7 +15,7 @@ import { myChartPasskeyLogin } from '../scrapers/myChart/auth/login';
 import { passkeyLoginWithCounterRetry } from '../scrapers/myChart/auth/passkeyLoginRetry';
 import { serializeCredential, deserializeCredential } from '../scrapers/myChart/auth/softwareAuthenticator';
 import { initEunitySession } from '../scrapers/myChart/eunity/imagingDirectDownload';
-import { decodeImageId } from '../shared/capabilities';
+import { decodeImageId } from '../clients/shared/capabilities';
 import { scraperFetch } from '../scrapers/http';
 
 async function main() {

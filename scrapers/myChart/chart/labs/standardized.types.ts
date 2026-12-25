@@ -1,3 +1,5 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 /**
  * What the `labs` capabilities return: the standard objects the processors
  * build from MyChart's responses. MyChart's own shapes are in
@@ -120,8 +122,8 @@ export interface ImageStudyStandard {
 }
 
 export interface ScanStandard {
-  scanType: string | null;
-  scanDate: string | null;
+  dcsId: string | null;
+  fileExtension: string | null;
 }
 
 export interface LabResultStandard {
@@ -203,6 +205,7 @@ export interface LabOrderConcise {
     resultNote: string | null;
     resultLetter: string | null;
     reportContentText: string | null;
+    scans: ScanStandard[];
   }>;
   historicalResults: Record<string, { name: string | null; historicalResultData: Array<{ dateISO: string | null; value: string | null }> }>;
 }

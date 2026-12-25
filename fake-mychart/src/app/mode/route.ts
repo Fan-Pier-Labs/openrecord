@@ -1,3 +1,5 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 import { NextRequest, NextResponse } from 'next/server';
 import {
   getMountMode, setMountMode, getDiscoveryMode, setDiscoveryMode,
@@ -12,6 +14,9 @@ import {
 } from '@/lib/proxy';
 import { getRequireTerms, setRequireTerms } from '@/lib/terms';
 import { getEpicVersion, setEpicVersion, EPIC_VERSIONS, type EpicVersion } from '@/lib/epicVersion';
+import {
+  getCreatePasskeyAnswer, setCreatePasskeyAnswer, CREATE_PASSKEY_ANSWERS, type CreatePasskeyAnswer,
+} from '@/lib/passkeyRegistration';
 import { getFailingEndpoints, setFailingEndpoints, getResponseDelaySeconds, setResponseDelaySeconds } from '@/lib/outage';
 
 /**
@@ -44,6 +49,9 @@ import { getFailingEndpoints, setFailingEndpoints, getResponseDelaySeconds, setR
  *     release's server-error surface instead of their data, for proving a
  *     scraper reports an outage rather than an empty chart. See
  *     `src/lib/outage.ts`.
+ *   - `createPasskeyAnswer` — how `CreatePasskey` answers: `confirms` (the
+ *     default), `silent` (a bare `{}`, passkey kept) or `silent-not-kept` (a
+ *     bare `{}`, nothing kept). See `src/lib/passkeyRegistration.ts`.
  *   - `responseDelaySeconds` — how long every post-login request is held
  *     before it is answered, for exercising a client's handling of a call
  *     that outruns its host's tool-call limit. Same file.
@@ -54,6 +62,7 @@ import { getFailingEndpoints, setFailingEndpoints, getResponseDelaySeconds, setR
  *   POST /mode {"proxyDiscovery":"script"}  → proxy records only in the script payload
  *   POST /mode {"requireTerms":true}        → login lands on the T&C page first
  *   POST /mode {"failingEndpoints":["api/allergies/LoadAllergies"]}  → that endpoint 500s; [] restores it
+ *   POST /mode {"createPasskeyAnswer":"silent-not-kept"}  → CreatePasskey answers {} and keeps nothing
  *   POST /mode {"responseDelaySeconds":110}  → every post-login request takes 110 s; 0 restores it
  *   POST /mode {"mode":"root","discovery":"meta-refresh"}  → several at once
  *
@@ -83,6 +92,7 @@ function currentSettings() {
     epicVersion: getEpicVersion(),
     failingEndpoints: getFailingEndpoints(),
     responseDelaySeconds: getResponseDelaySeconds(),
+    createPasskeyAnswer: getCreatePasskeyAnswer(),
   };
 }
 
@@ -101,7 +111,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { mode, discovery, movedHost, proxyDiscovery, requireTerms, epicVersion, failingEndpoints, responseDelaySeconds } = body ?? {};
+  const { mode, discovery, movedHost, proxyDiscovery, requireTerms, epicVersion, failingEndpoints, responseDelaySeconds, createPasskeyAnswer } = body ?? {};
 
   if (mode !== undefined && (typeof mode !== 'string' || !VALID_MODES.includes(mode as MountMode))) {
     return NextResponse.json(
@@ -171,6 +181,16 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  if (
+    createPasskeyAnswer !== undefined
+    && (typeof createPasskeyAnswer !== 'string' || !CREATE_PASSKEY_ANSWERS.includes(createPasskeyAnswer as CreatePasskeyAnswer))
+  ) {
+    return NextResponse.json(
+      { error: `createPasskeyAnswer must be one of ${CREATE_PASSKEY_ANSWERS.join(', ')}`, received: createPasskeyAnswer },
+      { status: 400 },
+    );
+  }
+
   // `moved-host` with nowhere to move to would answer every request with a 500,
   // which is a confusing way to find out the call was incomplete.
   const effectiveMovedHost = movedHost !== undefined ? movedHost : getMovedHost();
@@ -185,9 +205,10 @@ export async function POST(request: NextRequest) {
     mode === undefined && discovery === undefined && movedHost === undefined
     && proxyDiscovery === undefined && requireTerms === undefined && epicVersion === undefined
     && failingEndpoints === undefined && responseDelaySeconds === undefined
+    && createPasskeyAnswer === undefined
   ) {
     return NextResponse.json(
-      { error: 'Provide at least one of mode, discovery, movedHost, proxyDiscovery, requireTerms, epicVersion, failingEndpoints, responseDelaySeconds' },
+      { error: 'Provide at least one of mode, discovery, movedHost, proxyDiscovery, requireTerms, epicVersion, failingEndpoints, responseDelaySeconds, createPasskeyAnswer' },
       { status: 400 },
     );
   }
@@ -200,6 +221,7 @@ export async function POST(request: NextRequest) {
   if (epicVersion !== undefined) setEpicVersion(epicVersion as EpicVersion);
   if (failingEndpoints !== undefined) setFailingEndpoints(failingEndpoints as string[]);
   if (responseDelaySeconds !== undefined) setResponseDelaySeconds(responseDelaySeconds);
+  if (createPasskeyAnswer !== undefined) setCreatePasskeyAnswer(createPasskeyAnswer as CreatePasskeyAnswer);
 
   return NextResponse.json({ ok: true, ...currentSettings() });
 }

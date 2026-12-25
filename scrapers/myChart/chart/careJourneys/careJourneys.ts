@@ -1,6 +1,9 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 import type { MyChartRequest } from '../../core/myChartRequest';
 import { RawCollector, type RawResponse } from '../../core/rawResponse';
 import { careJourneysProcessor, type CareJourneysStandard } from './careJourneys.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type { CareJourneysStandard } from './careJourneys.processor';
 export { careJourneysProcessor } from './careJourneys.processor';
@@ -13,7 +16,10 @@ export async function fetchCareJourneysRaw(mychartRequest: MyChartRequest): Prom
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function getCareJourneys(mychartRequest: MyChartRequest): Promise<CareJourneysStandard> {
-  return careJourneysProcessor.standard(await fetchCareJourneysRaw(mychartRequest));
+/** What `fetchCareJourneysRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processCareJourneys = processorFor(careJourneysProcessor, 'fetchCareJourneysRaw');
+
+/** `fetchCareJourneysRaw`, then `processCareJourneys` in `mode` (default `json`). */
+export async function getCareJourneys<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, { mode }: ModeOption<M> = {}): Promise<ModeOutput<CareJourneysStandard, M>> {
+  return processCareJourneys(await fetchCareJourneysRaw(mychartRequest), mode);
 }

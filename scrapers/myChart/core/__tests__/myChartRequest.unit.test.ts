@@ -1,3 +1,5 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 import { describe, it, expect, mock } from 'bun:test'
 import { MyChartRequest } from '../myChartRequest'
 
@@ -433,5 +435,21 @@ describe('MyChartRequest', () => {
       expect(restored!.firstPathPart).toBe('MyChart-PRD')
       expect(restored!.transport).toBeNull()
     })
+  })
+})
+
+describe('sessionCookieExpiresAt', () => {
+  it('returns null with no dated cookies', () => {
+    const req = new MyChartRequest('mychart.example.com')
+    expect(req.sessionCookieExpiresAt()).toBeNull()
+  })
+
+  it('returns the earliest dated cookie expiry as ISO', () => {
+    const req = new MyChartRequest('mychart.example.com')
+    const url = 'https://mychart.example.com/'
+    req.cookieJar.setCookieSync('far=future; Expires=Wed, 01 Jan 2032 00:00:00 GMT; Path=/', url)
+    req.cookieJar.setCookieSync('near=soon; Expires=Wed, 01 Jan 2031 00:00:00 GMT; Path=/', url)
+    req.cookieJar.setCookieSync('sessiononly=1; Path=/', url)
+    expect(req.sessionCookieExpiresAt()).toBe('2031-01-01T00:00:00.000Z')
   })
 })

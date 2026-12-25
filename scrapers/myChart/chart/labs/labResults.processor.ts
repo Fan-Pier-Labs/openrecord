@@ -1,3 +1,5 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 /**
  * Lab results processor. Field decisions: docs/processor-layer-proposal.md, `get_lab_results`.
  *
@@ -148,7 +150,7 @@ function result(value: unknown, reports: Map<string, string>): LabResultStandard
     }),
     scans: list(r.scans).map((scan) => {
       const s = rec<Scan>(scan);
-      return { scanType: textOrNull(s.scanType), scanDate: textOrNull(s.scanDate) };
+      return { dcsId: textOrNull(s.dcsId), fileExtension: textOrNull(s.fileExtension) };
     }),
     fdiLink: { redirectUrl: textOrNull(rec<FdiLink>(r.fdiLink).redirectUrl) },
   };
@@ -261,6 +263,9 @@ export function conciseLabOrder(order: LabOrderStandard): LabOrderConcise {
       resultNote: r.resultNote.contentAsString,
       resultLetter: r.resultLetter.contentAsString,
       reportContentText: r.reportContentText,
+      // A scanned result can have nothing else: no components, no narrative,
+      // a report that answers NoSecurity. Without the scan, concise shows an empty result.
+      scans: r.scans,
     })),
     historicalResults: Object.fromEntries(
       Object.entries(order.historicalResults).map(([componentID, h]) => [

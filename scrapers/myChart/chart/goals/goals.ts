@@ -1,3 +1,5 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 import type { MyChartRequest } from '../../core/myChartRequest';
 import { RawCollector, type RawResponse, type MyChartResponseError } from '../../core/rawResponse';
 import {
@@ -6,6 +8,7 @@ import {
   goalsProcessor,
   type GoalsStandard,
 } from './goals.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type { GoalsStandard, GoalSource } from './goals.processor';
 export { goalsProcessor, LOAD_CARE_TEAM_GOALS_PATH, LOAD_PATIENT_GOALS_PATH } from './goals.processor';
@@ -44,7 +47,10 @@ export async function fetchGoalsRaw(mychartRequest: MyChartRequest): Promise<Raw
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function getGoals(mychartRequest: MyChartRequest): Promise<GoalsStandard> {
-  return goalsProcessor.standard(await fetchGoalsRaw(mychartRequest));
+/** What `fetchGoalsRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processGoals = processorFor(goalsProcessor, 'fetchGoalsRaw');
+
+/** `fetchGoalsRaw`, then `processGoals` in `mode` (default `json`). */
+export async function getGoals<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, { mode }: ModeOption<M> = {}): Promise<ModeOutput<GoalsStandard, M>> {
+  return processGoals(await fetchGoalsRaw(mychartRequest), mode);
 }

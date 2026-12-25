@@ -1,8 +1,11 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 import { makeAuthenticatedRequest } from '../../core/makeAuthenticatedRequest';
 import type { MyChartRequest } from '../../core/myChartRequest';
 import { RawCollector, type RawResponse } from '../../core/rawResponse';
 import { getRequestVerificationTokenFromBody } from '../../core/util';
 import { emergencyContactsProcessor, type EmergencyContactsStandard } from './emergencyContacts.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type {
   EmergencyContactsStandard,
@@ -44,9 +47,12 @@ export async function fetchEmergencyContactsRaw(mychartRequest: MyChartRequest):
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function getEmergencyContacts(mychartRequest: MyChartRequest): Promise<EmergencyContactsStandard> {
-  return emergencyContactsProcessor.standard(await fetchEmergencyContactsRaw(mychartRequest));
+/** What `fetchEmergencyContactsRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processEmergencyContacts = processorFor(emergencyContactsProcessor, 'fetchEmergencyContactsRaw');
+
+/** `fetchEmergencyContactsRaw`, then `processEmergencyContacts` in `mode` (default `json`). */
+export async function getEmergencyContacts<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, { mode }: ModeOption<M> = {}): Promise<ModeOutput<EmergencyContactsStandard, M>> {
+  return processEmergencyContacts(await fetchEmergencyContactsRaw(mychartRequest), mode);
 }
 
 /** Token for the write endpoints below, or null when the page has none. */

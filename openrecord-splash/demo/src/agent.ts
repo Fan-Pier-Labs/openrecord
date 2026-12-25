@@ -1,7 +1,9 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 /**
  * The demo's agent loop.
  *
- * This is a faithful port of `expo-app/src/lib/ai/claude-client.ts`: the model
+ * This is a faithful port of `clients/expo-app/src/lib/ai/claude-client.ts`: the model
  * never gets a provider-native tool schema. It is prompted to emit JSON objects
  * of the shape `{"tool": "<name>", "args": {...}}`, we parse them out of the raw
  * text, run them, and feed the results back as a user turn. `respond` ends the
@@ -23,8 +25,10 @@ import {
   AGENT_WRITE_TOOL_NAMES,
   executeTool,
   findPatient,
+  findSlot,
   getToolSpec,
   isWriteTool,
+  resolveToolName,
   toolLatencyMs,
 } from './tools';
 import type {
@@ -60,7 +64,7 @@ const MAX_TURNS = 8;
 const MAX_CONSECUTIVE_PARSE_FAILURES = 3;
 
 /* ------------------------------------------------------------------ *
- * Tool-call parsing — ported from expo-app/src/lib/ai/tool-call-parser.ts
+ * Tool-call parsing — ported from clients/expo-app/src/lib/ai/tool-call-parser.ts
  * ------------------------------------------------------------------ */
 
 /**
@@ -294,7 +298,7 @@ export function describeWrite({ tool, args, details }: PendingWrite): WriteConfi
 
 /**
  * Rows the raw args can't provide, resolved from session state. A
- * book_appointment payload is just `slot_id: slot-002` — the patient being
+ * schedule_appointment payload is just a slot start — the patient being
  * asked to approve it deserves to see who, when and where that is. And when
  * the model invents a slot id (observed: "56789"), saying so in the dialog
  * lets the user decline instead of approving a call that must fail.
@@ -337,23 +341,37 @@ export function resolveWriteDetails(
     ];
   }
 
-  if (tool !== 'book_appointment') return [];
+  const canonical = resolveToolName(tool);
   // args is ToolArgs (Record<string, unknown>) — model-emitted JSON, so the
-  // type is unknown by construction. A non-string slot_id matches no slot;
+  // type is unknown by construction. A non-string handle matches no slot;
   // treating it as absent is the same outcome without a String() coercion
   // that would render "[object Object]" into the confirmation row.
-  const slotId = typeof args.slot_id === 'string' ? args.slot_id : '';
-  for (const offer of session.availableAppointments) {
-    const slot = offer.slots.find((s) => s.slotId === slotId);
-    if (!slot) continue;
+  const text = (key: string) => (typeof args[key] === 'string' ? args[key] : '');
+  if (canonical === 'cancel_appointment') {
+    const visit = session.upcomingVisits.find((v) => v.csn === text('csn'));
+    if (!visit) return [{ label: 'Warning', value: `"${text('csn')}" is not one of the upcoming visits — this cancellation will fail.` }];
     return [
-      { label: 'Provider', value: offer.provider },
-      { label: 'Visit type', value: offer.visitType },
-      { label: 'When', value: `${slot.date} at ${slot.time}` },
-      { label: 'Location', value: offer.location },
+      { label: 'Cancelling', value: `${visit.type} on ${visit.date} at ${visit.time}` },
+      { label: 'Provider', value: visit.provider },
+      { label: 'Location', value: visit.location },
     ];
   }
-  return [{ label: 'Warning', value: `"${slotId}" is not one of the open slot ids — this booking will fail.` }];
+  if (canonical !== 'schedule_appointment' && canonical !== 'reschedule_appointment') return [];
+  const handle = text('slot_start_utc') || text('slot_id');
+  const original = canonical === 'reschedule_appointment' ? session.upcomingVisits.find((v) => v.csn === text('csn')) : undefined;
+  if (canonical === 'reschedule_appointment' && !original) {
+    return [{ label: 'Warning', value: `"${text('csn')}" is not one of the upcoming visits — this reschedule will fail.` }];
+  }
+  const found = findSlot(session, handle, original?.provider ?? text('provider_id'));
+  if (!found) return [{ label: 'Warning', value: `"${handle}" is not one of the open slots — this booking will fail.` }];
+  const slot = found.offer.slots[found.index]!;
+  return [
+    ...(original ? [{ label: 'Moving', value: `${original.type} on ${original.date} at ${original.time}` }] : []),
+    { label: 'Provider', value: found.offer.provider },
+    { label: 'Visit type', value: original?.type ?? found.offer.visitType },
+    { label: 'When', value: `${slot.date} at ${slot.time}` },
+    { label: 'Location', value: found.offer.location },
+  ];
 }
 
 /* ------------------------------------------------------------------ *
@@ -441,14 +459,14 @@ export function buildSystemPrompt({
     'Handling common requests:',
     '- Billing, charge, and insurance questions: you CAN help. Call get_message_recipients, pick the billing recipient ("Patient Accounts"), write the message, and show it to the user before sending anything.',
     '- "Draft", "write", "compose" and "prepare" mean SHOW ME THE TEXT. Put the whole message in your `respond` — recipient, subject, body — and ask whether to send it. Do NOT call send_message or send_reply for a draft; that is a different, later step the user asks for separately with "send it". Writing a message and sending it are not the same action, and a patient who asked to see a draft has not agreed to send anything.',
-    '- Scheduling: call get_available_appointments, show the open slots, and call book_appointment once the user picks one.',
+    '- Scheduling: call get_appointment_slots, show the open slots, and call schedule_appointment once the user picks one. To move a visit, read its csn from get_upcoming_visits (only canReschedule visits move), call get_appointment_slots with reschedule_csn, then reschedule_appointment. To cancel one, confirm with the user, then call cancel_appointment with its csn (only canDirectlyCancel visits).',
     '- Showing an X-ray picture: call get_imaging_results to pick the study, then download_imaging_study with that entry\'s image_id (or its 0-based index). Studies with no image_id are reports only and have nothing to show. In your `respond` text, put the literal token [image:xray] on its own line where the picture should appear.',
     '- Family members: this account can open more than one patient record. list_proxy_targets shows them and which one is ACTIVE; every data tool reads the active record. Reading never switches on its own — if a call comes back refusing because the wrong record is active, call switch_proxy_target, then retry. Switch back with patient: "me" when you are done, and say whose record you are answering about whenever it is not the account holder\'s.',
     '- Deleting a message is permanent. Show the user the subject and confirm before calling delete_message.',
     '- Refills: use request_refill. If a medication has no refills left, message the prescriber instead.',
     '- For EVERY write action, show the user the exact payload and get explicit confirmation before calling the tool.',
     '- This is enforced, not advisory: calling a write tool opens a confirmation dialog showing the exact payload, and the tool only runs if the user approves it there. Do not claim you have sent, booked, or requested anything until you see the tool result saying so. If the result says the user declined, acknowledge that and do not retry unless they ask again.',
-    '- Before proposing a write, read the current state in the same turn — call get_medications before discussing a refill, get_available_appointments before proposing a booking, get_emergency_contacts before editing one. The payload you show the user has to match what is actually on file.',
+    '- Before proposing a write, read the current state in the same turn — call get_medications before discussing a refill, get_appointment_slots before proposing a booking, get_emergency_contacts before editing one. The payload you show the user has to match what is actually on file.',
     '',
     formatting,
     '',

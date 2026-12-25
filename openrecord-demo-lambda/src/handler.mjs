@@ -1,3 +1,5 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 // AWS Lambda handler (API Gateway HTTP API, payload format v2) backing every
 // OpenRecord surface that needs a hosted model:
 //
@@ -351,9 +353,8 @@ export const handler = async (event) => {
     return json(err.statusCode ?? 400, { error: err.message });
   }
 
-  let spentMicros = 0;
   if (auth) {
-    spentMicros = await spendStore.get(ledgerKey(auth.sub));
+    const spentMicros = await spendStore.get(ledgerKey(auth.sub));
     if (spentMicros >= spendLimitMicros()) {
       return json(402, {
         error: 'Monthly included AI credit is used up. It resets at the start of next month, or add your own API key in Settings → AI Provider.',

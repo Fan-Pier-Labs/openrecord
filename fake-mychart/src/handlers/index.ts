@@ -1,3 +1,5 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 /**
  * The route registry: every path the fake MyChart surface answers, assembled
  * from one module per capability domain.
@@ -21,12 +23,13 @@
  *      anonymous scheduling workflow in `POST_PUBLIC` clears the antiforgery
  *      gate and skips only the session one, and everything else takes both.
  */
+import { accountSettingsPost } from './accountSettings';
 import { activityFeedPost } from './activityFeed';
 import { allergiesGet, allergiesPost } from './allergies';
 import { authGet, authGetPatterns, authPost, authPostPatterns } from './auth';
 import { billsGet, billsGetPatterns, billsPost, billsPostPatterns } from './bills';
 import { careJourneysGet, careJourneysPost } from './careJourneys';
-import { careTeamGet, careTeamPost } from './careTeam';
+import { careTeamGet, careTeamGetPatterns, careTeamPost } from './careTeam';
 import { documentsGet, documentsPost } from './documents';
 import { educationMaterialsGet, educationMaterialsPost } from './educationMaterials';
 import { ehiExportPost } from './ehiExport';
@@ -45,6 +48,7 @@ import { medicalHistoryGet, medicalHistoryPost } from './medicalHistory';
 import { medicationsGet, medicationsPost } from './medications';
 import { messagesGet, messagesPost } from './messages';
 import { notesPost } from './notes';
+import { notificationPreferencesPost } from './notificationPreferences';
 import { otherMyChartsPostPatterns } from './otherMyCharts';
 import { passkeysPost } from './passkeys';
 import { decisionTreePostPublic, preloginGetPublic, preloginPostPublic } from './prelogin';
@@ -52,7 +56,8 @@ import { preventiveCareGet, preventiveCarePost } from './preventiveCare';
 import { profileGet, profilePostPatterns } from './profile';
 import { questionnairesPost } from './questionnaires';
 import { referralsGet, referralsPost } from './referrals';
-import { schedulingPost } from './scheduling';
+import { requestedRecordsGet, requestedRecordsPost } from './requestedRecords';
+import { schedulingGet, schedulingPost } from './scheduling';
 import { secondaryValidationPost } from './secondaryValidation';
 import { sessionGet, sessionGetPatterns, sessionGetPublic } from './session';
 import { upcomingOrdersPost } from './upcomingOrders';
@@ -87,6 +92,8 @@ export const GET_PRIVATE: ExactRoutes = mergeExact(
   preventiveCareGet,
   profileGet,
   referralsGet,
+  requestedRecordsGet,
+  schedulingGet,
   visitsGet,
   vitalsGet,
   genericGet,
@@ -95,6 +102,7 @@ export const GET_PRIVATE: ExactRoutes = mergeExact(
 export const GET_PRIVATE_PATTERNS: readonly PatternRoute[] = [
   ...sessionGetPatterns,
   ...billsGetPatterns,
+  ...careTeamGetPatterns,
   ...genericGetPatterns,
 ];
 
@@ -107,6 +115,7 @@ export const POST_PUBLIC: ExactRoutes = mergeExact(preloginPostPublic, decisionT
 
 export const POST_ROUTES: ExactRoutes = mergeExact(
   authPost,
+  accountSettingsPost,
   allergiesPost,
   activityFeedPost,
   billsPost,
@@ -128,10 +137,12 @@ export const POST_ROUTES: ExactRoutes = mergeExact(
   medicationsPost,
   messagesPost,
   notesPost,
+  notificationPreferencesPost,
   passkeysPost,
   preventiveCarePost,
   questionnairesPost,
   referralsPost,
+  requestedRecordsPost,
   schedulingPost,
   secondaryValidationPost,
   upcomingOrdersPost,

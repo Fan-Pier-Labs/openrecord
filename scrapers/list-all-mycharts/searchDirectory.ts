@@ -1,54 +1,62 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 /**
  * Searching the MyChart directory by name — the lookup every client needs
  * before it has an account to log into.
  *
- * {@link fetchMyChartDirectory} returns all ~1400 instances; a person typing
- * "uchealth" wants five. This module is the ranking and the caching around
- * that fetch, in one place, because it used to exist twice: the Claude Desktop
+ * The directory is ~1,400 instances; a person typing "uchealth" wants five.
+ * It also holds {@link getMyChartSite}, the exact-hostname counterpart: not
+ * "what might this person mean" but "does the directory list this host, and
+ * what is its entry".
+ *
+ * This module is the ranking, and the list it ranks, in one place, because it used to exist twice: the Claude Desktop
  * extension shipped its own `instances.ts` searching only the bundled seed,
  * and the mobile app has its own picker search over the same list. Neither was
  * reachable from the CLI or the npm library, so "find my health system" was a
  * thing two clients could do and two could not.
  *
- * ## Live first, seed second
+ * ## Which list
  *
- * The live directory is authoritative: new health systems come online between
- * releases, and a patient whose provider is missing from a months-old snapshot
- * has no way to connect. So a search fetches Epic's directory, caches it for
- * {@link DIRECTORY_CACHE_TTL_MS}, and searches that.
- *
- * When the fetch fails — offline, blocked by a corporate proxy, Epic down —
- * the checked-in `mychart-instances.json` answers instead, and the result says
- * `source: 'bundled'` rather than pretending the live list was consulted. That
- * is what the extension's setup wizard relied on before this existed, and
- * losing it would break the picker exactly when someone is troubleshooting a
- * connection.
+ * A search reads the output of the deterministic refresh that writes
+ * `mychart-instances.json` — Epic's directory, every login URL checked. Until
+ * a newer run exists that is the checked-in file from the last release, and
+ * the result says `source: 'bundled'`. A long-running client (the Claude Desktop extension,
+ * the iOS app) reruns the refresh about monthly with
+ * {@link refreshMyChartDirectory}, in the background — it is minutes of
+ * requests, never part of a search — and from then on searches say
+ * `source: 'refreshed'`, with when.
  *
  * ## The sandbox entry
  *
  * {@link SANDBOX_INSTANCE} is the deployed fake-mychart, so anyone can walk
  * the whole connect flow against Homer Simpson's fictional record without a
- * real Epic account. It is never a default suggestion — it only appears when
- * the query matches it — and its "(test)" suffix is there so nobody mistakes
- * it for a health system.
+ * real Epic account. {@link searchMyChartDirectory}, the search the npm package
+ * offers, never returns it: whatever is typed, it lists only real health
+ * systems, so an app that shows its results to the people it serves never
+ * offers them a fake. {@link getMyChartSite} finds it by its exact host
+ * (`fake-mychart.fanpierlabs.com`), for a demo or a test that names it.
+ *
+ * openrecord's own apps search with {@link searchMyChartDirectoryWithSandbox}
+ * instead, which also lists the sandbox for a query that matches it
+ * ("fake mychart", "test", "springfield"), while it is up.
  *
  * The sandbox is a single small deployment that gets torn down whenever its
- * bill outweighs its use, so a search that matches it probes it first and
- * carries {@link SANDBOX_UNAVAILABLE_NOTE} on the match when it is down. A
+ * bill outweighs its use, so both probe it first. A lookup of its host
+ * carries {@link SANDBOX_UNAVAILABLE_NOTE} on the match when it is down, and
+ * the search with it leaves it out. A
  * client offering a dead sandbox sends someone through the whole connect flow
  * to a login that can never succeed, which is exactly how it was reported.
  */
 
 import { scraperFetch } from '../http';
-import {
-  fetchMyChartDirectory,
-  type MyChartInstance,
-  type MyChartInstanceSeed,
-} from './directory';
-import bundledInstances from './mychart-instances.json';
+import { listMyCharts, toSeedEntry, type MyChartInstanceSeed } from './directory';
+import { fetchResolvedMyChartDirectory } from './refreshDirectory';
 
-/** How long a fetched directory is reused before the next search refetches it. */
-export const DIRECTORY_CACHE_TTL_MS = 60 * 60 * 1000;
+/**
+ * How often a long-running client reruns the refresh. Epic's list changes by a
+ * few entries a month, and a run is a few thousand requests.
+ */
+export const DIRECTORY_REFRESH_INTERVAL_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** How many matches a search returns when the caller names no limit. */
 export const DEFAULT_DIRECTORY_SEARCH_LIMIT = 10;
@@ -80,7 +88,7 @@ export const SANDBOX_INSTANCE: MyChartInstanceSeed = {
   url: 'https://fake-mychart.fanpierlabs.com/MyChart/',
   logoUrl: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(SANDBOX_LOGO_SVG)}`,
   slgId: 'fake-mychart',
-  aliases: ['test', 'demo', 'sandbox', 'fake-mychart'],
+  aliases: ['test', 'demo', 'sandbox', 'fake-mychart', 'fake mychart', 'fakemychart', 'test mychart', 'demo mychart'],
 };
 
 /** What a client shows in place of the sandbox entry when it isn't serving. */
@@ -174,12 +182,14 @@ export interface MyChartDirectoryMatch {
 }
 
 /** Which list answered a search. */
-export type MyChartDirectorySource = 'live' | 'bundled';
+export type MyChartDirectorySource = 'refreshed' | 'bundled';
 
 export interface MyChartDirectorySearchResult {
   /** The query as the caller wrote it. */
   query: string;
   source: MyChartDirectorySource;
+  /** When the refresh that answered ran (ISO 8601), for `source: 'refreshed'`. */
+  refreshedAt?: string;
   count: number;
   matches: MyChartDirectoryMatch[];
 }
@@ -187,10 +197,6 @@ export interface MyChartDirectorySearchResult {
 export interface MyChartDirectorySearchOptions {
   /** 1–{@link MAX_DIRECTORY_SEARCH_LIMIT}; defaults to 10. */
   limit?: number | undefined;
-  /** Where the directory lives. Defaults to Epic's; fake-mychart serves it too. */
-  directoryUrl?: string | undefined;
-  /** Where the directory's images live. Moves with `directoryUrl`. */
-  mediaBase?: string | undefined;
 }
 
 function hostnameOf(url: string): string {
@@ -212,40 +218,37 @@ function toMatch(instance: MyChartInstanceSeed): MyChartDirectoryMatch {
   };
 }
 
-// ── The cached live directory ──────────────────────────────────────────────
+// ── The refreshed list ─────────────────────────────────────────────────────
 
-let cached: { at: number; instances: MyChartInstance[] } | null = null;
-/** The fetch currently in flight, so N searches in a row make one request. */
-let inFlight: Promise<MyChartInstance[]> | null = null;
+/** The last refresh's list, and when it ran; null until one. */
+let refreshed: { entries: MyChartInstanceSeed[]; at: string } | null = null;
 
-/**
- * Drop the cached directory. For tests, and for a client that knows the list
- * has changed under it.
- */
+/** Search the checked-in list again, as before any refresh. For tests. */
 export function clearDirectoryCache(): void {
-  cached = null;
-  inFlight = null;
+  refreshed = null;
 }
 
-async function liveDirectory(
-  options: MyChartDirectorySearchOptions,
-): Promise<MyChartInstance[]> {
-  if (cached && Date.now() - cached.at < DIRECTORY_CACHE_TTL_MS) return cached.instances;
-  if (inFlight) return inFlight;
+/**
+ * Search a list a refresh produced — this process's, or one a client saved
+ * from an earlier run — instead of the checked-in one. `refreshedAt` is when
+ * that refresh ran; searches report it.
+ */
+export function useRefreshedMyCharts(entries: readonly MyChartInstanceSeed[], refreshedAt: string): void {
+  refreshed = { entries: [...entries], at: refreshedAt };
+}
 
-  const fetchOptions: { directoryUrl?: string; mediaBase?: string } = {};
-  if (options.directoryUrl !== undefined) fetchOptions.directoryUrl = options.directoryUrl;
-  if (options.mediaBase !== undefined) fetchOptions.mediaBase = options.mediaBase;
-
-  inFlight = fetchMyChartDirectory(fetchOptions)
-    .then((instances) => {
-      cached = { at: Date.now(), instances };
-      return instances;
-    })
-    .finally(() => {
-      inFlight = null;
-    });
-  return inFlight;
+/**
+ * Rerun the refresh that writes `mychart-instances.json` — fetch Epic's
+ * directory, check every login URL — and search its result from now on.
+ * Returns that result for the caller to save. Minutes of requests: run it in the background.
+ */
+export async function refreshMyChartDirectory(
+  directory: { directoryUrl?: string; mediaBase?: string } = {},
+): Promise<MyChartInstanceSeed[]> {
+  const { instances } = await fetchResolvedMyChartDirectory(undefined, directory);
+  const entries = instances.map(toSeedEntry);
+  useRefreshedMyCharts(entries, new Date().toISOString());
+  return entries;
 }
 
 // ── Ranking ────────────────────────────────────────────────────────────────
@@ -293,48 +296,141 @@ export function rankDirectoryMatches(
   );
 }
 
+const NO_QUERY = 'Pass a query — a few letters of the health system name.';
+
+function clampLimit(limit: number | undefined): number {
+  return Math.min(MAX_DIRECTORY_SEARCH_LIMIT, Math.max(1, Math.floor(limit ?? DEFAULT_DIRECTORY_SEARCH_LIMIT)));
+}
+
+/** The list a search reads: the last refresh's, or the checked-in one until there is one. */
+function currentInstances(): MyChartInstanceSeed[] {
+  return refreshed?.entries ?? listMyCharts();
+}
+
+function searchResult(query: string, matches: MyChartDirectoryMatch[]): MyChartDirectorySearchResult {
+  return refreshed
+    ? { query, source: 'refreshed', refreshedAt: refreshed.at, count: matches.length, matches }
+    : { query, source: 'bundled', count: matches.length, matches };
+}
+
 /**
  * Find the MyChart instances whose name, alias or hostname matches `query`.
  *
- * Live directory first, the bundled seed when that fetch fails. The result
+ * Reads the last refresh's list, or the checked-in one until there is one; the
+ * result says which. Makes no request. The result
  * says which one answered, because "your health system isn't listed" means
  * something different depending on whether the list was six months old.
  *
- * The {@link SANDBOX_INSTANCE} is searched alongside the real ones, and is
- * listed first so a query naming it outranks any real "Springfield…" match.
- * When a search turns it up, its reachability is probed and a match that
- * isn't serving comes back carrying {@link SANDBOX_UNAVAILABLE_NOTE}.
+ * Only real health systems: the {@link SANDBOX_INSTANCE} is never in the
+ * results, whatever the query ("springfield", "test", its own hostname).
+ * {@link getMyChartSite} finds it by its exact host.
  */
-export async function searchMyChartDirectory(
+export function searchMyChartDirectory(
   query: string,
   options: MyChartDirectorySearchOptions = {},
 ): Promise<MyChartDirectorySearchResult> {
   const text = query.trim();
-  if (!text) {
-    throw new Error('Pass a query — a few letters of the health system name.');
-  }
-  const limit = Math.min(
-    MAX_DIRECTORY_SEARCH_LIMIT,
-    Math.max(1, Math.floor(options.limit ?? DEFAULT_DIRECTORY_SEARCH_LIMIT)),
-  );
+  if (!text) return Promise.reject(new Error(NO_QUERY));
+  return Promise.resolve(searchResult(text, rankDirectoryMatches(currentInstances(), text, clampLimit(options.limit))));
+}
 
-  let source: MyChartDirectorySource = 'live';
-  let instances: MyChartInstanceSeed[];
+/**
+ * {@link searchMyChartDirectory}, plus the {@link SANDBOX_INSTANCE} when the
+ * query matches it ("fake mychart", "test", "springfield") and it is up. Down,
+ * it is left out rather than offered as a login that can never succeed.
+ *
+ * For openrecord's own apps only, where a person may want to try the connect
+ * flow on the fake: the npm package does not export it, so the apps customers
+ * build on it never list the sandbox. Probes the sandbox only when the query
+ * turns it up, which almost no real search does.
+ */
+export async function searchMyChartDirectoryWithSandbox(
+  query: string,
+  options: MyChartDirectorySearchOptions = {},
+): Promise<MyChartDirectorySearchResult> {
+  const text = query.trim();
+  if (!text) throw new Error(NO_QUERY);
+  const limit = clampLimit(options.limit);
+  // Listed first so a query naming it outranks a real "Springfield…" match, and
+  // one more than asked, so leaving out a sandbox that is down still fills the limit.
+  const ranked = rankDirectoryMatches([SANDBOX_INSTANCE, ...currentInstances()], text, limit + 1);
+  const isSandbox = (match: MyChartDirectoryMatch) => match.slgId === SANDBOX_INSTANCE.slgId;
+  const keepSandbox = ranked.some(isSandbox) && (await isSandboxAvailable());
+  const matches = ranked.filter((match) => keepSandbox || !isSandbox(match)).slice(0, limit);
+  return searchResult(text, matches);
+}
+
+// ── Exact lookup ───────────────────────────────────────────────────────────
+
+/**
+ * Normalize whatever a caller keys an account on into a bare lowercase host:
+ * `MyChart.Example.Org`, `https://mychart.example.org/MyChart/` and
+ * `mychart.example.org:443/` all name the same portal. Userinfo is dropped
+ * rather than compared — `evil.example@mychart.example.org` is a host nobody
+ * means to look up.
+ */
+function toHostname(value: string): string {
+  const withoutScheme = value.trim().replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
+  const authority = withoutScheme.split(/[/?#]/, 1)[0]!;
+  const host = authority.includes('@') ? authority.slice(authority.lastIndexOf('@') + 1) : authority;
+  return host.replace(/:\d+$/, '').replace(/\.$/, '').toLowerCase();
+}
+
+/** How deep a login URL's mount sits, so a host's root portal outranks a tenant's. */
+function mountDepth(loginUrl: string): number {
   try {
-    instances = await liveDirectory(options);
+    return new URL(loginUrl).pathname.split('/').filter(Boolean).length;
   } catch {
-    // Offline, blocked, or Epic is down. The seed is a real answer, just an
-    // older one — and the caller is told which it got.
-    source = 'bundled';
-    instances = bundledInstances;
+    return Number.MAX_SAFE_INTEGER;
+  }
+}
+
+/**
+ * The directory entry for one host, or `null` when the directory doesn't list
+ * it. Exact: no ranking, no limit, no request (except the sandbox probe, when
+ * the host *is* the sandbox).
+ *
+ * Separate from {@link searchMyChartDirectory} because a search cannot answer
+ * this: it ranks by name and truncates to a limit, so a search for a hostname
+ * followed by a `find` on the exact match comes back empty once more entries
+ * than the limit outrank the host under its own name — silently, and as a
+ * *ranking* change rather than an API one. Empty then reads as "not listed",
+ * which is the opposite of the truth.
+ *
+ * Reads the last refresh's list, or the checked-in one until there is one —
+ * the same list a search reads, so the two never disagree about which hosts
+ * exist.
+ *
+ * A host serving several tenants (`mychart.example.org/MyChart/`,
+ * `/clinicname/`, …) has an entry per mount; this returns the shallowest,
+ * which is the host's own portal. {@link directoryPrefixesFor} enumerates the
+ * mounts when a caller needs all of them.
+ */
+export async function getMyChartSite(hostname: string): Promise<MyChartDirectoryMatch | null> {
+  const host = toHostname(hostname);
+  if (!host) {
+    throw new Error('Pass a hostname — the MyChart host an account is keyed on, e.g. mychart.example.org.');
   }
 
-  const matches = rankDirectoryMatches([SANDBOX_INSTANCE, ...instances], text, limit);
+  const instances = refreshed?.entries ?? listMyCharts();
 
-  // Only pay for the probe when the query actually turned up the sandbox,
-  // which almost no real search does.
-  const sandbox = matches.find((match) => match.slgId === SANDBOX_INSTANCE.slgId);
-  if (sandbox && !(await isSandboxAvailable())) sandbox.unavailable = SANDBOX_UNAVAILABLE_NOTE;
+  let best: MyChartDirectoryMatch | null = null;
+  let bestDepth = Number.POSITIVE_INFINITY;
+  for (const instance of [SANDBOX_INSTANCE, ...instances]) {
+    const match = toMatch(instance);
+    if (match.hostname !== host) continue;
+    const depth = mountDepth(match.loginUrl);
+    if (depth < bestDepth) {
+      best = match;
+      bestDepth = depth;
+    }
+  }
+  if (!best) return null;
 
-  return { query: text, source, count: matches.length, matches };
+  // The sandbox is one small deployment that gets torn down, and an entry
+  // that cannot be connected says so rather than looking fine.
+  if (best.slgId === SANDBOX_INSTANCE.slgId && !(await isSandboxAvailable())) {
+    best.unavailable = SANDBOX_UNAVAILABLE_NOTE;
+  }
+  return best;
 }

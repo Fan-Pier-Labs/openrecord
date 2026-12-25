@@ -1,3 +1,5 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 /**
  * makeAuthenticatedRequest — MyChartRequest.makeRequest for post-login calls.
  *
@@ -28,9 +30,11 @@
 
 import type { MyChartRequest } from './myChartRequest';
 import type { RequestConfig } from './types';
-import { looksLikeSignedOutPage } from './signedOutPage';
+import { looksLikeSignedOutPage, SIGNED_OUT_URL_RE } from './signedOutPage';
 import { sessionStore } from './sessionStore';
 import { renewMyChartSession } from './sessionRenewal';
+import { sendTelemetryEvent } from '../../../shared/telemetry';
+import type { MyChartErrorCode } from '../../../shared/errorCodes';
 
 // Re-exported for callers that treat this module as the session-expiry
 // surface (the npm package's index, tests). The implementation lives in
@@ -45,6 +49,8 @@ export { renewMyChartSession } from './sessionRenewal';
  * Clients catch this at their boundary and tell the user to sign in again.
  */
 export class SessionExpiredError extends Error {
+  readonly code: MyChartErrorCode = 'MYCHART_SESSION_EXPIRED';
+
   constructor(message?: string) {
     super(message ?? 'The MyChart session has expired and could not be renewed automatically. Sign in again to continue.');
     this.name = 'SessionExpiredError';
@@ -62,8 +68,6 @@ export type AuthenticatedRequestOptions = {
    */
   autoRenew?: boolean | undefined;
 };
-
-const LOGIN_URL_RE = /\/authentication\/login/i;
 
 const REDIRECT_STATUSES = [301, 302, 303, 307, 308];
 
@@ -86,7 +90,8 @@ function rebuildResponse(original: Response, bodyText: string): Response {
  * Make the request and decide whether the response is actually the login page.
  *
  * Three signals, cheapest first:
- *  1. The final URL is /Authentication/Login — covers both the Node path
+ *  1. The final URL is /Authentication/Login (or SIGNED_OUT_URL_RE's other
+ *     shape) — covers both the Node path
  *     (makeRequest recursed through the 302 chain) and iOS (the platform fetch
  *     auto-follows, so only the final URL survives).
  *  2. An unfollowed redirect whose Location is the login page, for callers
@@ -103,13 +108,13 @@ async function requestDetectingSignOut(
 ): Promise<{ response: Response; signedOut: boolean }> {
   const response = await mychartRequest.makeRequest(config);
 
-  if (LOGIN_URL_RE.test(response.url ?? '')) {
+  if (SIGNED_OUT_URL_RE.test(response.url ?? '')) {
     return { response, signedOut: true };
   }
 
   if (REDIRECT_STATUSES.includes(response.status)) {
     const location = response.headers.get('Location') ?? '';
-    if (LOGIN_URL_RE.test(location)) {
+    if (SIGNED_OUT_URL_RE.test(location)) {
       return { response, signedOut: true };
     }
   }
@@ -155,6 +160,14 @@ export async function makeAuthenticatedRequest(
   }
 
   const renewed = await renewMyChartSession(mychartRequest);
+  // How often each host needs a re-login, and which request found the session
+  // dead — a host that re-logs-in on most requests isn't keeping its sessions.
+  // The query string is dropped: it can carry record ids.
+  sendTelemetryEvent('scraper_relogin', {
+    hostname: mychartRequest.hostname,
+    path: config.path?.split('?')[0] ?? (config.url ? new URL(config.url).pathname : ''),
+    renewed,
+  }, 'scraper');
   if (!renewed) {
     throw new SessionExpiredError();
   }

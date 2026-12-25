@@ -1,3 +1,5 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 /**
  * The demo's MyChart tool layer.
  *
@@ -27,6 +29,7 @@ import type {
   ToolError,
   ToolResult,
   ToolSpec,
+  Visit,
 } from './types';
 
 /** Deep clone so tool results can never be mutated back into the seed data. */
@@ -46,8 +49,9 @@ function seedPatient(seed: PatientSeed): PatientState {
     medications: clone(seed.record.medications),
     messages: clone(seed.record.messages),
     emergencyContacts: clone(seed.record.emergencyContacts),
-    upcomingVisits: clone(seed.record.upcomingVisits),
+    upcomingVisits: clone(seed.record.upcomingVisits).map((visit, i) => ({ ...visit, csn: `${seed.id}-CSN-${i + 1}` })),
     availableAppointments: clone(seed.record.availableAppointments),
+    requestedRecords: [],
   };
 }
 
@@ -124,7 +128,7 @@ export const TOOL_SPECS: ToolSpec[] = [
   // ── Session / account ──
   //
   // These mirror the Claude Desktop extension's meta tools
-  // (`claude-desktop-extension/src/tools.ts`), which manage the credentials
+  // (`clients/shared/mcp-server/tools.ts`), which manage the credentials
   // saved on the machine rather than anything inside a chart.
   { name: 'list_accounts', group: 'Account', description: 'List MyChart accounts configured on this device', args: {} },
   {
@@ -133,6 +137,19 @@ export const TOOL_SPECS: ToolSpec[] = [
     description:
       'Look up a MyChart hostname for setup. Type a few letters of the health system name; pass the chosen hostname to setup_account.',
     args: { query: 'part of the health system name', limit: 'number (default 10)' },
+  },
+  {
+    name: 'get_hospital_info',
+    group: 'Account',
+    description:
+      'What a MyChart instance publishes about its health system to anyone, with no account: support, scheduling and billing phone lines, the bookable provider directory with clinic addresses, and billing entities. Pass the hostname from search_mycharts.',
+    args: {
+      hostname: 'MyChart hostname',
+      specialties: 'optional list of specialty names',
+      max_specialties: 'optional number',
+      include_providers: 'optional boolean (default true)',
+      include_billing: 'optional boolean (default true)',
+    },
   },
   {
     name: 'setup_account',
@@ -198,6 +215,18 @@ export const TOOL_SPECS: ToolSpec[] = [
   { name: 'get_vitals', group: 'Record', description: 'Vitals history — blood pressure, heart rate, weight, BMI', args: { instance: 'optional' } },
   { name: 'get_immunizations', group: 'Record', description: 'Immunization records', args: { instance: 'optional' } },
   { name: 'get_care_team', group: 'Record', description: 'Care team members and their contact numbers', args: { instance: 'optional' } },
+  {
+    name: 'get_provider_details',
+    group: 'Record',
+    description: "One provider's credentials, specialties, NPI, clinic locations and licenses",
+    args: { provider_id: 'ID from the chosen get_care_team entry', instance: 'optional' },
+  },
+  {
+    name: 'get_provider_photo',
+    group: 'Record',
+    description: "A provider's headshot, by the photoUrl from get_provider_details",
+    args: { photo_url: 'photoUrl from get_provider_details', instance: 'optional' },
+  },
   { name: 'get_emergency_contacts', group: 'Record', description: 'Emergency contacts on file', args: { instance: 'optional' } },
   { name: 'get_goals', group: 'Record', description: 'Care team and patient goals', args: { instance: 'optional' } },
   { name: 'get_preventive_care', group: 'Record', description: 'Preventive care items — what is due, overdue, or complete', args: { instance: 'optional' } },
@@ -259,7 +288,38 @@ export const TOOL_SPECS: ToolSpec[] = [
   { name: 'get_education_materials', group: 'Documents', description: 'Patient education materials assigned by the care team', args: { instance: 'optional' } },
   { name: 'get_activity_feed', group: 'Documents', description: 'Recent portal activity feed', args: { instance: 'optional' } },
   { name: 'get_ehi_export', group: 'Documents', description: 'Electronic Health Information export formats (Cures Act)', args: { instance: 'optional' } },
+  {
+    name: 'request_ehi_export',
+    group: 'Documents',
+    write: {
+      title: 'Request EHI Export',
+      description: 'Asks the health system for a full export of the chart. This emails the patient that a records request was filed. Staff process it over hours to days, and it cannot be withdrawn.',
+      verb: 'Request',
+    },
+    description:
+      'Ask the health system for an Electronic Health Information export — the whole chart in one package. Emails the patient that a request was filed. Takes hours to days; poll get_requested_records for its status.',
+    args: { template_id: 'optional id from get_ehi_export', comment: 'optional note filed with the request', instance: 'optional' },
+  },
+  { name: 'get_requested_records', group: 'Documents', description: 'Record releases the health system is preparing or holding — the status poll for request_ehi_export', args: { instance: 'optional' } },
+  {
+    name: 'download_requested_record',
+    group: 'Documents',
+    description: 'Download one released record package by the releaseId of a get_requested_records entry',
+    args: { release_id: 'releaseId from the chosen get_requested_records entry', instance: 'optional' },
+  },
   { name: 'get_linked_accounts', group: 'Documents', description: 'Linked MyChart accounts at other health systems', args: { instance: 'optional' } },
+  {
+    name: 'get_notification_preferences',
+    group: 'Account',
+    description: 'Which notifications this MyChart sends and on which channels (email, text, push, phone, mail), topic by topic, including the ones locked on',
+    args: { instance: 'optional' },
+  },
+  {
+    name: 'get_account_settings',
+    group: 'Account',
+    description: 'Paperless enrollment, when new test results are released, two-step verification, text-message consent, and Care Everywhere sharing',
+    args: { instance: 'optional' },
+  },
 
   // ── Money ──
   {
@@ -355,17 +415,65 @@ export const TOOL_SPECS: ToolSpec[] = [
     description: 'Request a medication refill. Confirm with the user before submitting.',
     args: { medication_name: 'medication name (fuzzy match)', instance: 'optional' },
   },
-  { name: 'get_available_appointments', group: 'Actions', description: 'Open appointment slots by provider and visit type', args: { provider_name: 'optional filter', visit_type: 'optional filter', instance: 'optional' } },
+  { name: 'get_scheduling_options', group: 'Actions', description: 'Providers the patient can book online, with their locations and the reasons for visit each one books', args: { instance: 'optional' } },
   {
-    name: 'book_appointment',
+    name: 'get_appointment_slots',
+    group: 'Actions',
+    description: 'Open appointment times by provider and reason for visit, or with reschedule_csn the times an upcoming visit can move to',
+    args: {
+      provider_id: 'optional: a provider ID from get_scheduling_options',
+      reason_for_visit_id: 'optional: a reason Id from get_scheduling_options',
+      reschedule_csn: 'optional: the csn of an upcoming visit to move',
+      instance: 'optional',
+    },
+  },
+  {
+    name: 'schedule_appointment',
     group: 'Actions',
     write: {
       title: 'Book Appointment',
       description: 'Books this appointment slot.',
       verb: 'Book',
     },
-    description: 'Book an open appointment slot. Confirm with the user before booking.',
-    args: { slot_id: 'slot id from get_available_appointments', reason: 'reason for visit', instance: 'optional' },
+    description: 'Book an open appointment time. Confirm with the user before booking.',
+    args: {
+      provider_id: 'the provider ID the slot was searched for',
+      slot_start_utc: "the slot's DisplayDateTimeUtc from get_appointment_slots",
+      comments: 'what the visit is for',
+      instance: 'optional',
+    },
+  },
+  {
+    name: 'reschedule_appointment',
+    group: 'Actions',
+    write: {
+      title: 'Reschedule Appointment',
+      description: 'Moves this appointment to the new time.',
+      verb: 'Reschedule',
+    },
+    description:
+      'Move an upcoming visit whose canReschedule is true to an open time from get_appointment_slots with reschedule_csn. Confirm with the user first.',
+    args: {
+      csn: "the visit's csn from get_upcoming_visits",
+      slot_start_utc: "the new slot's DisplayDateTimeUtc",
+      comments: 'optional',
+      instance: 'optional',
+    },
+  },
+  {
+    name: 'cancel_appointment',
+    group: 'Actions',
+    write: {
+      title: 'Cancel Appointment',
+      description: 'Cancels this appointment. This cannot be undone.',
+      verb: 'Cancel',
+    },
+    description: 'Cancel an upcoming visit whose canDirectlyCancel is true. Confirm with the user first.',
+    args: {
+      csn: "the visit's csn from get_upcoming_visits",
+      comments: 'optional note for the clinic',
+      instance: 'optional',
+    },
   },
   {
     name: 'add_emergency_contact',
@@ -447,6 +555,8 @@ const TOOL_ALIASES: Record<string, string> = {
   list_patients: 'list_proxy_targets',
   get_active_patient: 'list_proxy_targets',
   switch_patient: 'switch_proxy_target',
+  get_available_appointments: 'get_appointment_slots',
+  book_appointment: 'schedule_appointment',
 };
 
 /** Canonical name for a tool, resolving any alias. */
@@ -485,6 +595,64 @@ export function isWriteTool(name: string): boolean {
 
 export function getToolSpec(name: string): ToolSpec | undefined {
   return SPEC_BY_NAME.get(resolveToolName(name));
+}
+
+/* ── Scheduling helpers ─────────────────────────────────────────────── */
+
+/**
+ * A slot's start as the real `DisplayDateTimeUtc` spells it. The demo never names
+ * a time zone, so its listed clock time is taken as UTC: the handle only has to
+ * be stable and look like the one the real tool hands the model.
+ */
+function slotStartUtc(slot: { date: string; time: string }): string {
+  const match = /^(\d{1,2}):(\d{2}) (AM|PM)$/.exec(slot.time);
+  if (!match) return '';
+  const hour = (Number(match[1]) % 12) + (match[3] === 'PM' ? 12 : 0);
+  return `${slot.date}T${String(hour).padStart(2, '0')}:${match[2]}:00Z`;
+}
+
+/** The open slot a booking names, by `slot_start_utc` (or the older `slot_id`), with that provider when one is given. */
+export function findSlot(s: Session, handle: string, provider: string): { offer: AppointmentOffer; index: number } | null {
+  if (!handle) return null;
+  for (const offer of s.availableAppointments) {
+    if (provider && !matchesName(offer.provider, provider)) continue;
+    const index = offer.slots.findIndex((slot) => slotStartUtc(slot) === handle || slot.slotId === handle);
+    if (index !== -1) return { offer, index };
+  }
+  return null;
+}
+
+/** A visit moves online only with a provider who has open times, as only some real visits carry CanReschedule. */
+function canReschedule(s: Session, visit: Visit): boolean {
+  return visit.status === 'Scheduled' && s.availableAppointments.some((offer) => offer.provider === visit.provider);
+}
+
+function bookSlot(s: Session, offer: AppointmentOffer, index: number, visitType: string) {
+  // index came from findSlot, so splice removes exactly one slot.
+  const slot = offer.slots.splice(index, 1)[0]!;
+  const confirmation = `SPRFLD-${slot.slotId.toUpperCase().replace(/[^A-Z0-9]/g, '')}`;
+  s.upcomingVisits.push({
+    type: visitType,
+    provider: offer.provider,
+    department: offer.department,
+    location: offer.location,
+    date: slot.date,
+    time: slot.time,
+    status: 'Scheduled',
+    bookedThisSession: true,
+    csn: confirmation,
+  });
+  s.upcomingVisits.sort((a, b) => a.date.localeCompare(b.date));
+  return {
+    csn: confirmation,
+    confirmationNumber: confirmation,
+    provider: offer.provider,
+    department: offer.department,
+    location: offer.location,
+    visitType,
+    date: slot.date,
+    time: slot.time,
+  };
 }
 
 /* ── Argument helpers ───────────────────────────────────────────────── */
@@ -658,6 +826,29 @@ const HANDLERS: Record<string, Handler> = {
         loginUrl: `https://${entry.hostname}/MyChart/`,
       }));
     return { query: str(args, 'query'), count: matches.length, matches };
+  },
+
+  // A fictional profile in the real shape, for whichever demo hostname is asked.
+  get_hospital_info: (_s, args) => {
+    const hostname = str(args, 'hostname').trim().toLowerCase();
+    const entry = data.directory.find((e) => e.hostname === hostname);
+    if (!entry) return fail(`No MyChart instance at "${hostname}". Call search_mycharts to find the right hostname.`);
+    const phone = (number: string) => ({ display: number, digits: number.replace(/\D/g, '') });
+    return {
+      hostname: entry.hostname,
+      mount: 'MyChart',
+      profile: {
+        organizationName: entry.name,
+        portalBrand: `My${entry.name.split(' ')[0]} Chart`,
+        mountPath: '/MyChart/',
+        phones: { helpDesk: phone('555-010-0100'), scheduling: phone('555-010-0200'), billing: phone('555-010-0300') },
+        supportEmail: null,
+      },
+      directory: null,
+      billingEntities: [{ id: '1', name: entry.name, facilities: [{ id: '10', name: `${entry.name} — ${entry.city}` }] }],
+      insurance: { status: 'gated', reason: 'MyChart does not publish its accepted-insurance list.' },
+      warnings: ['The demo has no provider directory to crawl.'],
+    };
   },
 
   /**
@@ -838,6 +1029,11 @@ const HANDLERS: Record<string, Handler> = {
   get_vitals: (s) => clone(record(s).vitals),
   get_immunizations: (s) => clone(record(s).immunizations),
   get_care_team: (s) => clone(record(s).careTeam),
+  // The demo's care team rows carry no provider ID for this to be handed.
+  get_provider_photo: () =>
+    fail('The demo record has no provider photos. On a real MyChart account this returns the provider\'s headshot.'),
+  get_provider_details: () =>
+    fail('The demo record has no provider profiles. On a real MyChart account this returns the provider\'s credentials, specialties, NPI, clinic locations and licenses.'),
   get_emergency_contacts: (s) => clone(s.emergencyContacts),
   get_goals: (s) => clone(record(s).goals),
   get_preventive_care: (s) => clone(record(s).preventiveCare),
@@ -920,7 +1116,8 @@ const HANDLERS: Record<string, Handler> = {
   get_upcoming_orders: (s) => clone(record(s).upcomingOrders),
 
   // ── Visits ──
-  get_upcoming_visits: (s) => clone(s.upcomingVisits),
+  get_upcoming_visits: (s) =>
+    clone(s.upcomingVisits).map((visit) => ({ ...visit, canReschedule: canReschedule(s, visit), canDirectlyCancel: visit.status === 'Scheduled' })),
   get_past_visits: (s, args) => {
     const visits = record(s).pastVisits;
     const yearsBack = num(args, 'years_back', 0);
@@ -967,7 +1164,43 @@ const HANDLERS: Record<string, Handler> = {
   get_education_materials: (s) => clone(record(s).educationMaterials),
   get_activity_feed: (s) => clone(record(s).activityFeed),
   get_ehi_export: (s) => clone(record(s).ehiExport),
+  // A submitted export is queued, not ready: the demo shows the wait the real
+  // thing has, rather than handing over a package the moment it is asked for.
+  request_ehi_export: (s, args) => {
+    const patient = activePatient(s);
+    if (patient.requestedRecords.some((r) => r.type === 'EHI' && !r.isDownloadable)) {
+      return fail('An EHI export request is already pending on this record. Most health systems allow one at a time — check get_requested_records.');
+    }
+    const comment = str(args, 'comment');
+    patient.requestedRecords.push({
+      releaseId: `rel-${String(patient.requestedRecords.length + 1).padStart(3, '0')}`,
+      packageName: '',
+      type: 'EHI',
+      // Real Epic files an export as InProgress, never Submitted.
+      statusName: 'InProgress',
+      requestDate: today(),
+      isDownloadable: false,
+      description: comment || 'Complete export of all health information',
+    });
+    logActivity(s, 'ehi_export', 'Requested an Electronic Health Information export');
+    return {
+      submitted: true,
+      message:
+        'EHI export requested. The health system builds these over hours to days — call get_requested_records to see when the package is ready, then download_requested_record to fetch it.',
+    };
+  },
+  get_requested_records: (s) => ({
+    pendingReleases: clone(activePatient(s).requestedRecords.filter((r) => !r.isDownloadable)),
+    currentReleases: clone(activePatient(s).requestedRecords.filter((r) => r.isDownloadable)),
+    pastReleases: [],
+  }),
+  // The real product writes the package to disk; nothing in the demo is ever
+  // released, so there is no releaseId this could be handed.
+  download_requested_record: () =>
+    fail('No export package has been released on the demo record. On a real MyChart account this saves the package to the Downloads folder once its status is Available.'),
   get_linked_accounts: (s) => clone(record(s).linkedAccounts),
+  get_notification_preferences: () => clone(data.notificationPreferences),
+  get_account_settings: () => clone(data.accountSettings),
 
   // ── Money ──
   get_billing: (s, args) => {
@@ -1155,12 +1388,32 @@ const HANDLERS: Record<string, Handler> = {
     };
   },
 
-  get_available_appointments: (s, args) => {
+  get_scheduling_options: (s) => {
+    const providers = new Map<string, { ID: string; Name: string; departments: { Name: string; Address: string }[]; reasonsForVisit: { Id: string; Title: string }[] }>();
+    for (const offer of s.availableAppointments) {
+      const entry = providers.get(offer.provider) ?? { ID: offer.provider, Name: offer.provider, departments: [], reasonsForVisit: [] };
+      if (!entry.departments.some((d) => d.Address === offer.location)) entry.departments.push({ Name: offer.department, Address: offer.location });
+      if (!entry.reasonsForVisit.some((r) => r.Id === offer.visitType)) entry.reasonsForVisit.push({ Id: offer.visitType, Title: offer.visitType });
+      providers.set(offer.provider, entry);
+    }
+    return { providers: [...providers.values()] };
+  },
+
+  get_appointment_slots: (s, args) => {
     let results: AppointmentOffer[] = s.availableAppointments.filter((r) => r.slots.length > 0);
     const open = results;
-    const provider = str(args, 'provider_name');
+    const csn = str(args, 'reschedule_csn');
+    if (csn) {
+      const visit = s.upcomingVisits.find((v) => v.csn === csn);
+      if (!visit || !canReschedule(s, visit)) {
+        return fail(`"${csn}" is not an upcoming visit that can be rescheduled online. Call get_upcoming_visits: only visits with canReschedule true can move.`);
+      }
+      results = results.filter((r) => r.provider === visit.provider);
+    }
+    // provider_name and visit_type are the arguments get_available_appointments took.
+    const provider = str(args, 'provider_id') || str(args, 'provider_name');
     if (provider) results = results.filter((r) => matchesName(r.provider, provider));
-    const visitType = str(args, 'visit_type');
+    const visitType = str(args, 'reason_for_visit_id') || str(args, 'visit_type');
     if (visitType) results = results.filter((r) => matchesName(r.visitType, visitType));
     if (results.length === 0) {
       // Say what IS bookable, the way the recipient and medication lookups do.
@@ -1172,43 +1425,68 @@ const HANDLERS: Record<string, Handler> = {
         `No available appointments matching your criteria. Open slots are with: ${providers}. Visit types: ${types}. Retry with one of these, or omit the filters.`,
       );
     }
-    return clone(results);
+    return results.map((offer) => ({
+      provider: offer.provider,
+      department: offer.department,
+      location: offer.location,
+      visitType: offer.visitType,
+      slots: offer.slots.map((slot) => ({ date: slot.date, time: slot.time, DisplayDateTimeUtc: slotStartUtc(slot) })),
+    }));
   },
 
-  book_appointment: (s, args) => {
-    const slotId = str(args, 'slot_id');
-    for (const provider of s.availableAppointments) {
-      const idx = provider.slots.findIndex((slot) => slot.slotId === slotId);
-      if (idx === -1) continue;
-      // idx !== -1, so splice removes exactly one slot.
-      const slot = provider.slots.splice(idx, 1)[0]!;
-      s.upcomingVisits.push({
-        type: provider.visitType,
-        provider: provider.provider,
-        department: provider.department,
-        location: provider.location,
-        date: slot.date,
-        time: slot.time,
-        status: 'Scheduled',
-        bookedThisSession: true,
-      });
-      s.upcomingVisits.sort((a, b) => a.date.localeCompare(b.date));
-      const confirmation = `SPRFLD-${slot.slotId.toUpperCase().replace(/[^A-Z0-9]/g, '')}`;
-      logActivity(s, 'appointment', `Booked ${provider.visitType} with ${provider.provider} on ${slot.date} at ${slot.time}`);
-      return {
-        success: true,
-        confirmationNumber: confirmation,
-        provider: provider.provider,
-        department: provider.department,
-        location: provider.location,
-        visitType: provider.visitType,
-        date: slot.date,
-        time: slot.time,
-        reason: str(args, 'reason') || 'Not specified',
-        message: `Appointment booked with ${provider.provider} on ${slot.date} at ${slot.time}.`,
-      };
+  schedule_appointment: (s, args) => {
+    const handle = str(args, 'slot_start_utc') || str(args, 'slot_id');
+    const found = findSlot(s, handle, str(args, 'provider_id'));
+    if (!found) return fail(`Slot "${handle}" is not available. Call get_appointment_slots for open slots.`);
+    const booked = bookSlot(s, found.offer, found.index, found.offer.visitType);
+    logActivity(s, 'appointment', `Booked ${booked.visitType} with ${booked.provider} on ${booked.date} at ${booked.time}`);
+    return {
+      success: true,
+      ...booked,
+      comments: str(args, 'comments') || str(args, 'reason') || 'Not specified',
+      message: `Appointment booked with ${booked.provider} on ${booked.date} at ${booked.time}.`,
+    };
+  },
+
+  reschedule_appointment: (s, args) => {
+    const csn = str(args, 'csn');
+    const index = s.upcomingVisits.findIndex((v) => v.csn === csn);
+    if (index === -1) return fail(`No upcoming visit has csn "${csn}". Call get_upcoming_visits for it.`);
+    const original = s.upcomingVisits[index]!;
+    if (!canReschedule(s, original)) {
+      return fail(`${original.type} on ${original.date} cannot be rescheduled online. The patient can call ${original.department}. Nothing was changed.`);
     }
-    return fail(`Slot "${slotId}" is not available. Call get_available_appointments for open slots.`);
+    const handle = str(args, 'slot_start_utc');
+    const found = findSlot(s, handle, original.provider);
+    if (!found) return fail(`Slot "${handle}" is not open with ${original.provider}. Call get_appointment_slots with reschedule_csn for open times.`);
+    s.upcomingVisits.splice(index, 1);
+    const booked = bookSlot(s, found.offer, found.index, original.type);
+    logActivity(s, 'appointment', `Moved ${original.type} with ${original.provider} from ${original.date} to ${booked.date} at ${booked.time}`);
+    return {
+      success: true,
+      rescheduled: true,
+      ...booked,
+      previous: { csn: original.csn, date: original.date, time: original.time },
+      message: `Moved to ${booked.date} at ${booked.time} with ${booked.provider}.`,
+    };
+  },
+
+  cancel_appointment: (s, args) => {
+    const csn = str(args, 'csn');
+    const index = s.upcomingVisits.findIndex((v) => v.csn === csn);
+    if (index === -1) return fail(`No upcoming visit has csn "${csn}". Call get_upcoming_visits for it.`);
+    const visit = s.upcomingVisits[index]!;
+    if (visit.status !== 'Scheduled') {
+      return fail(`${visit.type} on ${visit.date} cannot be cancelled online. The patient can call ${visit.department}. Nothing was changed.`);
+    }
+    s.upcomingVisits.splice(index, 1);
+    logActivity(s, 'appointment', `Cancelled ${visit.type} with ${visit.provider} on ${visit.date} at ${visit.time}`);
+    return {
+      success: true,
+      csn: visit.csn,
+      cancelled: { visitType: visit.type, provider: visit.provider, date: visit.date, time: visit.time },
+      message: `Cancelled ${visit.type} with ${visit.provider} on ${visit.date} at ${visit.time}.`,
+    };
   },
 
   add_emergency_contact: (s, args) => {

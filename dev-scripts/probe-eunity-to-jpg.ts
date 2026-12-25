@@ -1,3 +1,5 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 /**
  * Diagnostic: download one instance from each real series of a study and
  * decode to JPEG, proving the full pipeline (login → eUnity → CLO → JPG).
@@ -11,7 +13,7 @@ import { myChartPasskeyLogin } from '../scrapers/myChart/auth/login';
 import { passkeyLoginWithCounterRetry } from '../scrapers/myChart/auth/passkeyLoginRetry';
 import { serializeCredential, deserializeCredential } from '../scrapers/myChart/auth/softwareAuthenticator';
 import { initEunitySession, downloadSingleImage } from '../scrapers/myChart/eunity/imagingDirectDownload';
-import { decodeImageId } from '../shared/capabilities';
+import { decodeImageId } from '../clients/shared/capabilities';
 import { convertCloToBitmap } from '../scrapers/myChart/clo-image-parser/clo_to_bitmap';
 import { convertBitmapToJpg } from '../scrapers/myChart/clo-image-parser/exporters/to_jpg';
 

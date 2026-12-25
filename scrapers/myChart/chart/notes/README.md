@@ -39,6 +39,15 @@ by every note of a visit; `hnoId`/`hnoDat` identify the note within it.
 - Note content is an HTML fragment. Markup stays in `raw`; `reportContentText` is derived
   beside it. A note has no shorter faithful form — a model may summarize one, a processor
   must not — so `concise` carries the whole text.
+- **Some instances require the note's `reportGrant`.** `GetVisitNotes` there carries a
+  `reportGrant` on every note, and `LoadReportContent` without it answers 200
+  `{ baseFontSize, errorCode: "NoSecurity" }` — 10 of 10 notes on one live instance, while the
+  AVS on the same endpoint answered. MyChart's own note page passes the grant into its report
+  viewer (`epic.px.client.visit-notes` → `epic.px.client.report-viewer`), and with it all 10
+  returned 1–424 KB. Another live instance issues no grant and answers 4 of 4 without one.
+  So `get_note_content` reads `GetVisitNotes` first and sends the note's grant when there is
+  one; the caller's arguments are unchanged. An answer still carrying no content throws
+  `MYCHART_NOT_IMPLEMENTED` naming MyChart's `errorCode`, never `reportContentText: ""`.
 - Shipped in [#154](https://github.com/Fan-Pier-Labs/openrecord/pull/154), with fixtures in
   [#164](https://github.com/Fan-Pier-Labs/openrecord/pull/164).
 

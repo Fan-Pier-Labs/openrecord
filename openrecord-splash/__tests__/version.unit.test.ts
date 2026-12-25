@@ -1,3 +1,5 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 /**
  * `mcpb_version.json` is what every shipped client reads to find out it is
  * behind, and both of its failure modes are silent: stale tells everyone they
@@ -46,8 +48,8 @@ describe("mcpb_version.json", () => {
     const read = (relative: string) =>
       (JSON.parse(readFileSync(join(SPLASH_DIR, "..", relative), "utf8")) as { version: string })
         .version;
-    expect(read("claude-desktop-extension/manifest.json")).toBe(
-      read("claude-desktop-extension/package.json"),
+    expect(read("clients/claude-desktop-extension/manifest.json")).toBe(
+      read("clients/claude-desktop-extension/package.json"),
     );
   });
 
@@ -67,9 +69,9 @@ describe("mcpb_version.json", () => {
         .version;
 
     expect(manifest.versions.scrapers).toBe(pkgVersion("scrapers/package.json"));
-    expect(manifest.versions.cli).toBe(pkgVersion("npm-package/package.json"));
-    expect(manifest.versions.mcpb).toBe(pkgVersion("claude-desktop-extension/manifest.json"));
-    expect(manifest.versions.app).toBe(pkgVersion("expo-app/package.json"));
+    expect(manifest.versions.cli).toBe(pkgVersion("clients/npm-package/package.json"));
+    expect(manifest.versions.mcpb).toBe(pkgVersion("clients/claude-desktop-extension/manifest.json"));
+    expect(manifest.versions.app).toBe(pkgVersion("clients/expo-app/package.json"));
   });
 });
 

@@ -1,3 +1,5 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 import { describe, it, expect, mock } from 'bun:test'
 import {
   getImagingResults,
@@ -55,7 +57,7 @@ const XRAY_DETAILS = {
   key: 'K1',
   results: [{
     imageStudies: [{ studyId: 'S1', studyDescription: 'XR CHEST 2 VIEWS', modality: 'CR', studyDate: '03/01/2024', viewerUrl: '/viewer/S1', numberOfImages: 2 }],
-    scans: [{ scanId: 'SC1', scanType: 'Radiograph', scanDate: '03/01/2024', viewerUrl: '/viewer/SC1' }],
+    scans: [{ dcsId: 'WP-DCS-SCAN', fileExtension: 'PDF' }],
     studyResult: {
       narrative: { hasContent: true, contentAsString: 'Lungs are clear', contentAsHtml: '<p>Lungs are clear</p>', signingInstantTimestamp: '2024-03-01' },
       impression: { hasContent: true, contentAsString: 'Normal chest X-ray', signingInstantTimestamp: '2024-03-01' },
@@ -91,7 +93,7 @@ describe('getImagingResults', () => {
     expect(r.studyResult.impression.contentAsString).toBe('Normal chest X-ray')
     expect(r.studyResult.addenda).toEqual([{ contentAsString: 'Addendum: no change', signingInstantTimestamp: '2024-03-02' }])
     expect(r.imageStudies).toEqual([{ studyDescription: 'XR CHEST 2 VIEWS', modality: 'CR', studyDate: '03/01/2024', numberOfImages: 2 }])
-    expect(r.scans).toEqual([{ scanType: 'Radiograph', scanDate: '03/01/2024' }])
+    expect(r.scans).toEqual([{ dcsId: 'WP-DCS-SCAN', fileExtension: 'PDF' }])
     // Viewer plumbing and today's top-level copies are not carried over.
     const json = JSON.stringify(result)
     for (const dropped of ['viewerUrl', 'studyId', 'scanId', 'reportText', 'resultDate', 'orderProvider"', 'contentAsHtml']) {

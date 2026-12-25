@@ -17,8 +17,8 @@ Billing: guarantor accounts, the charges on each, statements, and payment histor
 | `POST /Billing/Details/GetMoreVisits` | hydrates the stub rows `GetVisits` paged out (best effort; sent with the details page's antiforgery token) |
 | `GET /Billing/Details/GetStatementList?…` | statements (best effort) |
 | `GET /Billing/Details/LoadPaymentList?…` | payment history (best effort) |
-| `GET /Billing/Details?ID=…&Context=…` | HTML — carries `EncID`, the statement-PDF token (best effort) |
-| `GET /Billing/Details/DownloadFromBlob/?type=1&id=<RecordID>&earId=<EncID>&billSys=<EncBillingSystem>&fileKey=<ImagePath>&token=<Token>&fileName=Statement_<DateDisplay>&DocExt=PDF&PesId=&cid=` | the statement PDF (`download_billing_statement` only) |
+| `GET /Billing/Details?ID=…&Context=…` | HTML — carries `EncID`, `EncBillSys`, `EncCID` for the statement PDF (best effort) |
+| `GET /Billing/Details/DownloadFromBlob/?type=1&id=<PrintID>&earId=<EncID>&billSys=<EncBillSys>&magicId=<MagicId>&fileName=Statement_<DateDisplay>&DocExt=PDF&PesId=&cid=<EncCID>` | the statement PDF (`download_billing_statement` only) |
 
 Everything after the summary runs **per account**. The summary and the visit list are the
 payload and a failure there throws; the other three are best effort — a statement-list
@@ -70,10 +70,9 @@ Every URL carries `noCache=<random>`.
   encrypted `HospitalAccountId`, plus `EncPBSerID` when the stub carries a `ProviderId`
   (`IsPes: true` instead, for a standalone estimate keyed by `EmptyVisitEstimateID`). The
   answer is whole replacement rows with `LevelOfDetailLoaded: 2`, under
-  `Data.UnifiedVisitList`. The scraper posts every stub at once, loops on whatever is still
-  missing (the server may cap a batch), and the processor swaps each stub for its real row
-  before de-duplication — a stub and its hydrated self do not look alike, because the
-  identity includes exactly the fields hydration fills in.
+  `Data.UnifiedVisitList`. The processor swaps each stub for its real row before
+  de-duplication — a stub and its hydrated self do not look alike, because the identity
+  includes exactly the fields hydration fills in.
 - **The scraper posts one stub per `GetMoreVisits` request, because a batched answer cannot be
   joined.** This is the trap: the stub's `HospitalAccountId` is the encrypted handle (`WP-24…`)
   it was posted under, but the hydrated row's is the **plain account number** (`4820015507`),
@@ -88,34 +87,52 @@ Every URL carries `noCache=<random>`.
   back. Each answer is still checked against its stub on `StartDate` before the swap, since the
   service date is the one field a stub already has right; a row that disagrees is dropped
   rather than attaching one visit's charges to another.
-- **Every row is hydrated or the read fails.** The details page is fetched **first**, because
-  it carries the antiforgery token Epic's own client sends on this call (a token-less POST was
-  never tried, so whether the server refuses one is unverified — the scraper simply sends what
-  the client sends). If any row is still a stub once the answers are merged, the processor
-  throws `BillingNotFullyLoadedError` instead of returning it: a stub's every amount is the
-  fabricated `"$0.00"`, indistinguishable from a settled visit, so a caller summing the charge
-  column would undercount silently rather than visibly fail. `raw` mode still returns the
-  envelope. `LevelOfDetailLoaded` is `0` on every stub and `2` on every populated row; no other
+- **A stub that does not load is listed, never priced.** The details page is fetched
+  **first**, because it carries the antiforgery token Epic's own client sends on this call (a
+  token-less POST was never tried, so whether the server refuses one is unverified — the
+  scraper simply sends what the client sends). A row still a stub once the answers are merged
+  goes to the account's `unloadedVisits` (service date, billing system, why) and never to
+  `visits`: a stub's every amount is the fabricated `"$0.00"`, indistinguishable from a
+  settled visit, so a caller summing the charge column would undercount silently. Everything
+  that did load is still returned, and the top-level `notice` says how many rows are missing
+  and that the balances — which come from the summary cards, not the visit rows — still
+  stand. `LevelOfDetailLoaded` is `0` on every stub and `2` on every populated row; no other
   value has been observed. Verified on the wire against 1 real instance.
+- **MyChart declines some stubs outright.** One live instance answered 2 of its 15 stubs'
+  `GetMoreVisits` with `200`, `Success: true` and an empty `UnifiedVisitList` — on every
+  attempt, alone or batched — and Epic's own "load all" returned the same two as level-0
+  placeholders with `StartDate: 0`, so its page cannot show them either. The two looked like
+  the 13 that loaded (same `BillingSystem`, `IsHar`, no `ProviderId`). Because each request
+  carries one handle, such an answer names its stub, and the processor marks it
+  `returned_empty` (retrying will not help, so the scraper doesn't) as distinct from `not_loaded`
+  (the request failed twice — the scraper retries a failure or an answer without
+  `Success: true` once — was never sent, or answered for a different date). Seen on 1 instance (issue #558).
 - **The UI's default filter is not the scraper's.** The billing activity sends
   `filterOption=` empty (and empty dates), which on the captured account returned
   `HasVisits: false` — nothing at all. The scraper's `filterOption=1` with a 100-year window
   is what surfaces the full history, and is also what puts the account into the paged,
   lazy-loading path. `Data.ShowingAll` is **never read by Epic's own client** and is `false`
   even when nothing is truncated, so it is not a truncation signal and is not reported.
+- **An instance can redirect `/Billing/Summary` to Home** (1 of 2 live instances: 302s through
+  `inside.asp` to a 200 `/Home`). Home has no `.ba_card`, so parsing it read as "nothing owed";
+  the summary is fetched through `RawCollector.activityPage`, which throws
+  `MYCHART_ACTIVITY_NOT_SERVED` instead. `get_insurance_benefits` reads the same page the same way.
 - Statements arrive in **two lists** (`DataStatement` and `DataDetailBill`); they are
   merged with `IsDetailBill` telling them apart. Both download the same way.
-- **The statement PDF needs five keys from two places.** Four ride on the statement row
-  (`RecordID`, `EncBillingSystem`, `ImagePath`, `Token`); the fifth, `EncID`, is only in the
-  details *page's* inline `accountDetailsController.Initialize({...})` config, per guarantor
-  account. `download_billing_statement` therefore re-walks the summary and each account's
-  statement list to find the row whose `RecordID` it was given, then reads that account's
-  page for `EncID`. A bad key does not 4xx: `DownloadFromBlob` answers 200 with an HTML page,
-  so the bytes are checked for the `%PDF` signature before they are called a PDF. The handle
-  is `RecordID` rather than an opaque id packing all five keys the way `image_id` does for
-  imaging: the other four come from a live session and how long they stay valid past it is
-  unverified, so re-reading them costs two-plus-N requests per download but can never hand
-  `DownloadFromBlob` a stale key.
+- **The statement PDF is requested the way MyChart's web page requests it**
+  (`$$WP.BillingAccount.Helpers.loadDocument` in `bundles/BillingAccountDetails-controllers`):
+  `type=1` (statements and itemized bills alike), `id` = the row's `PrintID`, `magicId` = its
+  `MagicId`, and `earId`/`billSys`/`cid` = `EncID`/`EncBillSys`/`EncCID` from the details
+  page's inline `accountDetailsController.Initialize({...})`. The `fileKey`/`token` form this
+  scraper used to send is the **mobile app's** (`epichttp://billingdocument/…`, taken only when
+  the client is the app and the row has a `Token`); on a live instance whose web API lists every
+  row with `Token: null` it answered 200 with zero bytes, and the web form returned 7 of 7 PDFs.
+  A row with no `ImagePath` has no PDF at all — the web page opens an HTML statement instead —
+  so it is refused as `MYCHART_DOCUMENT_NOT_RELEASED` before anything is requested.
+  `download_billing_statement` re-walks the summary and each account's statement list to find
+  the row whose `RecordID` it was given, then reads that account's page. A bad key does not 4xx:
+  `DownloadFromBlob` answers 200 with an HTML page or an empty body, so the bytes are checked for
+  the `%PDF` signature before they are called a PDF.
 - **Procedure descriptions arrive with markup inside them** (`<span class='subtlecolor'>`),
   so they need the same text conversion any other MyChart prose field does.
 
@@ -152,6 +169,9 @@ Account (from the summary HTML and the join):
 | `paymentUrl` | The pay-online path from the summary page's inline config, relative to the instance root | ✓ | ✓ | — | Derived. How a patient pays from the app (rule 4). It lives on the summary page: `GetVisits`' own `URLMakePayment` is null on every live instance checked. |
 | `id`, `context`, `encBillingId` | Account keys the detail calls take | — | — | — | Internal; visible in `raw` as request bodies. |
 | `totalDue` | Sum across accounts | ✓ | ✓ | ✓ | Derived. The one number most readers want. |
+| `notice` | One sentence when any account has `unloadedVisits`; null otherwise | ✓ | ✓ | ✓ | Derived. Tells the reader the visit list is incomplete and that the balances still stand, so a missing row is not read as a paid one. |
+| `unloadedVisits[]` | Paged-out rows that never loaded: `category`, `StartDate`, `StartDateDisplay`, `BillingSystemDisplay`, `reason` (`returned_empty` / `not_loaded`) | ✓ | ✓ | `StartDateDisplay`, `reason` | Derived. A stub's description and amounts are fabricated, so only the fields it carries truthfully are kept. |
+| `unavailable[]` | Best-effort endpoints that did not answer | ✓ | ✓ | ✓ | Derived. A list here is unknown, not empty. |
 
 `GetVisits` (`Data.*`):
 

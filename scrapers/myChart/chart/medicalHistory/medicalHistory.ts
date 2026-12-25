@@ -1,6 +1,9 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 import type { MyChartRequest } from '../../core/myChartRequest';
 import { RawCollector, type RawResponse } from '../../core/rawResponse';
 import { medicalHistoryProcessor, type MedicalHistoryStandard } from './medicalHistory.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type {
   MedicalHistoryStandard,
@@ -18,7 +21,10 @@ export async function fetchMedicalHistoryRaw(mychartRequest: MyChartRequest): Pr
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function getMedicalHistory(mychartRequest: MyChartRequest): Promise<MedicalHistoryStandard> {
-  return medicalHistoryProcessor.standard(await fetchMedicalHistoryRaw(mychartRequest));
+/** What `fetchMedicalHistoryRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processMedicalHistory = processorFor(medicalHistoryProcessor, 'fetchMedicalHistoryRaw');
+
+/** `fetchMedicalHistoryRaw`, then `processMedicalHistory` in `mode` (default `json`). */
+export async function getMedicalHistory<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, { mode }: ModeOption<M> = {}): Promise<ModeOutput<MedicalHistoryStandard, M>> {
+  return processMedicalHistory(await fetchMedicalHistoryRaw(mychartRequest), mode);
 }

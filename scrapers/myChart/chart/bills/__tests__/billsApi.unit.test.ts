@@ -1,3 +1,5 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 import { describe, it, expect, mock } from 'bun:test'
 import {
   getBillingHistory,
@@ -13,7 +15,6 @@ import { toEpicDteLocal } from '../../../../../shared/epicDate'
 import { MyChartRequest } from '../../../core/myChartRequest'
 import type { BillingAccount, StatementItem } from '../types'
 import { renderOutput } from '../../../processors/processor'
-import { BillingNotFullyLoadedError } from '../bills.processor'
 
 const ACCOUNT: BillingAccount = {
   guarantorNumber: 'G-1',
@@ -124,29 +125,33 @@ describe('getEncBillingId', () => {
 describe('saveStatementPdf', () => {
   const STATEMENT = {
     RecordID: 'REC-1',
-    EncBillingSystem: '2',
+    PrintID: 'PRINT/1+',
+    MagicId: 'MAGIC-1',
+    EncBillingSystem: 'ROW-BS',
     ImagePath: 'path/to/file',
-    Token: 'tok en+slash/',
+    Token: null,
     DateDisplay: '2024-01-15',
   } as unknown as StatementItem
+  const MODEL = { EncID: 'ENC-1', EncBillSys: 'PAGE-BS', EncCID: '' }
 
   it('returns the PDF bytes as a Buffer', async () => {
     const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46]) // %PDF
     const { req } = mockRouted([['DownloadFromBlob', () => new Response(pdf, { status: 200 })]])
 
-    const buffer = await saveStatementPdf(req, 'ENC-1', STATEMENT)
+    const buffer = await saveStatementPdf(req, MODEL, STATEMENT)
     expect(Buffer.isBuffer(buffer)).toBe(true)
     expect(buffer.subarray(0, 4).toString()).toBe('%PDF')
   })
 
-  it('url-encodes the token so slashes and plus signs survive', async () => {
+  it("asks the way MyChart's web page does: PrintID, MagicId and the page's keys, never token", async () => {
     const { req, calls } = mockRouted([['DownloadFromBlob', () => new Response(new Uint8Array())]])
-    await saveStatementPdf(req, 'ENC-1', STATEMENT)
+    await saveStatementPdf(req, MODEL, STATEMENT)
 
-    const url = urlFor(calls, 'DownloadFromBlob')
-    expect(url).toContain(`token=${encodeURIComponent('tok en+slash/')}`)
-    expect(url).toContain('earId=ENC-1')
-    expect(url).toContain('id=REC-1')
+    const query = new URL(urlFor(calls, 'DownloadFromBlob')).searchParams
+    expect(Object.fromEntries(query)).toEqual({
+      type: '1', id: 'PRINT/1+', earId: 'ENC-1', billSys: 'PAGE-BS', magicId: 'MAGIC-1',
+      fileName: 'Statement_2024-01-15', DocExt: 'PDF', PesId: '', cid: '',
+    })
   })
 })
 
@@ -162,7 +167,7 @@ describe('downloadBillingStatement', () => {
     </div>`
   const statement = (RecordID: string, extra: Record<string, unknown> = {}) => ({
     RecordID, DateDisplay: '20260115', FormattedDateDisplay: 'Jan 15, 2026', Description: 'Sent via postal mail',
-    StatementAmountDisplay: '$350.00', IsDetailBill: false, EncBillingSystem: 'BS', ImagePath: 'IMG', Token: 'tok/en', ...extra,
+    StatementAmountDisplay: '$350.00', IsDetailBill: false, EncBillingSystem: 'BS', ImagePath: 'IMG', Token: null, PrintID: `P-${RecordID}`, MagicId: `M-${RecordID}`, ...extra,
   })
   // Two accounts: the statement lives on the second, as an itemized bill.
   const lists: Record<string, unknown> = {
@@ -209,14 +214,20 @@ describe('downloadBillingStatement', () => {
     // The download is keyed by the owning account's EncID, not the first account's.
     const download = urlFor(calls, 'DownloadFromBlob')
     expect(download).toContain('earId=ENC-2')
-    expect(download).toContain('id=REC-2')
-    expect(download).toContain(`token=${encodeURIComponent('tok/en')}`)
+    expect(download).toContain('id=P-REC-2')
+    expect(download).toContain('magicId=M-REC-2')
+    expect(download).not.toContain('token=')
     expect(calls.some((c) => c.url.includes('/Billing/Details?ID=ACC-1'))).toBe(false)
   })
 
   it('names the RecordIDs it did find when the one asked for is not there', async () => {
     const { req } = withStatementLists(twoAccounts())
-    await expect(downloadBillingStatement(req, 'REC-9')).rejects.toThrow(/No billing statement has RecordID "REC-9".*account 1: REC-1; account 2: REC-2/)
+    await expect(downloadBillingStatement(req, 'REC-9')).rejects.toThrow(
+      expect.objectContaining({
+        message: expect.stringMatching(/No billing statement has RecordID "REC-9".*the RecordIDs on this login are REC-1, REC-2\.$/),
+        detailedMessage: expect.stringMatching(/account 1: REC-1; account 2: REC-2/),
+      }),
+    )
   })
 
   it('refuses when the details page has no EncID rather than requesting a broken download', async () => {
@@ -225,9 +236,28 @@ describe('downloadBillingStatement', () => {
     expect(calls.some((c) => c.url.includes('DownloadFromBlob'))).toBe(false)
   })
 
+  it('refuses a statement MyChart holds no PDF for, before requesting one', async () => {
+    const saved = lists['id=ACC-1']
+    lists['id=ACC-1'] = { DataStatement: { StatementList: [statement('REC-1', { ImagePath: '' })] }, DataDetailBill: { StatementList: [] } }
+    try {
+      const { req, calls } = withStatementLists(twoAccounts())
+      await expect(downloadBillingStatement(req, 'REC-1')).rejects.toThrow(
+        expect.objectContaining({ code: 'MYCHART_DOCUMENT_NOT_RELEASED' }),
+      )
+      expect(calls.some((c) => c.url.includes('DownloadFromBlob'))).toBe(false)
+    } finally {
+      lists['id=ACC-1'] = saved
+    }
+  })
+
   it('refuses a 200 that is not a PDF instead of saving an error page as one', async () => {
     const { req } = withStatementLists(twoAccounts([['DownloadFromBlob', () => new Response('<html>Session expired</html>', { status: 200 })]]))
-    await expect(downloadBillingStatement(req, 'REC-1')).rejects.toThrow(/did not return a PDF.*Session expired/)
+    await expect(downloadBillingStatement(req, 'REC-1')).rejects.toThrow(
+      expect.objectContaining({
+        message: expect.stringMatching(/^MyChart did not return a PDF for statement REC-1 \(\d+ bytes\)\.$/),
+        detailedMessage: expect.stringMatching(/did not return a PDF.*Session expired/),
+      }),
+    )
   })
 })
 
@@ -347,7 +377,7 @@ describe('getBillingHistory', () => {
 
   it('returns no accounts when the summary page has none', async () => {
     const { req } = mockRouted([['/Billing/Summary', '<html><body>No balance</body></html>']])
-    expect(await getBillingHistory(req)).toEqual({ totalDue: 0, accounts: [] })
+    expect(await getBillingHistory(req)).toEqual({ totalDue: 0, notice: null, accounts: [] })
   })
 })
 
@@ -437,29 +467,76 @@ describe('GetMoreVisits — hydrating the rows GetVisits paged out', () => {
     expect(body.get('listOfAccounts[0].IsHar')).toBe('false')
   })
 
-  it('fails the read when a request comes back with no row for its stub', async () => {
+  it('keeps every row that loaded when MyChart answers one stub with an empty list', async () => {
+    // What a live instance did for 2 of its 15 stubs, on every attempt.
     const { req, calls } = billingMock(
-      [stub('HAR-A')],
-      [['GetMoreVisits', JSON.stringify({ Success: true, Data: { UnifiedVisitList: [] } })]],
+      [loaded('HAR-0'), stub('ENC-A'), stub('ENC-B', { StartDate: 67300 })],
+      [['GetMoreVisits', (init) => {
+        const handle = new URLSearchParams(typeof init.body === 'string' ? init.body : '').get('listOfAccounts[0].EncAccountID')
+        const rows = handle === 'ENC-A' ? [loaded('4820015507', { ChargeAmount: '$1,250.00' })] : []
+        return new Response(JSON.stringify({ Success: true, Data: { UnifiedVisitList: rows, HasVisits: rows.length > 0 } }), { status: 200 })
+      }]],
     )
-    const raw = await fetchBillingRaw(req)
+    const standard = billingProcessor.standard(await fetchBillingRaw(req))
+    const account = standard.accounts[0]!
 
-    expect(moreVisitsCalls(calls)).toHaveLength(1)
-    expect(() => billingProcessor.standard(raw)).toThrow(/paged out 1 of 1 charge row/)
+    expect(moreVisitsCalls(calls)).toHaveLength(2)
+    expect(account.visits.map((v) => v.ChargeAmount)).toEqual(['$100.00', '$1,250.00'])
+    expect(account.unloadedVisits).toMatchObject([{ StartDate: 67300, reason: 'returned_empty' }])
+    expect(account.amountDueNumber).toBe(42.5)
+    expect(standard.notice).toContain('did not load 1 of 3 charge rows')
   })
 
-  it('refuses the read rather than pricing a stub at its fabricated $0.00', async () => {
-    // A 5xx on the hydrate leaves rows whose every amount is "$0.00", which
-    // reads exactly like a settled visit. Failing is the honest answer.
+  it('lists a stub whose hydrate failed as not_loaded rather than pricing it at its fabricated $0.00', async () => {
     const { req } = billingMock(
-      [stub('HAR-A')],
+      [loaded('HAR-0'), stub('HAR-A')],
       [['GetMoreVisits', () => new Response('<html>error</html>', { status: 500 })]],
     )
     const raw = await fetchBillingRaw(req)
+    const account = billingProcessor.standard(raw).accounts[0]!
 
-    expect(() => billingProcessor.standard(raw)).toThrow(BillingNotFullyLoadedError)
+    // Failed twice: the first try and the one retry.
+    expect(raw.requests.filter((r) => r.path.includes('GetMoreVisits'))).toHaveLength(2)
+    expect(account.visits.map((v) => v.HospitalAccountId)).toEqual(['HAR-0'])
+    expect(account.unloadedVisits.map((v) => v.reason)).toEqual(['not_loaded'])
     // The envelope still shows what came back, so `raw` mode stays readable.
     expect(raw.requests.some((r) => r.path.includes('GetMoreVisits'))).toBe(true)
+  })
+
+  it('retries a failed hydrate once, and loads the row when the retry answers', async () => {
+    let attempts = 0
+    const { req, calls } = billingMock(
+      [stub('HAR-A')],
+      [['GetMoreVisits', () => {
+        attempts += 1
+        return attempts === 1
+          ? new Response('<html>error</html>', { status: 500 })
+          : new Response(JSON.stringify({ Success: true, Data: { UnifiedVisitList: [loaded('4820015507', { ChargeAmount: '$1,250.00' })] } }), { status: 200 })
+      }]],
+    )
+    const account = billingProcessor.standard(await fetchBillingRaw(req)).accounts[0]!
+
+    expect(moreVisitsCalls(calls)).toHaveLength(2)
+    expect(account.visits.map((v) => v.ChargeAmount)).toEqual(['$1,250.00'])
+    expect(account.unloadedVisits).toEqual([])
+  })
+
+  it('retries an answer without Success: true, but not an empty success', async () => {
+    const unsuccessful = billingMock(
+      [stub('HAR-A')],
+      [['GetMoreVisits', JSON.stringify({ Success: false, Data: { UnifiedVisitList: [] } })]],
+    )
+    const raw = await fetchBillingRaw(unsuccessful.req)
+    expect(moreVisitsCalls(unsuccessful.calls)).toHaveLength(2)
+    expect(billingProcessor.standard(raw).accounts[0]!.unloadedVisits.map((v) => v.reason)).toEqual(['not_loaded'])
+
+    // MyChart declining a stub gives the same answer every time; asking again only costs a request.
+    const declined = billingMock(
+      [stub('HAR-A')],
+      [['GetMoreVisits', JSON.stringify({ Success: true, Data: { UnifiedVisitList: [] } })]],
+    )
+    await fetchBillingRaw(declined.req)
+    expect(moreVisitsCalls(declined.calls)).toHaveLength(1)
   })
 
   it('skips hydration when the details page carried no token', async () => {
@@ -473,7 +550,7 @@ describe('GetMoreVisits — hydrating the rows GetVisits paged out', () => {
     const raw = await fetchBillingRaw(req)
 
     expect(moreVisitsCalls(calls)).toHaveLength(0)
-    expect(() => billingProcessor.standard(raw)).toThrow(BillingNotFullyLoadedError)
+    expect(billingProcessor.standard(raw).accounts[0]!.unloadedVisits.map((v) => v.reason)).toEqual(['not_loaded'])
   })
 
   it('pairs each answer with the stub its own request posted, since the row shares no id with it', async () => {
@@ -508,9 +585,10 @@ describe('GetMoreVisits — hydrating the rows GetVisits paged out', () => {
         loaded('4820015507', { StartDate: 60000, ChargeAmount: '$1,250.00' }),
       ] } })]],
     )
-    const raw = await fetchBillingRaw(req)
+    const account = billingProcessor.standard(await fetchBillingRaw(req)).accounts[0]!
 
-    expect(() => billingProcessor.standard(raw)).toThrow(BillingNotFullyLoadedError)
+    expect(account.visits).toEqual([])
+    expect(account.unloadedVisits.map((v) => v.reason)).toEqual(['not_loaded'])
   })
 
   it('makes no hydrate call at all when every row already came back loaded', async () => {

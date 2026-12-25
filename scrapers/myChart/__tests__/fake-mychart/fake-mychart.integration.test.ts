@@ -1,3 +1,5 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 /**
  * Integration tests that run all scrapers against the fake-mychart server.
  *
@@ -36,6 +38,8 @@ import { getPreventiveCare } from '../../chart/preventiveCare/preventiveCare'
 import { getLetters } from '../../chart/letters/letters'
 import { getEmergencyContacts, addEmergencyContact, updateEmergencyContact, removeEmergencyContact } from '../../chart/emergencyContacts/emergencyContacts'
 import { getGoals } from '../../chart/goals/goals'
+import { getNotificationPreferences } from '../../chart/notificationPreferences/notificationPreferences'
+import { getAccountSettings } from '../../chart/accountSettings/accountSettings'
 import { getDocuments } from '../../chart/documents/documents'
 import { getUpcomingOrders } from '../../chart/upcomingOrders/upcomingOrders'
 import { getQuestionnaires } from '../../chart/questionnaires/questionnaires'
@@ -45,7 +49,7 @@ import { getEducationMaterials } from '../../chart/educationMaterials/educationM
 import { getEhiExportTemplates } from '../../chart/ehiExport/ehiExport'
 import { upcomingVisits, pastVisits } from '../../chart/visits/visits'
 import type { VisitStandard } from '../../chart/visits/visits'
-import { executeCapability, decodeImageId } from '../../../../shared/capabilities'
+import { executeCapability, decodeImageId } from '../../../../clients/shared/capabilities'
 import { getVisitNotes, getNoteContent, getVisitAVS } from '../../chart/notes/notes'
 import { listLabResults } from '../../chart/labs/labResults'
 import { getBillingHistory } from '../../chart/bills/bills'
@@ -369,6 +373,37 @@ for (const mode of MOUNT_MODES) {
       expect(result.patientGoals[0]!.text).toBeTruthy()
     }, 10_000)
 
+    it('getNotificationPreferences resolves the normalised wire shape into topics and channels', async () => {
+      const result = await getNotificationPreferences(session)
+      expect(result.contactInformationUnavailable).toBeUndefined()
+      expect(result.groupers.map(g => g.title)).toEqual(['Appointments', 'Messages', 'Health', 'Billing', 'Account Management', 'Care Companion'])
+      const topics = result.groupers.flatMap(g => g.concepts)
+      // Every code the fixture uses decodes; none falls through as null.
+      expect(topics.flatMap(c => c.medias).filter(m => m.channel === null || m.status === null)).toEqual([])
+      const testResult = topics.find(c => c.title === 'Test Result')!
+      expect(testResult.channelsOn).toEqual(['Email', 'Push'])
+      expect(topics.find(c => c.title === 'Password Changed')!.medias[0]!.status).toBe('LockedOn')
+      expect(topics.find(c => c.title === 'Statement')!.requiredForPaperlessBilling).toBe(true)
+      expect(topics.find(c => c.title === 'Status Updates')!.additionalItemSection!.options.map(o => o.description))
+        .toEqual(['Scheduled', 'Changed', 'Canceled', 'Missed'])
+      // Homer never agreed to texts, and the contact read says where email goes.
+      expect(result.userAcceptsSms).toBe(false)
+      expect(topics.flatMap(c => c.channelsOn)).not.toContain('Text')
+      expect(result.contactInformation!.email).toBe('homer.simpson@springfieldnuclear.example.com')
+    }, 10_000)
+
+    it('getAccountSettings reads every section', async () => {
+      const result = await getAccountSettings(session)
+      expect(result.unavailable).toEqual([])
+      expect(result.paperless!.billingInfo.statusName).toBe('SignedUp')
+      expect(result.paperless!.eobInfo.statusName).toBe('NotEligible')
+      expect(result.resultsRelease!.options).toHaveLength(2)
+      expect(result.resultsRelease!.chosenRRPreferenceTitle).toBeNull()
+      expect(result.security!.twoFactorTOTPOn).toBe(false)
+      expect(result.textMessaging!.consentData.shortCodesConsent).toEqual({})
+      expect(result.careEverywhere!.isPatientOptedIn).toBe(true)
+    }, 15_000)
+
     // The exact count, not `> 0`: the fixture is 27 documents and MyChart
     // serves 25 per page, so a scraper that asked for the initial load and
     // stopped would pass a loose assertion with 25 of them.
@@ -465,7 +500,7 @@ for (const mode of MOUNT_MODES) {
       // Register a fresh passkey using the password-authenticated session.
       const credential = await setupPasskey(session)
       expect(credential).not.toBeNull()
-      const cred = credential!
+      const cred = credential
       expect(cred.signCount).toBe(0)
 
       // First login advances the server's counter to 1 (assertion sends 0+1).
@@ -684,6 +719,22 @@ for (const mode of MOUNT_MODES) {
       expect(account.visits.every((v) => v.ChargeAmount !== '$0.00')).toBe(true)
     }, 30_000)
 
+    it('keeps the rows that loaded when MyChart answers one stub with nothing, and says so', async () => {
+      const result = await getBillingHistory(session)
+      const account = result.accounts[0]!
+
+      // The fixture's third stub gets `Success: true` and an empty list back,
+      // as a live instance answered 2 of its 15. Everything else still loads.
+      expect(account.visits.map((v) => v.StartDateDisplay)).toEqual(expect.arrayContaining(['Jan 10, 2026', 'Mar 14, 2025', 'Aug 2, 2024']))
+      expect(account.unloadedVisits).toEqual([{
+        category: 'UnifiedVisitList', StartDate: 66900, StartDateDisplay: 'Mar 1, 2024',
+        BillingSystemDisplay: 'Hospital Services', reason: 'returned_empty',
+      }])
+      expect(account.amountDueNumber).not.toBeNull()
+      expect(result.notice).toContain('1 of 4 charge rows')
+      expect(result.notice).toContain('Mar 1, 2024')
+    }, 30_000)
+
     it('getImagingResults returns X-ray and CT studies with report text', async () => {
       const result = await getImagingResults(session)
       expect(result.orders.length).toBeGreaterThanOrEqual(2)
@@ -722,13 +773,17 @@ for (const mode of MOUNT_MODES) {
       const saml = await getImageViewerSamlUrl(session, xray.fdiContext)
       expect(saml).not.toBeNull()
 
-      const viewerSession = await followSamlChain(session, saml!.samlUrl)
-      expect(viewerSession).not.toBeNull()
-      expect(viewerSession!.viewerUrl).toContain('/e/viewer')
+      const handoff = await followSamlChain(session, saml!.samlUrl)
+      expect(handoff).not.toBeNull()
+      // The vendor the chain landed on is the whole point of the discriminant:
+      // anything but 'eunity' means the downloader cannot read this study.
+      expect(handoff!.kind).toBe('eunity')
+      const viewerSession = handoff as Extract<typeof handoff, { kind: 'eunity' }>
+      expect(viewerSession.viewerUrl).toContain('/e/viewer')
       // jsessionId may be empty if Set-Cookie isn't propagated via fetch
-      expect(viewerSession!.jsessionId).toBeDefined()
+      expect(viewerSession.jsessionId).toBeDefined()
       // Viewer body should contain study params
-      expect(viewerSession!.viewerBody).toContain('accessionNumber')
+      expect(viewerSession.viewerBody).toContain('accessionNumber')
     }, 30_000)
 
     it('downloadImagingStudyDirect downloads X-ray CLO image data', async () => {

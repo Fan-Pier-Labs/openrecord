@@ -1,3 +1,5 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 import { NextResponse } from 'next/server';
 import { conformToShape } from '@/lib/shape';
 import * as shapes from '@/data/realShapes';
@@ -23,6 +25,9 @@ import { prefix, type ExactRoutes, type PatternRoute } from './types';
  * 25-stub capture), and reproducing it is the whole point — the earlier
  * fixture echoed the handle back, which let a key-based join pass every test
  * here while returning `"$0.00"` for 25 of 45 real visits.
+ *
+ * A handle with no hydrated row in the dataset gets an empty answer, which is
+ * what a live instance sends for a stub it will not load.
  */
 function hydrateRequested(
   body: string,
@@ -63,7 +68,13 @@ export const billsGetPatterns: readonly PatternRoute[] = [
     json(conformToShape(shapes.getStatementList, ds.billingStatements))),
   prefix('billing/details/loadpaymentlist', ({ ds }) =>
     json(conformToShape(shapes.loadPaymentList, ds.billingPayments))),
-  prefix('billing/details/downloadfromblob', () => {
+  prefix('billing/details/downloadfromblob', ({ request }) => {
+    // The web page's download carries `magicId`. Without it — the mobile
+    // app's `fileKey`/`token` form — a live instance answered 200 with zero
+    // bytes (7 of 7 statements on one instance).
+    if (!new URL(request.url).searchParams.get('magicId')) {
+      return new NextResponse(new Uint8Array(), { status: 200, headers: { 'Content-Type': 'application/pdf' } });
+    }
     // Return a minimal fake PDF
     const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x34, 0x0A]); // %PDF-1.4\n
     return new NextResponse(pdfBytes, { headers: { 'Content-Type': 'application/pdf' } });
@@ -97,6 +108,9 @@ export const billsPost: ExactRoutes = {
 export const billsPostPatterns: readonly PatternRoute[] = [
   prefix('billing/details/getmorevisits', async ({ request, ds }) => {
     const rows = hydrateRequested(await request.text(), ds.billingVisits, ds.billingHydratedVisits ?? []);
-    return json(conformToShape(shapes.billingGetVisits, { Success: true, Data: { UnifiedVisitList: rows } }));
+    // A stub with no hydrated row is answered the way a live instance answers
+    // a stub it will not load: success, an empty list, `HasVisits: false`.
+    const data = rows.length > 0 ? { UnifiedVisitList: rows } : { UnifiedVisitList: [], HasVisits: false };
+    return json(conformToShape(shapes.billingGetVisits, { Success: true, Data: data }));
   }),
 ];

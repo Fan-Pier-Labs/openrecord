@@ -1,3 +1,5 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 import { describe, it, expect, mock } from 'bun:test'
 import { getEhiExportTemplates, fetchEhiExportRaw, ehiExportProcessor } from '../ehiExport'
 import { MyChartRequest } from '../../../core/myChartRequest'
@@ -33,6 +35,20 @@ function envelope(body: unknown): RawResponse {
 describe('fetchEhiExportRaw', () => {
   it('throws rather than returning no templates when the page has no token', async () => {
     await expect(fetchEhiExportRaw(mockRequest([{ body: '<html></html>' }]))).rejects.toBeInstanceOf(MissingVerificationTokenError)
+  })
+
+  it('reports a 403 on GetEHIETemplates as permanently unavailable, not as a retryable failure', async () => {
+    const req = new MyChartRequest('mychart.example.com')
+    req.firstPathPart = 'MyChart'
+    let i = 0
+    req.transport = mock(async () =>
+      i++ === 0
+        ? new Response(TOKEN_PAGE, { status: 200, headers: { 'content-type': 'text/html' } })
+        : new Response('', { status: 403 }),
+    )
+    const err = await getEhiExportTemplates(req).catch((e: unknown) => e)
+    expect((err as { code?: string }).code).toBe('MYCHART_EHI_EXPORT_UNAVAILABLE')
+    expect((err as Error).message).not.toContain('Retry later')
   })
 
   it('records the page and the GetEHIETemplates POST', async () => {

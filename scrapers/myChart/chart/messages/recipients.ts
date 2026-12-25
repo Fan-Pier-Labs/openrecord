@@ -1,3 +1,5 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 /**
  * Read side of composing a message: who can be written to and about what.
  * `sendMessage.ts` keeps its own `getMessageRecipients` / `getMessageTopics`
@@ -14,6 +16,7 @@ import {
   type MessageRecipientsStandard,
   type MessageTopicsStandard,
 } from './recipients.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type {
   MessageRecipientStandard,
@@ -59,12 +62,18 @@ export async function fetchMessageTopicsRaw(mychartRequest: MyChartRequest, orga
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function listMessageRecipients(mychartRequest: MyChartRequest, organizationId = ''): Promise<MessageRecipientsStandard> {
-  return messageRecipientsProcessor.standard(await fetchMessageRecipientsRaw(mychartRequest, organizationId));
+/** What `fetchMessageRecipientsRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processMessageRecipients = processorFor(messageRecipientsProcessor, 'fetchMessageRecipientsRaw');
+
+/** `fetchMessageRecipientsRaw`, then `processMessageRecipients` in `mode` (default `json`). */
+export async function listMessageRecipients<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, organizationId = '', { mode }: ModeOption<M> = {}): Promise<ModeOutput<MessageRecipientsStandard, M>> {
+  return processMessageRecipients(await fetchMessageRecipientsRaw(mychartRequest, organizationId), mode);
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function listMessageTopics(mychartRequest: MyChartRequest, organizationId = ''): Promise<MessageTopicsStandard> {
-  return messageTopicsProcessor.standard(await fetchMessageTopicsRaw(mychartRequest, organizationId));
+/** What `fetchMessageTopicsRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processMessageTopics = processorFor(messageTopicsProcessor, 'fetchMessageTopicsRaw');
+
+/** `fetchMessageTopicsRaw`, then `processMessageTopics` in `mode` (default `json`). */
+export async function listMessageTopics<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, organizationId = '', { mode }: ModeOption<M> = {}): Promise<ModeOutput<MessageTopicsStandard, M>> {
+  return processMessageTopics(await fetchMessageTopicsRaw(mychartRequest, organizationId), mode);
 }

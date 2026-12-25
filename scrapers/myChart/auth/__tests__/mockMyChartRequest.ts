@@ -1,3 +1,5 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 /**
  * A MyChartRequest whose network layer is a small path-keyed router.
  *
@@ -41,6 +43,20 @@ export function jsonResponse(value: unknown, status = 200): Response {
 export function htmlResponse(body: string, status = 200): Response {
   return new Response(body, { status, headers: { 'Content-Type': 'text/html' } })
 }
+
+/**
+ * The login page an expired session gets bounced to, served 200 as MyChart
+ * serves it. `looksLikeSignedOutPage` matches it on the `isPrelogin` body
+ * class and the "Forgot login information" link; served from a route, it makes
+ * `makeAuthenticatedRequest` take its real login-bounce path, so a test gets a
+ * genuine `SessionExpiredError` rather than one it threw itself.
+ */
+export const SIGNED_OUT_LOGIN_PAGE = `<html><body class="loginPage isPrelogin">
+  <form action="/MyChart/Authentication/Login/DoLogin" method="post">
+    <input name="Login" /><input name="Password" type="password" />
+  </form>
+  <a href="/MyChart/Authentication/PasswordReset">Forgot login information?</a>
+</body></html>`
 
 /** An HTML page carrying a hidden __RequestVerificationToken input. */
 export function pageWithCsrfToken(token: string): string {

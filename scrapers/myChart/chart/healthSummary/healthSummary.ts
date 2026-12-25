@@ -1,6 +1,9 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 import type { MyChartRequest } from '../../core/myChartRequest';
 import { RawCollector, type RawResponse } from '../../core/rawResponse';
 import { healthSummaryProcessor, type HealthSummaryStandard } from './healthSummary.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type { HealthSummaryStandard, MeasurementStandard, VisitPointerStandard } from './healthSummary.processor';
 export { healthSummaryProcessor } from './healthSummary.processor';
@@ -19,7 +22,10 @@ export async function fetchHealthSummaryRaw(mychartRequest: MyChartRequest): Pro
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function getHealthSummary(mychartRequest: MyChartRequest): Promise<HealthSummaryStandard> {
-  return healthSummaryProcessor.standard(await fetchHealthSummaryRaw(mychartRequest));
+/** What `fetchHealthSummaryRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processHealthSummary = processorFor(healthSummaryProcessor, 'fetchHealthSummaryRaw');
+
+/** `fetchHealthSummaryRaw`, then `processHealthSummary` in `mode` (default `json`). */
+export async function getHealthSummary<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, { mode }: ModeOption<M> = {}): Promise<ModeOutput<HealthSummaryStandard, M>> {
+  return processHealthSummary(await fetchHealthSummaryRaw(mychartRequest), mode);
 }

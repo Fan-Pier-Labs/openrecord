@@ -1,3 +1,5 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 import { inlineScript, inlineStyle } from './assets';
 import { MP, portalLayout } from './layout';
 
@@ -31,7 +33,7 @@ export function billingDetailsPage(encId: string): string {
     <div id="content"><div class="loading">Loading billing details...</div></div>
     ${inlineScript('billing-details-controller.js')}
     <script>
-      accountDetailsController.Initialize({ "ID": "742", "EncID": "${encId}", "EncCID": "" });
+      accountDetailsController.Initialize({ "ID": "742", "EncID": "${encId}", "EncBillSys": "HOMER-BILLSYS", "EncCID": "" });
     </script>
     ${inlineScript('billing-details.js')}
   `);

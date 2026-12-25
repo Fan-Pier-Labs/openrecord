@@ -1,3 +1,5 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 /**
  * The processor contract and the four output modes.
  *
@@ -25,6 +27,7 @@
  *     error, a WAF page — the processor returns it as-is in every mode.
  */
 
+import { logger } from '../../../shared/logger';
 import { unwrapRaw, type RawResponse } from '../core/rawResponse';
 import { renderMarkdown } from './markdown';
 
@@ -75,4 +78,27 @@ export function renderOutput<S>(processor: Processor<S>, raw: RawResponse, mode:
       return renderMarkdown(standard === null || standard === undefined ? standard : processor.concise(standard));
     }
   }
+}
+
+/** What a read's `getX(…, { mode })` and `processX(raw, mode)` return in each mode. */
+export type ModeOutput<S, M extends OutputMode> = M extends 'json' ? S : M extends 'raw' ? RawResponse : string;
+
+export interface ModeOption<M extends OutputMode = OutputMode> {
+  /** `json` (the default), `standard` or `concise`. `raw` is deprecated: call the read's `fetch…Raw`. */
+  mode?: M;
+}
+
+/**
+ * A read's `processX(raw, mode)`: its processor over an envelope its `fetch…Raw`
+ * returned, in any mode, with no session. `raw` hands the envelope back and
+ * warns, because the `fetch…Raw` function already is that mode.
+ */
+export function processorFor<S>(processor: Processor<S>, fetchName: string) {
+  return <M extends OutputMode = 'json'>(raw: RawResponse, mode?: M): ModeOutput<S, M> => {
+    if (mode === 'raw') {
+      logger.warn(`mode 'raw' is deprecated: ${fetchName} returns the envelope.`);
+      return raw as ModeOutput<S, M>;
+    }
+    return renderOutput(processor, raw, mode ?? 'json') as ModeOutput<S, M>;
+  };
 }

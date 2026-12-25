@@ -1,3 +1,5 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 /**
  * Unified in-memory session store and keepalive for MyChart sessions.
  *
@@ -15,7 +17,6 @@
  */
 
 import type { MyChartRequest } from './myChartRequest';
-import { renewMyChartSession } from './sessionRenewal';
 import { logger } from '../../../shared/logger';
 
 const KEEPALIVE_INTERVAL_MS = 30 * 1000; // 30 seconds, matches MyChart's own JS interval
@@ -35,6 +36,32 @@ class SessionStore {
   private keepAliveCounter = 0;
   private readonly keepAliveErrors = new Map<string, number>();
   private autoTokenCounter = 0;
+  private keepaliveOn = true;
+
+  /**
+   * Turn the keepalive on or off for the whole process. Off, no session is
+   * enrolled or pinged: the interval stops, sessions the keepalive enrolled on
+   * its own are dropped, and startKeepalive and registerForKeepalive do
+   * nothing. Sessions a client stored itself stay stored.
+   *
+   * For a server that signs in, reads, and leaves. Its sessions are kept alive
+   * by their own requests while it reads; enrolled, each would be pinged every
+   * 30 seconds after the caller is done with it, until the hospital ends it,
+   * all from the server's addresses, and its entry would stay in memory.
+   */
+  setKeepAlive(on: boolean) {
+    this.keepaliveOn = on;
+    if (on) return;
+    this.stopKeepalive();
+    for (const token of Array.from(this.sessions.keys())) {
+      if (token.startsWith('auto:')) this.delete(token);
+    }
+  }
+
+  /** Whether the keepalive is on for this process. */
+  get keepAliveEnabled(): boolean {
+    return this.keepaliveOn;
+  }
 
   /** Store a session. */
   set(token: string, request: MyChartRequest, opts?: { hostname?: string; status?: SessionEntry['status'] }) {
@@ -76,7 +103,7 @@ class SessionStore {
   /**
    * Remove every entry pointing at this request. Clients call this when they
    * discard a session (account removed, session cleared) so the keepalive
-   * stops pinging — and stops renewing — something nobody holds anymore.
+   * stops pinging something nobody holds anymore.
    */
   unregister(request: MyChartRequest) {
     for (const [token, entry] of this.sessions) {
@@ -104,7 +131,7 @@ class SessionStore {
    * Returns a stop function to cancel the interval.
    */
   startKeepalive(): () => void {
-    if (this.intervalHandle) {
+    if (!this.keepaliveOn || this.intervalHandle) {
       return () => this.stopKeepalive();
     }
     logger.debug(`[keepalive] Starting keepalive (every ${KEEPALIVE_INTERVAL_MS / 1000}s)`);
@@ -128,6 +155,7 @@ class SessionStore {
    * renewed session re-enters the ping rotation after being marked expired.
    */
   registerForKeepalive(request: MyChartRequest) {
+    if (!this.keepaliveOn) return;
     for (const entry of this.sessions.values()) {
       if (entry.request === request) {
         entry.status = 'logged_in';
@@ -206,9 +234,14 @@ class SessionStore {
       // Only trust /Home/KeepAlive — keepalive.asp returns "0" on many modern MyChart
       // instances even when the session is alive (endpoint may not exist → 404/empty).
       // If keepalive.asp also returns "0" we log it, but it doesn't drive expiry alone.
+      //
+      // A dead heartbeat never logs back in from here: that turned one
+      // instance's heartbeat into a passkey sign-in every 30s for hours. The
+      // next real request renews on demand (makeAuthenticatedRequest), and its
+      // success puts the session back in rotation.
       if (dotNetBody.trim() === '0') {
         logger.warn(`[keepalive] ${label} (${host}): EXPIRED — /Home/KeepAlive returned "0" (keepalive.asp=${aspBody.trim()})`);
-        entry.status = await this.tryRenew(entry) ? 'logged_in' : 'expired';
+        entry.status = 'expired';
         return;
       }
       if (aspBody.trim() === '0') {
@@ -227,7 +260,7 @@ class SessionStore {
         `[keepalive] ${label} (${host}): EXPIRED — neither endpoint returned 200 | ` +
         `KeepAlive: ${dotNetStatus} -> "${dotNetLocation}" | keepalive.asp: ${aspStatus} -> "${aspLocation}"`
       );
-      entry.status = await this.tryRenew(entry) ? 'logged_in' : 'expired';
+      entry.status = 'expired';
     } catch (err) {
       const errorCount = (this.keepAliveErrors.get(token) ?? 0) + 1;
       this.keepAliveErrors.set(token, errorCount);
@@ -244,23 +277,6 @@ class SessionStore {
       }
     }
   }
-
-  /**
-   * When a heartbeat reports the session dead, try to renew it on the spot via
-   * the request's reauthenticate hook — keeping the session alive "as long as
-   * possible" includes logging back in when a hospital expires it despite the
-   * pings (absolute timeouts exist server-side). Single-flighted with any
-   * concurrent scraper-triggered renewal by renewMyChartSession.
-   */
-  private async tryRenew(entry: SessionEntry): Promise<boolean> {
-    if (!entry.request.reauthenticate) return false;
-    try {
-      return await renewMyChartSession(entry.request);
-    } catch (err) {
-      logger.error(`[keepalive] ${entry.hostname}: renewal attempt failed —`, err);
-      return false;
-    }
-  }
 }
 
 /**
@@ -273,3 +289,8 @@ const globalKey = '__mychart_session_store__' as const;
 export const sessionStore: SessionStore =
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   (globalThis as any)[globalKey] ??= new SessionStore();
+
+/** Turn MyChart's 30-second keepalive on or off for every session in this process. See SessionStore.setKeepAlive. */
+export function setKeepAlive(on: boolean): void {
+  sessionStore.setKeepAlive(on);
+}

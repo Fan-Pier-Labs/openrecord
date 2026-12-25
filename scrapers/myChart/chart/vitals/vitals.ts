@@ -1,9 +1,12 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 import type { MyChartRequest } from '../../core/myChartRequest';
 import { RawCollector, type RawResponse } from '../../core/rawResponse';
 import { logger } from '../../../../shared/logger';
 import { list, rec, text } from '../../processors/read';
 import type { GetFlowsheetReadings, GetFlowsheets } from './mychart.types';
 import { vitalsProcessor, type VitalsStandard } from './vitals.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type {
   VitalsStandard,
@@ -80,7 +83,10 @@ export async function fetchVitalsRaw(mychartRequest: MyChartRequest): Promise<Ra
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function getVitals(mychartRequest: MyChartRequest): Promise<VitalsStandard> {
-  return vitalsProcessor.standard(await fetchVitalsRaw(mychartRequest));
+/** What `fetchVitalsRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processVitals = processorFor(vitalsProcessor, 'fetchVitalsRaw');
+
+/** `fetchVitalsRaw`, then `processVitals` in `mode` (default `json`). */
+export async function getVitals<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, { mode }: ModeOption<M> = {}): Promise<ModeOutput<VitalsStandard, M>> {
+  return processVitals(await fetchVitalsRaw(mychartRequest), mode);
 }

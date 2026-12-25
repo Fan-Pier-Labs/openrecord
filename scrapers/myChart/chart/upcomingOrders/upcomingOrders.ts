@@ -1,6 +1,9 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 import type { MyChartRequest } from '../../core/myChartRequest';
 import { RawCollector, type RawResponse } from '../../core/rawResponse';
 import { upcomingOrdersProcessor, type UpcomingOrdersStandard } from './upcomingOrders.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type { UpcomingOrdersStandard, UpcomingOrderStandard } from './upcomingOrders.processor';
 export { upcomingOrdersProcessor } from './upcomingOrders.processor';
@@ -13,7 +16,10 @@ export async function fetchUpcomingOrdersRaw(mychartRequest: MyChartRequest): Pr
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function getUpcomingOrders(mychartRequest: MyChartRequest): Promise<UpcomingOrdersStandard> {
-  return upcomingOrdersProcessor.standard(await fetchUpcomingOrdersRaw(mychartRequest));
+/** What `fetchUpcomingOrdersRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processUpcomingOrders = processorFor(upcomingOrdersProcessor, 'fetchUpcomingOrdersRaw');
+
+/** `fetchUpcomingOrdersRaw`, then `processUpcomingOrders` in `mode` (default `json`). */
+export async function getUpcomingOrders<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, { mode }: ModeOption<M> = {}): Promise<ModeOutput<UpcomingOrdersStandard, M>> {
+  return processUpcomingOrders(await fetchUpcomingOrdersRaw(mychartRequest), mode);
 }

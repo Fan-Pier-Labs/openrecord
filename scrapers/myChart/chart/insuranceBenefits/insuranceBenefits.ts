@@ -1,3 +1,5 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 import { SessionExpiredError } from '../../core/makeAuthenticatedRequest';
 import type { MyChartRequest } from '../../core/myChartRequest';
 import { RawCollector, type RawResponse } from '../../core/rawResponse';
@@ -8,6 +10,7 @@ import {
   insuranceBenefitsProcessor,
   type InsuranceBenefitsStandard,
 } from './insuranceBenefits.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export type {
   InsuranceBenefitsStandard,
@@ -48,7 +51,7 @@ function detailsPagePath(account: BillingAccount): string {
  */
 export async function fetchInsuranceBenefitsRaw(mychartRequest: MyChartRequest): Promise<RawResponse> {
   const collector = new RawCollector(mychartRequest);
-  const summary = await collector.send({ path: '/Billing/Summary' });
+  const summary = await collector.activityPage('/Billing/Summary');
   const accounts = parseBillingAccountsHtml(summary.text, mychartRequest.hostname);
 
   const failures: Error[] = [];
@@ -77,7 +80,10 @@ export async function fetchInsuranceBenefitsRaw(mychartRequest: MyChartRequest):
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function getInsuranceBenefits(mychartRequest: MyChartRequest): Promise<InsuranceBenefitsStandard> {
-  return insuranceBenefitsProcessor.standard(await fetchInsuranceBenefitsRaw(mychartRequest));
+/** What `fetchInsuranceBenefitsRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processInsuranceBenefits = processorFor(insuranceBenefitsProcessor, 'fetchInsuranceBenefitsRaw');
+
+/** `fetchInsuranceBenefitsRaw`, then `processInsuranceBenefits` in `mode` (default `json`). */
+export async function getInsuranceBenefits<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, { mode }: ModeOption<M> = {}): Promise<ModeOutput<InsuranceBenefitsStandard, M>> {
+  return processInsuranceBenefits(await fetchInsuranceBenefitsRaw(mychartRequest), mode);
 }

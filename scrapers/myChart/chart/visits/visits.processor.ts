@@ -1,3 +1,5 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 /**
  * Visits processors. Field decisions: docs/processor-layer-proposal.md,
  * `get_upcoming_visits` and `get_past_visits`.
@@ -265,7 +267,9 @@ export const upcomingVisitsProcessor: Processor<UpcomingVisitsStandard | null> =
     const container = rec<VisitsLoadUpcoming>(body);
     const visits: UpcomingVisitStandard[] = [];
     for (const [key, bucket] of UPCOMING_BUCKETS) {
-      for (const row of list(container[key])) visits.push({ ...visitStandard(row, false), bucket });
+      for (const row of list(container[key])) {
+        visits.push({ ...visitStandard(row, false), CanReschedule: boolOrNull(rec(row).CanReschedule), CanDirectlyCancel: boolOrNull(rec(row).CanDirectlyCancel), bucket });
+      }
     }
     const sorted = sortByInstant(visits, 1);
     return { count: sorted.length, visits: sorted };
@@ -274,7 +278,7 @@ export const upcomingVisitsProcessor: Processor<UpcomingVisitsStandard | null> =
     if (standard === null) return null;
     return {
       count: standard.count,
-      visits: standard.visits.map((visit) => ({ ...visitConcise(visit), bucket: visit.bucket })),
+      visits: standard.visits.map((visit) => ({ ...visitConcise(visit), CanReschedule: visit.CanReschedule, CanDirectlyCancel: visit.CanDirectlyCancel, bucket: visit.bucket })),
     };
   },
 };

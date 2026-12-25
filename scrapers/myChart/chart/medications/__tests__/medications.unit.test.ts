@@ -1,5 +1,7 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 import { describe, it, expect, mock } from 'bun:test'
-import { getMedications, fetchMedicationsRaw, medicationsProcessor } from '../medications'
+import { getMedications, fetchMedicationsRaw, medicationsProcessor, processMedications } from '../medications'
 import { MyChartRequest } from '../../../core/myChartRequest'
 import { MissingVerificationTokenError } from '../../../core/util'
 import { renderOutput } from '../../../processors/processor'
@@ -193,5 +195,15 @@ describe('getMedications', () => {
     expect(renderOutput(medicationsProcessor, raw, 'json')).toEqual(medicationsProcessor.standard(raw))
     expect(renderOutput(medicationsProcessor, raw, 'standard')).toContain('Kwik-E-Mart Pharmacy')
     expect(renderOutput(medicationsProcessor, raw, 'concise')).toContain('| RX-1 |')
+  })
+
+  it('getMedications takes a mode, and is fetchMedicationsRaw then processMedications', async () => {
+    const pages = () => [TOKEN, { body: JSON.stringify({ communityMembers: [{ prescriptionList: { prescriptions: [LISINOPRIL] } }] }) }]
+    const raw = await fetchMedicationsRaw(mockRequest(pages()))
+    for (const mode of ['json', 'standard', 'concise'] as const) {
+      expect(await getMedications(mockRequest(pages()), { mode })).toEqual(processMedications(raw, mode))
+    }
+    expect(await getMedications(mockRequest(pages()))).toEqual(medicationsProcessor.standard(raw))
+    expect(await getMedications(mockRequest(pages()), { mode: 'raw' })).toEqual(raw)
   })
 })

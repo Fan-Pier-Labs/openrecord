@@ -1,3 +1,5 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 import type { MyChartRequest } from '../../core/myChartRequest';
 import { makeAuthenticatedRequest, SessionExpiredError, type AuthenticatedRequestOptions } from '../../core/makeAuthenticatedRequest';
 import { RawCollector, type RawResponse } from '../../core/rawResponse';
@@ -7,6 +9,7 @@ import { rec, textOrNull } from '../../processors/read';
 import type { GetContactInformation } from './mychart.types';
 import { parseProfileHtml, type ProfileData } from './profileHtml';
 import { profileProcessor, type ProfileStandard } from './profile.processor';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export { parseProfileHtml, type ProfileData } from './profileHtml';
 export type { ProfileStandard, AddressStandard, TemporaryAddressStandard } from './profile.processor';
@@ -104,9 +107,12 @@ async function fetchContactInformation(collector: RawCollector): Promise<unknown
   return result.body;
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function getProfile(mychartRequest: MyChartRequest): Promise<ProfileStandard> {
-  return profileProcessor.standard(await fetchProfileRaw(mychartRequest));
+/** What `fetchProfileRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processProfile = processorFor(profileProcessor, 'fetchProfileRaw');
+
+/** `fetchProfileRaw`, then `processProfile` in `mode` (default `json`). */
+export async function getProfile<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, { mode }: ModeOption<M> = {}): Promise<ModeOutput<ProfileStandard, M>> {
+  return processProfile(await fetchProfileRaw(mychartRequest), mode);
 }
 
 /** The account email alone, from `GetContactInformation`; `null` when the endpoint is unavailable. */

@@ -1,3 +1,5 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 import { makeAuthenticatedRequest, SessionExpiredError } from '../../core/makeAuthenticatedRequest';
 import type { MyChartRequest } from '../../core/myChartRequest';
 import { RawCollector, type RawResponse } from '../../core/rawResponse';
@@ -12,12 +14,16 @@ import type { FilePayload } from '../../core/filePayload';
 import { safeFileName } from '../../core/safeFileName';
 import { parseBillingAccountsHtml } from './summaryHtml';
 import { VISIT_LIST_CATEGORIES, billingProcessor, isStubRow, statementDateISO, type BillingStandard } from './bills.processor';
+import { CodedError, DetailedError } from '../../../../shared/detailedError';
+import { processorFor, type ModeOption, type ModeOutput, type OutputMode } from '../../processors/processor';
 
 export { parsePaymentUrl, parseBillingAccountsHtml, parseAmount } from './summaryHtml';
 export type {
   BillingStandard,
   BillingAccountStandard,
   BillingVisitStandard,
+  BillingUnloadedVisitStandard,
+  BillingUnloadedReason,
   BillingVisitCategory,
   BillingStatementStandard,
   BillingPaymentStandard,
@@ -25,7 +31,7 @@ export type {
   BillingProcedureGroupStandard,
   BillingCoverageInfoStandard,
 } from './bills.processor';
-export { billingProcessor, mergeVisitLists, VISIT_LIST_CATEGORIES, BillingNotFullyLoadedError } from './bills.processor';
+export { billingProcessor, mergeVisitLists, VISIT_LIST_CATEGORIES } from './bills.processor';
 
 // Two jobs live here: the `get_billing` read (fetchBillingRaw + the
 // processor) and the `download_billing_statement` file download, which
@@ -101,9 +107,13 @@ function moreVisitsBody(account: BillingAccount, keys: HydrateKey[]): string {
  * comes back is the answer to the single handle that was posted, and a
  * request that fails names exactly the visit it failed for.
  *
- * Best-effort here, but not silently: the processor throws if any row is
- * still a stub once the answers are merged, because a stub's fabricated
- * `"$0.00"` is indistinguishable from a settled visit.
+ * Best-effort here, but not silently: a stub still unloaded once the answers
+ * are merged goes to `unloadedVisits` with a `notice`, never to `visits`,
+ * because a stub's fabricated `"$0.00"` is indistinguishable from a settled
+ * visit. A request that fails, or answers without `Success: true`, is tried
+ * once more first, so `not_loaded` means it failed twice. An empty success is
+ * not retried: on the one instance that sends it, it was the same answer
+ * every time.
  */
 async function hydrateStubs(
   collector: RawCollector,
@@ -128,20 +138,23 @@ async function hydrateStubs(
 
   await Promise.all(
     [...byHandle.values()].map(async (key) => {
-      const { failure } = await collector.send(
-        {
-          path: `${GET_MORE_VISITS_PATH}?noCache=${Math.random()}`,
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-            'X-Requested-With': 'XMLHttpRequest',
-            __RequestVerificationToken: token,
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        const { failure, body } = await collector.send(
+          {
+            path: `${GET_MORE_VISITS_PATH}?noCache=${Math.random()}`,
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+              'X-Requested-With': 'XMLHttpRequest',
+              __RequestVerificationToken: token,
+            },
+            body: moreVisitsBody(account, [key]),
           },
-          body: moreVisitsBody(account, [key]),
-        },
-        { tolerateFailure: true },
-      );
-      if (failure) logger.debug(`Billing: GetMoreVisits failed for ${account.guarantorNumber}: ${failure.message}`);
+          { tolerateFailure: true },
+        );
+        if (!failure && rec(body).Success === true) return;
+        logger.debug(`Billing: GetMoreVisits attempt ${attempt} failed for ${account.guarantorNumber}: ${failure?.message ?? 'Success was not true'}`);
+      }
     }),
   );
 }
@@ -163,7 +176,7 @@ async function hydrateStubs(
  */
 export async function fetchBillingRaw(mychartRequest: MyChartRequest): Promise<RawResponse> {
   const collector = new RawCollector(mychartRequest);
-  const summary = await collector.send({ path: '/Billing/Summary' });
+  const summary = await collector.activityPage('/Billing/Summary');
 
   for (const account of parseBillingAccountsHtml(summary.text, mychartRequest.hostname)) {
     let token: string | undefined;
@@ -196,9 +209,12 @@ export async function fetchBillingRaw(mychartRequest: MyChartRequest): Promise<R
   return collector.toRaw();
 }
 
-/** The standard object — what `mode: 'json'` returns. */
-export async function getBillingHistory(mychartRequest: MyChartRequest): Promise<BillingStandard> {
-  return billingProcessor.standard(await fetchBillingRaw(mychartRequest));
+/** What `fetchBillingRaw` returned, in `mode` (default `json`). Pure: no session. */
+export const processBilling = processorFor(billingProcessor, 'fetchBillingRaw');
+
+/** `fetchBillingRaw`, then `processBilling` in `mode` (default `json`). */
+export async function getBillingHistory<M extends OutputMode = 'json'>(mychartRequest: MyChartRequest, { mode }: ModeOption<M> = {}): Promise<ModeOutput<BillingStandard, M>> {
+  return processBilling(await fetchBillingRaw(mychartRequest), mode);
 }
 
 export async function getPaymentList(mychartRequest: MyChartRequest, billingAccount: BillingAccount): Promise<PaymentListResponse> {
@@ -211,24 +227,53 @@ export async function getStatementList(mychartRequest: MyChartRequest, billingAc
   return await statementsResponse.json() as StatementListResponse;
 }
 
-export async function getEncBillingId(mychartRequest: MyChartRequest, billingAccount: BillingAccount) {
-  const res = await makeAuthenticatedRequest(mychartRequest, { path: detailsPagePath(billingAccount) });
-  const body = await res.text();
-  const match = /EncID"\s*:\s*"([^"]*)"/.exec(body);
-  if (!match) {
-    logger.debug('unable to find end id');
-  }
-  return match?.[1];
+/** The details page's `accountDetailsController.Initialize({...})` keys the statement download needs. */
+export interface BillingDetailsModel {
+  EncID: string;
+  EncBillSys: string;
+  EncCID: string;
 }
 
-export async function saveStatementPdf(mychartRequest: MyChartRequest, encId: string, statement: StatementItem) {
-  const path = `/Billing/Details/DownloadFromBlob/?type=1&id=${statement.RecordID}&earId=${encId}&billSys=${statement.EncBillingSystem}&fileKey=${statement.ImagePath}&token=${encodeURIComponent(statement.Token)}&fileName=Statement_${statement.DateDisplay}&DocExt=PDF&PesId=&cid=`;
+async function getBillingDetailsModel(
+  mychartRequest: MyChartRequest,
+  billingAccount: BillingAccount,
+): Promise<BillingDetailsModel | null> {
+  const res = await makeAuthenticatedRequest(mychartRequest, { path: detailsPagePath(billingAccount) });
+  const body = await res.text();
+  const field = (key: string) => new RegExp(`"${key}"\\s*:\\s*"([^"]*)"`).exec(body)?.[1];
+  const encId = field('EncID');
+  if (!encId) {
+    logger.debug('unable to find EncID on the billing details page');
+    return null;
+  }
+  return { EncID: encId, EncBillSys: field('EncBillSys') ?? '', EncCID: field('EncCID') ?? '' };
+}
 
-  const statementPdf = await makeAuthenticatedRequest(mychartRequest, { path: path });
-  const pdfArrayBuffer = await statementPdf.arrayBuffer();
+export async function getEncBillingId(mychartRequest: MyChartRequest, billingAccount: BillingAccount) {
+  return (await getBillingDetailsModel(mychartRequest, billingAccount))?.EncID;
+}
 
-  // Convert ArrayBuffer to a Node.js Buffer
-  return Buffer.from(pdfArrayBuffer);
+/**
+ * The statement PDF, requested exactly as MyChart's web page does
+ * (`$$WP.BillingAccount.Helpers.loadDocument`, `bundles/BillingAccountDetails-controllers`):
+ * `id` is the row's `PrintID`, `magicId` its `MagicId`, and `earId`/`billSys`/`cid` come from
+ * the details page. The `fileKey`/`token` form is the mobile app's (`epichttp://`), and a
+ * live instance answers it 200 with zero bytes.
+ */
+export async function saveStatementPdf(mychartRequest: MyChartRequest, model: BillingDetailsModel, statement: StatementItem) {
+  const query = new URLSearchParams({
+    type: '1', // DocumentType.Statement, for statements and itemized bills alike
+    id: statement.PrintID,
+    earId: model.EncID,
+    billSys: model.EncBillSys || statement.EncBillingSystem,
+    magicId: statement.MagicId ?? '',
+    fileName: `Statement_${statement.DateDisplay}`,
+    DocExt: 'PDF',
+    PesId: '',
+    cid: model.EncCID,
+  });
+  const statementPdf = await makeAuthenticatedRequest(mychartRequest, { path: `/Billing/Details/DownloadFromBlob/?${query.toString()}` });
+  return Buffer.from(await statementPdf.arrayBuffer());
 }
 
 /** What `download_billing_statement` returns: the PDF plus the statement it is. */
@@ -255,6 +300,7 @@ async function findStatement(
   const summary = await makeAuthenticatedRequest(mychartRequest, { path: '/Billing/Summary' });
   const accounts = parseBillingAccountsHtml(await summary.text(), mychartRequest.hostname);
   const seen: string[] = [];
+  const seenByAccount: string[] = [];
   for (const account of accounts) {
     const statementList = await getStatementList(mychartRequest, account);
     const statements = [
@@ -264,11 +310,14 @@ async function findStatement(
     const statement = statements.find((s) => s.RecordID === recordId);
     if (statement) return { account, statement };
     const ids = statements.map((s) => s.RecordID).filter(Boolean);
-    if (ids.length) seen.push(`account ${account.guarantorNumber}: ${ids.join(', ')}`);
+    seen.push(...ids);
+    if (ids.length) seenByAccount.push(`account ${account.guarantorNumber}: ${ids.join(', ')}`);
   }
-  throw new Error(
-    `No billing statement has RecordID "${recordId}". get_billing lists each statement's RecordID; ` +
-      (seen.length ? `the statements on this login are — ${seen.join('; ')}.` : 'this login has no statements on any account.'),
+  const lead = `No billing statement has RecordID "${recordId}". get_billing lists each statement's RecordID; `;
+  if (!seen.length) throw new Error(lead + 'this login has no statements on any account.');
+  throw new DetailedError(
+    lead + `the RecordIDs on this login are ${seen.join(', ')}.`,
+    lead + `the statements on this login are — ${seenByAccount.join('; ')}.`,
   );
 }
 
@@ -285,15 +334,24 @@ export async function downloadBillingStatement(
   recordId: string,
 ): Promise<BillingStatementPdf> {
   const { account, statement } = await findStatement(mychartRequest, recordId);
-  const encId = await getEncBillingId(mychartRequest, account);
-  if (!encId) {
-    throw new Error(
+  // No ImagePath means MyChart holds no PDF; its web page opens an HTML statement instead.
+  if (!statement.ImagePath) {
+    throw new CodedError(
+      'MYCHART_DOCUMENT_NOT_RELEASED',
+      `MyChart has no PDF for statement ${recordId}; it shows that statement only as a page in MyChart. Nothing was downloaded.`,
+    );
+  }
+  const model = await getBillingDetailsModel(mychartRequest, account);
+  if (!model) {
+    throw new DetailedError(
+      "MyChart's billing details page for this statement's account carried no EncID, which the statement download needs.",
       `MyChart's billing details page for account ${account.guarantorNumber} carried no EncID, which the statement download needs.`,
     );
   }
-  const bytes = await saveStatementPdf(mychartRequest, encId, statement);
+  const bytes = await saveStatementPdf(mychartRequest, model, statement);
   if (bytes.subarray(0, 4).toString() !== '%PDF') {
-    throw new Error(
+    throw new DetailedError(
+      `MyChart did not return a PDF for statement ${recordId} (${bytes.length} bytes).`,
       `MyChart did not return a PDF for statement ${recordId} (${bytes.length} bytes, starting "${bytes.subarray(0, 40).toString().replace(/\s+/g, ' ')}").`,
     );
   }

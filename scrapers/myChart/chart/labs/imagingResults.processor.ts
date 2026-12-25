@@ -1,3 +1,5 @@
+// Copyright (c) Fan Pier Labs. Use of this software is governed by the LICENSE file in the project root.
+
 /**
  * Imaging results processor. Field decisions: docs/processor-layer-proposal.md, `get_imaging_results`.
  *
@@ -78,7 +80,7 @@ export function fdiContextForOrder(raw: RawResponse, order: LabOrderStandard): F
 }
 
 /**
- * Same encoding as `encodeImageId` in `shared/capabilities/imaging.ts` — duplicated
+ * Same encoding as `encodeImageId` in `clients/shared/capabilities/imaging.ts` — duplicated
  * rather than imported because capabilities imports this scraper, and the
  * two must stay byte-for-byte equal so `download_imaging_study` decodes it.
  */
