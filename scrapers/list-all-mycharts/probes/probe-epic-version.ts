@@ -174,7 +174,7 @@ export async function probeHost(entry: HostEntry): Promise<VersionProbeResult> {
     await Promise.race([
       determineFirstPathPart(req),
       new Promise<never>((_, reject) => {
-        setTimeout(() => reject(new Error('host timed out')), HOST_TIMEOUT_MS);
+        setTimeout(() => reject(new Error('host timed out')), HOST_TIMEOUT_MS).unref();
       }),
     ]);
     result.foundHost = req.hostname;

@@ -121,7 +121,8 @@ export async function probeHost(entry: HostEntry): Promise<ProbeResult> {
     await Promise.race([
       determineFirstPathPart(req),
       new Promise<never>((_, reject) => {
-        setTimeout(() => reject(new Error('host timed out')), HOST_TIMEOUT_MS)
+        // unref: a host that already answered must not hold the process open until its timeout.
+        setTimeout(() => reject(new Error('host timed out')), HOST_TIMEOUT_MS).unref();
       }),
     ]);
 
