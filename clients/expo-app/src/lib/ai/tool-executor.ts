@@ -11,7 +11,7 @@
 import { Alert } from "react-native";
 import { executeScraperTool as sessionExecute } from "@/lib/scrapers/session-manager";
 import { SAVE_FILE_TOOL, WRITE_TOOL_META } from "./tool-catalog";
-import { CAN_SHARE_FILES, putFile } from "@/lib/files/file-store";
+import { putFile } from "@/lib/files/file-store";
 import { capToolResult } from "./result-size";
 import {
   ACCOUNT_PARAM_NAMES,
@@ -73,7 +73,6 @@ export async function executeLocalTool(
       const fileName = typeof input.file_name === "string" ? input.file_name : "";
       const content = typeof input.content === "string" ? input.content : "";
       if (!fileName.trim()) throw new Error('Missing required argument "file_name".');
-      if (!CAN_SHARE_FILES) throw new Error("Saving files is not available on this device yet.");
       const fileId = putFile(content, fileName);
       return JSON.stringify({ file_id: fileId, size_bytes: new TextEncoder().encode(content).byteLength });
     }

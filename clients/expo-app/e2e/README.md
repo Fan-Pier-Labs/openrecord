@@ -10,7 +10,11 @@ Run by the `emulator` tier of `.github/workflows/android-smoke.yml`, by explicit
 cd clients/expo-app && maestro test e2e/android-smoke.yaml
 ```
 
-**It must never be able to reach a real model.** The flow stops at the Google sign-in gate, the
+It cold-boots, walks to the Google sign-in step, then opens `openrecord://share-smoke` and shares a
+made-up file. That route (`src/app/share-smoke.tsx`) only works in a build made with
+`EXPO_PUBLIC_SHARE_SMOKE=1`, so set it when building an APK to run the flow by hand.
+
+**It must never be able to reach a real model.** The flow never passes the Google sign-in gate, the
 release build strips the `__DEV__` skip button that would get past it, and the workflow bakes a dead
 `EXPO_PUBLIC_BACKEND_URL`. All three layers are load-bearing — see
 [`docs/testing.md`](../../../docs/testing.md#android-smoke-tests) before extending it.
