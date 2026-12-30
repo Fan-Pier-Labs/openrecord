@@ -62,8 +62,16 @@ export function detectImagingViewerVendor(viewerUrl: string, viewerBody?: string
   // final URL only carries the Fujifilm host name.
   if (haystack.includes('pureweb') || haystack.includes('fujimobility')) return 'pureweb';
   // eUnity reached by a path we don't know about yet — the viewer page itself
-  // is unmistakable, and calling it unknown would be worse than useless.
-  if (haystack.includes('clientoutlook') || haystack.includes('eunity')) return 'eunity';
+  // is unmistakable, and calling it unknown would be worse than useless. A
+  // page that draws its series as `wado/?…seriesUID=…&objectUID=…` is the
+  // viewer's Xero theme, even when it names no vendor in its HTML.
+  if (
+    haystack.includes('clientoutlook') ||
+    haystack.includes('eunity') ||
+    /wado\/\?[^"'\s]*seriesuid/i.test(haystack)
+  ) {
+    return 'eunity';
+  }
 
   return 'unknown';
 }

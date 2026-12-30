@@ -27,11 +27,14 @@ fake-mychart, so a request frame and the fake's answer are built by one encoder.
 | 3 | `GET /Home/CSRFToken` | MyChart |
 | 4 | `POST /Extensibility/Redirection/FdiData?fdi=…&ord=…` → `{url: "https://<sts>/…"}` | MyChart |
 | 5 | Follow the SAML chain: STS → redirect endpoint → `selfauth` → the eUnity server | eUnity |
-| 6 | `POST /e/AmfServicesServlet` — `StudyService.getStudyListMeta` | eUnity |
-| 7 | `POST /e/CustomImageServlet` — pixel data, per instance | eUnity |
+| 6 | `POST <context>/AmfServicesServlet` — `StudyService.getStudyListMeta` | eUnity |
+| 7 | `POST <context>/CustomImageServlet` — pixel data, per instance | eUnity |
 | 8 | Sort the slices anatomically, decode, encode | local |
 
-Step 5 yields a `CLOAccessKeyID` in the URL and a `JSESSIONID` cookie.
+Step 5 yields a `CLOAccessKeyID` in the URL and a `JSESSIONID` cookie. The
+servlet context is the viewer's path before `/viewer`: `/e` for
+`/e/viewer`, `/eUnity` for `/eUnity/viewer`, and empty for a root-hosted
+viewer.
 
 ## The things that bite
 
@@ -109,13 +112,15 @@ surface as an error rather than as a plausible-but-wrong download request.
   images arrive as `jpegData` instead of `pixelData`, at the viewer's resolution (one
   picture per series, not every slice), which is why this is only a fallback.
   `studyImageToBitmap` turns either form into the grayscale bitmap every client encodes.
-  **Unverified here:** the markup and the JPEG answer were reported by one downstream
-  consumer on one health system, where the CLO path failed; that report also said the
-  viewer page returned HTTP 500 unless the request looked like Chrome, which `scraperFetch`
-  already does. No capture of that system is in this repo, so fake-mychart does not serve
-  `wado/` and no integration test covers the fallback. Capture it before relying on it:
-  the SAML hop URLs and statuses, the final viewer URL (does `followSamlChain` recognise
-  it?), the viewer HTML, and one `wado/` response's headers.
+  The fallback was measured on a root-hosted Xero viewer: the SAML chain followed a
+  `308`, the final landing page returned HTTP 500 unless the request carried a current
+  browser's headers (see `EUNITY_BROWSER_HEADERS`), and the page named eUnity only
+  through its `wado/?…seriesUID=…` markup. Xero serves `/AmfServicesServlet` without
+  the `/e` prefix and carries study params in `model.POSTURL`, with no
+  `serviceInstance`; the servlet attempt still fails and falls through to the
+  viewer JPEGs. fake-mychart does not serve
+  `wado/` and no integration test covers the fallback, so keep a capture of a real
+  instance before changing that path.
 
 ## Not exposed — dead ends already probed
 

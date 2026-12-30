@@ -254,6 +254,17 @@ export interface EunityStudyParams {
 }
 
 /**
+ * The origin plus context path the eUnity servlets live under. A viewer at
+ * `/e/viewer` uses `/e/AmfServicesServlet`; one at `/eUnity/viewer` uses
+ * `/eUnity/...`; one at the host root uses `/AmfServicesServlet`.
+ */
+function eunityBaseUrl(viewerUrl: string): string {
+  const url = new URL(viewerUrl);
+  const at = url.pathname.toLowerCase().indexOf('/viewer');
+  return `${url.origin}${at > 0 ? url.pathname.slice(0, at) : ''}`;
+}
+
+/**
  * Extract study parameters from the eUnity viewer URL and/or page HTML body.
  *
  * The viewer URL may contain study params as query parameters, or the `arg`
@@ -325,9 +336,33 @@ export function parseEunityStudyParams(viewerUrl: string, viewerBody?: string): 
       const pidMatch = /"patientId"\s*:\s*"([^"]+)"/.exec(viewerBody);
       if (pidMatch) patientId = pidMatch[1]!;
     }
+
+    // The Xero viewer's page config carries them in a form-encoded POSTURL
+    // instead of JSON, and no serviceInstance.
+    if (!accession || !patientId || !serviceInstance) {
+      const postUrl = /model\.POSTURL\s*=\s*"([^"]+)"/.exec(viewerBody);
+      if (postUrl) {
+        const params = new URLSearchParams(postUrl[1]!.replace(/&amp;/g, '&'));
+        if (!accession) {
+          accession =
+            params.get('AccessionNumber') ||
+            params.get('accessionNumber') ||
+            params.get('accession') ||
+            '';
+        }
+        if (!patientId) {
+          patientId = params.get('PatientID') || params.get('patientId') || '';
+        }
+        if (!serviceInstance) {
+          serviceInstance = params.get('serviceInstance') || '';
+        }
+      }
+    }
   }
 
-  if (accession && serviceInstance && patientId) {
+  // serviceInstance is optional for the Xero viewer; the viewer fallback
+  // works without it.
+  if (accession && patientId) {
     return { accession, serviceInstance, patientId };
   }
 
@@ -795,7 +830,7 @@ async function initializeAmfSession(
 ): Promise<{ amfBuf: Buffer; effectiveServiceInstance: string } | null> {
   const amfReq = buildGetStudyListMetaRequest(accession, serviceInstance, patientId);
 
-  const res = await scraperFetch(`${baseUrl}/e/AmfServicesServlet`, {
+  const res = await scraperFetch(`${baseUrl}/AmfServicesServlet`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/octet-stream' },
     body: amfReq as unknown as BodyInit,
@@ -830,7 +865,7 @@ async function initializeAmfSession(
 
     // Make a second AMF call with the real serviceInstance (like the browser does)
     const amfReq2 = buildGetStudyListMetaRequest(accession, realSI, patientId);
-    const res2 = await scraperFetch(`${baseUrl}/e/AmfServicesServlet`, {
+    const res2 = await scraperFetch(`${baseUrl}/AmfServicesServlet`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/octet-stream' },
       body: amfReq2 as unknown as BodyInit,
@@ -883,7 +918,7 @@ export async function initEunitySession(
   const studyParams = parseEunityStudyParams(session.viewerUrl, session.viewerBody);
   if (!studyParams) return null;
 
-  const baseUrl = new URL(session.viewerUrl).origin;
+  const baseUrl = eunityBaseUrl(session.viewerUrl);
   const amfResult = await initializeAmfSession(
     session.cookieJar, baseUrl,
     studyParams.accession, studyParams.serviceInstance, studyParams.patientId,
@@ -1086,7 +1121,7 @@ async function downloadImage(
     level,
   }).toString();
 
-  const res = await scraperFetch(`${baseUrl}/e/CustomImageServlet`, {
+  const res = await scraperFetch(`${baseUrl}/CustomImageServlet`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
     body,
@@ -1306,7 +1341,7 @@ export async function downloadImagingStudyDirect(
     }
     logger.debug(`      Study params: accession=${studyParams.accession}, serviceInstance=${studyParams.serviceInstance}`);
 
-    const baseUrl = new URL(session.viewerUrl).origin;
+    const baseUrl = eunityBaseUrl(session.viewerUrl);
     if (!skipFileWrite) {
       await fs.promises.mkdir(outputDir, { recursive: true });
     }
