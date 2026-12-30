@@ -63,6 +63,15 @@ describe('detectImagingViewerVendor', () => {
     expect(detectImagingViewerVendor('https://img.example.org/viewer', '<html>eUnity by Client Outlook</html>')).toBe('eunity');
   });
 
+  it('recognizes eUnity from its wado series markup', () => {
+    expect(
+      detectImagingViewerVendor(
+        'https://img.example.org/?token=x',
+        '<img src="wado/?requestType=XERO&seriesUID=1&objectUID=2">',
+      ),
+    ).toBe('eunity');
+  });
+
   it('describes every vendor', () => {
     expect(describeImagingViewerVendor('eunity')).toBe('eUnity');
     expect(describeImagingViewerVendor('nilread')).toBe('NilRead');
@@ -137,6 +146,29 @@ describe('followSamlChain outcomes', () => {
 
   it('reports eUnity as eUnity', async () => {
     fakeImagingHandoff({ finalUrl: EUNITY_VIEWER, finalBody: '<html>"accessionNumber":"A1"</html>' });
+    const handoff = await followSamlChain(request(), STS);
+    expect(handoff?.kind).toBe('eunity');
+  });
+
+  it('follows a 308 redirect to the eUnity viewer', async () => {
+    setTestTransport(async (url) => {
+      if (url === STS) {
+        return new Response('', { status: 308, headers: { Location: EUNITY_VIEWER } });
+      }
+      if (url === EUNITY_VIEWER) {
+        return html('<html>"accessionNumber":"A1"</html>');
+      }
+      return new Response('', { status: 404 });
+    });
+    const handoff = await followSamlChain(request(), STS);
+    expect(handoff?.kind).toBe('eunity');
+  });
+
+  it('reports an eUnity page on an unfamiliar path as eUnity', async () => {
+    fakeImagingHandoff({
+      finalUrl: 'https://img.example.org/viewer?theme=eprHLink&initial=0',
+      finalBody: '<html><title>eUnity by Client Outlook</title></html>',
+    });
     const handoff = await followSamlChain(request(), STS);
     expect(handoff?.kind).toBe('eunity');
   });

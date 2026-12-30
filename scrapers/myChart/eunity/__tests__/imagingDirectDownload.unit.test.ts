@@ -270,6 +270,16 @@ describe('parseEunityStudyParams', () => {
     expect(result).toBeNull();
   });
 
+  it('extracts params from the Xero viewer POSTURL', () => {
+    const url = 'https://imaging.example.org/?CLOAccessKeyID=abc';
+    const body = 'model.POSTURL="PatientID=67890&AccessionNumber=E48330984&theme=eprHLink";';
+    const result = parseEunityStudyParams(url, body);
+    expect(result).not.toBeNull();
+    expect(result!.accession).toBe('E48330984');
+    expect(result!.patientId).toBe('67890');
+    expect(result!.serviceInstance).toBe('');
+  });
+
   it('extracts params from pipe-delimited arg', () => {
     const url = 'https://myimages.example.com/e/viewer?arg=ACC123|ServiceInst|PatID456';
     const result = parseEunityStudyParams(url);

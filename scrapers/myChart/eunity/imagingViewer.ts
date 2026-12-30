@@ -171,6 +171,25 @@ export type ImagingViewerHandoff =
   | { kind: 'unsupported'; viewer: UnsupportedImagingViewer };
 
 /**
+ * The final eUnity landing page answers 500 to the scraper's default agent
+ * and renders for a browser's; the app's own viewer walker already carries
+ * these exact headers successfully on the same chart.
+ */
+const EUNITY_BROWSER_HEADERS: Readonly<Record<string, string>> = {
+  'User-Agent':
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
+  Accept:
+    'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+  'Accept-Language': 'en-US,en;q=0.9',
+  'Sec-Ch-Ua': '"Chromium";v="141", "Not?A_Brand";v="24"',
+  'Sec-Ch-Ua-Mobile': '?0',
+  'Sec-Ch-Ua-Platform': '"macOS"',
+  'Sec-Fetch-Dest': 'document',
+  'Sec-Fetch-Mode': 'navigate',
+  'Sec-Fetch-Site': 'same-origin',
+};
+
+/**
  * Follow the SAML chain from the STS URL to get an eUnity viewer session.
  *
  * Chain: STS URL → HTML form with SAMLResponse → POST to redirect endpoint →
@@ -203,7 +222,7 @@ export async function followSamlChain(
   // The SAML loop below carries `body`/`contentType` as locals that are undefined
   // on the GET hops, so they're `| undefined` rather than merely optional.
   async function req(url: string, opts: { method?: string | undefined; body?: string | undefined; contentType?: string | undefined } = {}) {
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = { ...EUNITY_BROWSER_HEADERS };
     if (opts.contentType) headers['Content-Type'] = opts.contentType;
     return scraperFetch(url, {
       method: opts.method || 'GET',
@@ -231,15 +250,9 @@ export async function followSamlChain(
   /**
    * The chain arrived somewhere that is not an eUnity viewer URL. Name the
    * vendor if we can — the answer is "unsupported" either way, unless it's
-   * PureWeb, which this pipeline can drive (see {@link makePureWebResult}).
-   *
-   * A page that fingerprints as eUnity without being on `/e/viewer` is
-   * reported as `unknown` rather than as eUnity: this function's job is to say
-   * whether the handoff is one the pipeline can drive, and it cannot drive a
-   * viewer it did not arrive at by a known path. Widening the arrival test to
-   * page content would change the live imaging path on a guess — it wants a
-   * real instance that does this, not a fingerprint. The debug line below
-   * carries the origin so such an instance is recognizable if one shows up.
+   * PureWeb, which this pipeline can drive (see {@link makePureWebResult}), or
+   * an eUnity page reached on an unfamiliar path, which fingerprints as eUnity
+   * and is driven the same way as a viewer reached on `/e/viewer`.
    */
   async function makeUnsupportedResult(viewerUrl: string, viewerBody: string): Promise<ImagingViewerHandoff> {
     const vendor = detectImagingViewerVendor(viewerUrl, viewerBody);
@@ -247,7 +260,11 @@ export async function followSamlChain(
       logger.debug(`SAML chain reached a PureWeb viewer at ${new URL(viewerUrl).origin}`);
       return makePureWebResult(viewerUrl);
     }
-    const viewer = unsupportedImagingViewer(vendor === 'eunity' ? 'unknown' : vendor, viewerUrl);
+    if (vendor === 'eunity') {
+      logger.debug(`SAML chain reached an eUnity viewer at ${new URL(viewerUrl).origin}`);
+      return makeViewerResult(viewerUrl, viewerBody);
+    }
+    const viewer = unsupportedImagingViewer(vendor, viewerUrl);
     logger.debug(`SAML chain reached an unsupported viewer (${viewer.vendor}) at ${viewer.viewerOrigin}`);
     return { kind: 'unsupported', viewer };
   }
@@ -263,8 +280,9 @@ export async function followSamlChain(
       maxSteps--;
       const res = await req(url, { method, body, contentType });
 
-      // HTTP redirect — follow it
-      if ([301, 302, 303, 307].includes(res.status)) {
+      // HTTP redirect — follow it. Any 3xx is a redirect: browsers and
+      // `fetch` follow 308 too, and the portal's chain has used it.
+      if (res.status >= 300 && res.status < 400) {
         const loc = res.headers.get('location');
         if (!loc) break;
         url = new URL(loc, url).href;
